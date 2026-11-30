@@ -41,7 +41,12 @@ def create_yaml_handler() -> YAML:
 
 def fetch_github_hooks() -> list[str]:
     logger.info("Fetching GitHub hooks ranges from %s", GITHUB_META_URL)
-    response = requests.get(GITHUB_META_URL, timeout=REQUEST_TIMEOUT)
+    headers = {"Accept": "application/vnd.github+json"}
+    # Anonymous calls share the runner IP's 60/h limit; authenticate when a token is present.
+    token = os.getenv("GITHUB_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    response = requests.get(GITHUB_META_URL, headers=headers, timeout=REQUEST_TIMEOUT)
     response.raise_for_status()
     hooks = response.json().get("hooks", [])
     if not hooks:

@@ -35,6 +35,8 @@ jobs:
 
       - name: Update GitHub Hooks Networks
         id: update
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           OUTPUT=$(python .github/scripts/update_github_hooks_networks.py)
           {
