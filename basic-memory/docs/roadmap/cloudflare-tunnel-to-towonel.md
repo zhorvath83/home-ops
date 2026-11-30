@@ -186,7 +186,7 @@ Rollback (target < 15 min; revert PR + Terraform revert prepared in Phase 3): 1)
 
 ### Phase 5a — Close the CAA gap (4 weeks after a stable cutover — D5)
 1. Confirm no record is proxied any more (`cloudflare_dns_record` resources + ExternalDNS).
-2. Disable Universal SSL (Terraform if the v5 provider exposes it — verify the resource name — otherwise dashboard; record the manual step in provision/cloudflare/CLAUDE.md).
+2. Disable Universal SSL (Terraform if the v5 provider exposes it — verify the resource name — otherwise dashboard; record the manual step in provision/cloudflare/CLAUDE.md). Via Terraform this needs SSL and Certificates — Edit on the scoped token (present while `cloudflare_ct_alerting` is managed; add it otherwise).
 3. Publish the prepared CAA records; verify with `dig @1.1.1.1 +short CAA <apex>` and `<host>` that ONLY our pinned lines remain (no auto-added CA lines).
 4. Force a cert-manager renewal (or wait for the next) and confirm success; confirm the apex host renews.
 Note: after this step a rollback to the Cloudflare proxy needs Universal SSL re-enabled first (edge cert issuance can take minutes to hours) — this is why it waits for the rollback window.
@@ -197,6 +197,15 @@ Note: after this step a rollback to the Cloudflare proxy needs Universal SSL re-
 - Renovate: drop the cloudflared changelog rule in .renovate/changeLogs.json5; optionally add a towonel changelog URL once Phase 0 #8 is known.
 - Terraform: remove tunnel.tf, access.tf (apps, groups, service token, Google IdP), firewall_rules.tf (GitHub list + rule only act on proxied traffic; on-prem github-webhook SecurityPolicy covers it), delete_stale_tunnels.sh and the tunnel vars in variables.tf; review zone_settings.tf for proxy-only settings (security_level, browser_check, bot management, always_use_https, …) and keep zone-wide ones (DNSSEC).
 - 1Password: remove tunnel_* fields and the CF-Access service-token fields from the cloudflare item; remove the Access headers from the Paperless/Mealie mobile app configs.
+- Cloudflare API token `home-ops-terraform` (see [[cloudflare-api-token-migration]]; skip if it has not landed): after the Terraform removals are applied, revoke from the token
+  - Cloudflare Tunnel — Edit (Account): tunnel.tf gone
+  - Account Filter Lists — Edit (Account): the GitHub hooks list gone
+  - Zone WAF — Edit (Zone): `zone_waf_rules` gone
+  - the three Access permissions listed in [[cloudflare-access-decommission]] Phase 2, unless that item already revoked them
+  - per the zone_settings.tf proxy-only review: Bot Management — Edit if `cloudflare_bot_management` goes, Cache Rules — Edit if the `http_request_cache_settings` ruleset goes, Transform Rules — Edit if `cloudflare_managed_transforms` goes (all three act on proxied traffic only)
+  - keep: Zone — Read, Zone Settings — Edit (zone-wide settings stay), DNS — Edit (records, CAA, DNSSEC), Notifications — Edit (`dos_attack_l7`, `abuse_report`), SSL and Certificates — Edit (CT alerting, Universal SSL)
+  - the two `tunnel_*` notification policies in notification.tf are not in the Terraform list above — remove them with tunnel.tf; Notifications — Edit still stays for the remaining policies
+  Then `just cloudflare plan` → "No changes".
 - Docs: CLAUDE.md (root), kubernetes/CLAUDE.md, kubernetes/apps/networking/CLAUDE.md, provision/cloudflare/CLAUDE.md, .claude/skills/networking-platform (SKILL.md, references/topology.md, validation.md, change-patterns.md), .claude/skills/cloudflare-terraform; README.md is human-owned — ask before touching it.
 - BM: docs/areas/networking, cloudflare, iam updated; this note → status done, progress note created.
 

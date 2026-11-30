@@ -83,6 +83,11 @@ Also: groups `UnrestrictedUsers` / `RestrictedUsers`, the Google IdP (`CF_ACCESS
 - Remove from `access.tf`: all `cloudflare_zero_trust_access_application` resources, the access policies, groups, the Google IdP, the service token and the `null_resource` write-back. Remove the now-unused variables (`CF_ACCESS_*`) from `variables.tf`, `terraform.tfvars` and `.env`. Keep the GitHub-hooks `data.http` source if `firewall_rules.tf` still uses it.
 - `just cloudflare plan`: expect only Access destroys. `just cloudflare apply`.
 - 1Password: remove the `CF-Access-Client-Id/Secret` fields from the `cloudflare` item and the Google OAuth client credentials. Revoke the OAuth client in Google Cloud.
+- Cloudflare API token `home-ops-terraform` (only if [[cloudflare-api-token-migration]] has landed; otherwise that migration simply omits these): after the apply, remove from the token
+  - Access: Apps and Policies — Edit (both Account and Zone scope)
+  - Access: Organizations, Identity Providers, and Groups — Edit (Account)
+  - Access: Service Tokens — Edit (Account)
+  Then `just cloudflare plan` → "No changes" proves nothing left needs them. If D1 keeps Access on some hosts, keep all three (only the service-token one goes if the service token is removed).
 
 ### Phase 3 — Verify (from outside the LAN, e.g. mobile data)
 - Each public host answers with its own gate, not a Cloudflare Access page: gateway-oidc hosts 302 to `idm/authorize`, native apps show their SSO login, `books`/`share`/`idm` unchanged.
@@ -109,11 +114,13 @@ Also: groups `UnrestrictedUsers` / `RestrictedUsers`, the Google IdP (`CF_ACCESS
 3. Swift Paperless and the Mealie app work without service-token headers.
 4. The Phase 3 negative checks (geo 403, path 403s, GitHub webhook 200) pass.
 5. Docs and BM updated; towonel Phase 5b trimmed.
+6. If the scoped Terraform token exists, its three Access permissions are revoked and a follow-up plan is clean.
 
 ## Related
 
 - relates_to [[route-auth-coverage-guard]] (precondition)
 - relates_to [[cloudflare-tunnel-to-towonel]]
 - relates_to [[cloudflare-access-session-hardening]] (design this reverses)
+- relates_to [[cloudflare-api-token-migration]] (token permissions to revoke)
 - relates_to [[cloudflare]]
 - relates_to [[iam]]
