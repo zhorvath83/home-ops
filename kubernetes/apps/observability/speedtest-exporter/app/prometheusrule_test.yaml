@@ -2,8 +2,8 @@
 # yaml-language-server: $schema=https://json.schemastore.org/prometheus.rules.test.json
 # promtool unit tests for app/prometheusrule.yaml, covering the five speedtest alerts.
 #
-# heathcliff26/speedtest-exporter runs a real speedtest inside the scrape when its 20m cache
-# has expired (cache == scrape interval -> test-per-scrape), so the speedtest_* gauges are
+# heathcliff26/speedtest-exporter runs a real speedtest inside the scrape when its 15m cache
+# has expired (cache < 20m scrape interval -> test-per-scrape), so the speedtest_* gauges are
 # stale ~15m of each cycle and the alerts use range aggregation (absent_over_time /
 # max_over_time / min_over_time) sized to that cadence. promtool does NOT model the 5m
 # Prometheus staleness (samples placed via values: are "present" at their timestamps), so these

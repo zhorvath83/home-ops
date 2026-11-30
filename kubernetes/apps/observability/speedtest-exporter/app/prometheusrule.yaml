@@ -1,8 +1,8 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
 # Picked up by the kube-prometheus-stack Prometheus (ruleSelector match-all). warning -> Pushover.
-# heathcliff26/speedtest-exporter runs a real speedtest INSIDE the scrape whenever its 20m cache
-# has expired (cache == scrape interval -> test-per-scrape, bounded by the exporter's 60s server
+# heathcliff26/speedtest-exporter runs a real speedtest INSIDE the scrape whenever its 15m cache
+# has expired (cache < 20m scrape interval -> test-per-scrape, bounded by the exporter's 60s server
 # WriteTimeout, well under the 5m scrapeTimeout), so the speedtest_* gauges are only fresh ~5m
 # after each scrape and go stale for the remaining ~15m of the cycle. Instant comparisons
 # (metric < N) are thus active only ~5m/cycle and a `for:` window can never accumulate —

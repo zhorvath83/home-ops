@@ -24,8 +24,9 @@ spec:
             # Telekom 2073: own-ISP server measures truest line capacity; Yettel 1697
             # dipped to 514 min download (500 alert threshold) in the 22h window
             serverID: 2073
-            # cache <= scrape interval: a failed result is cached for the full TTL
-            cache: 20m
+            # cache well below the 20m scrape interval: at 20m a slow failed test was
+            # served again from cache on the next scrape, double-counting one failure
+            cache: 15m
             persistCache: true
     defaultPodOptions:
       automountServiceAccountToken: false
