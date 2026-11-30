@@ -56,7 +56,7 @@ spec:
           app:
             image:
               repository: ghcr.io/ggml-org/llama.cpp
-              tag: server-b12627@sha256:c2cf6c72d913b6c89a5f0929f2a866e6161e09e7dc187e0f3b0f21e923e26db3
+              tag: server-b12855@sha256:01f079003282151449ae212b690633a1493c892d1828e69f5cf6adbb4e76e2ef
             args:
               - --model
               - /models/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf
