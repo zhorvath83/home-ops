@@ -259,6 +259,7 @@ Pocket ID v2.19.3 audits no admin action, exposes no security metric and sends n
 | `PocketIDAdminChangeExternal` | critical | same, from a non-private or missing client IP |
 | `PocketIDPasskeyChanged` | critical | `POST /api/webauthn/register/finish`, `DELETE /api/webauthn/credentials/:id`, `DELETE /api/users/:id/webauthn-credentials/:credentialId` |
 | `PocketIDLoginCodeUsed` | critical | one-time login code issued by an admin or redeemed |
+| `PocketIDDeviceLoginApproved` | warning | `POST /api/device-login/verification/decision` succeeded — a "sign in with another device" request was decided (approve and deny are indistinguishable in the request log) |
 | `PocketIDFailedRequests` | warning | ≥5 4xx write answers per IP in 10m |
 | `PocketIDRateLimited` | warning | any 429 |
 | `PocketIDLogsSilent` | critical | no Pocket ID log line in 15m (blackbox `idm_probe` hits it every minute) |
@@ -268,3 +269,11 @@ Pocket ID v2.19.3 audits no admin action, exposes no security metric and sends n
 - [maintenance] On a Pocket ID upgrade, re-check the write-route list against the release (`.POST/.PUT/.DELETE/.PATCH` registrations); a new sign-in-flow route will surface as a `PocketIDAdminChange` false positive and belongs in the rule's exclusion list.
 - [config] `EMAIL_LOGIN_NOTIFICATION_MODE: browserRecognition` replaces the legacy `EMAIL_LOGIN_NOTIFICATION_ENABLED` (removed in v3, where it would silently fall back to disabled).
 - [follow-up] When Pocket ID ships the extended audit events (actor identity, admin events), re-evaluate an audit-API poller. Detail: [[security-event-alerting]].
+
+## Update — 2026-11-25: device-login false positive + PocketIDDeviceLoginApproved
+
+- [fact] Pocket ID v2.19.3 "sign in with another device" uses four write routes: `POST /api/device-login/requests` and `/requests/:id/exchange` (new device), `/verification` and `/verification/decision` (approving, already signed-in device, after `/api/webauthn/reauthenticate`).
+- [incident] 2026-11-25 the operator's own device login fired `PocketIDAdminChangeExternal` (critical, decision from a mobile-network IP) and `PocketIDAdminChange` (exchange from the LAN) — the fail-closed rule worked as designed; the routes were simply missing from the sign-in exclusion list.
+- [fix] The four device-login routes are in both admin rules' exclusion lists; the decision route is owned by the new `PocketIDDeviceLoginApproved` (warning, `stats by (ip)`), because an approval grants another device a session without its own passkey (device-code phishing).
+- [verified] Queries run against VictoriaLogs over the incident window: old admin exprs returned the 4 device-login routes, new ones are empty, `PocketIDDeviceLoginApproved` returns the approving IP.
+- [observation] [verify-status] verified_at deliberately NOT bumped; only the alerting claims were verified 2026-11-25.
