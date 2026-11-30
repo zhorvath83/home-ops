@@ -49,13 +49,13 @@ tests:
         alertname: ExternalDNSAbsent
         exp_alerts: []
   # === ExternalDNSSoftErrors ===
-  # (d) Fire: gauge sustained at 3 — > 0 holds through the 5m for window.
+  # (d) Fire: gauge sustained at 3 — > 0 holds through the 4h for window.
   - interval: 1m
     input_series:
       - series: 'external_dns_controller_consecutive_soft_errors'
-        values: '3x7'
+        values: '3x250'
     alert_rule_test:
-      - eval_time: 6m
+      - eval_time: 4h1m
         alertname: ExternalDNSSoftErrors
         exp_alerts:
           - exp_labels:
@@ -63,23 +63,23 @@ tests:
               severity: warning
             exp_annotations:
               summary: ExternalDNS reconcile loop is failing softly on every run.
-              description: external_dns_controller_consecutive_soft_errors > 0 for 5m — every DNS reconcile run is failing and retrying (e.g. Cloudflare apply errors). This exact loop ran silent for 3 days in the 2026-10 incident. Check external-dns logs for the per-run failure reason.
+              description: external_dns_controller_consecutive_soft_errors > 0 for 4h — every DNS reconcile run is failing and retrying (e.g. Cloudflare API errors). Check external-dns logs for the per-run failure reason.
   # (e) No-fire boundary: gauge flat at 0 — healthy loop, > 0 never true.
   - interval: 1m
     input_series:
       - series: 'external_dns_controller_consecutive_soft_errors'
-        values: '0x7'
+        values: '0x250'
     alert_rule_test:
-      - eval_time: 6m
+      - eval_time: 4h1m
         alertname: ExternalDNSSoftErrors
         exp_alerts: []
-  # (f) No-fire: gauge at 2 for one scrape then reset to 0 (first success) — a transient blip
-  # never satisfies the 5m for window.
+  # (f) No-fire boundary: gauge > 0 for 3h59m then reset to 0 (first success) — an outage
+  # shorter than the 4h for window never fires.
   - interval: 1m
     input_series:
       - series: 'external_dns_controller_consecutive_soft_errors'
-        values: '2 0x6'
+        values: '2x239 0x20'
     alert_rule_test:
-      - eval_time: 6m
+      - eval_time: 4h1m
         alertname: ExternalDNSSoftErrors
         exp_alerts: []

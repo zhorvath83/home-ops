@@ -19,16 +19,14 @@ spec:
           for: 15m
           labels:
             severity: critical
-        # Gauge +1 per failed reconcile, reset to 0 on first success — for 5m is ~5 consecutive
-        # failed loops at the ~1m reconcile interval. This is the silent-soft-error-loop class
-        # of the 2026-10 incident; the registry/source error counters see the same failure, so
-        # they stay investigation signals, not alerts.
+        # Gauge +1 per failed reconcile, reset to 0 on first success; 4h rides out transient
+        # Cloudflare API outages. Registry/source error counters stay investigation signals.
         - alert: ExternalDNSSoftErrors
           annotations:
             summary: ExternalDNS reconcile loop is failing softly on every run.
-            description: external_dns_controller_consecutive_soft_errors > 0 for 5m — every DNS reconcile run is failing and retrying (e.g. Cloudflare apply errors). This exact loop ran silent for 3 days in the 2026-10 incident. Check external-dns logs for the per-run failure reason.
+            description: external_dns_controller_consecutive_soft_errors > 0 for 4h — every DNS reconcile run is failing and retrying (e.g. Cloudflare API errors). Check external-dns logs for the per-run failure reason.
           expr: |
             external_dns_controller_consecutive_soft_errors > 0
-          for: 5m
+          for: 4h
           labels:
             severity: warning
