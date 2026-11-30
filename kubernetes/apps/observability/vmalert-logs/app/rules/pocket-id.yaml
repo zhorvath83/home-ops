@@ -10,7 +10,7 @@ groups:
       # Fail-closed: every successful write alerts unless it is a sign-in/session flow or owned by a
       # rule below, so a write route added by an upgrade is reported instead of silently ignored.
       - alert: PocketIDAdminChange
-        expr: '_time:5m {kubernetes.pod_namespace="security",kubernetes.container_name="app"} "kubernetes.pod_labels.app.kubernetes.io/name":=pocket-id method:in(POST,PUT,DELETE,PATCH) status:<400 -route:in("/authorize","/api/oidc/token","/api/oidc/interactions/:id/complete","/api/oidc/par","/api/oidc/userinfo","/api/oidc/introspect","/api/oidc/end-session","/api/webauthn/login/finish","/api/webauthn/logout","/api/webauthn/reauthenticate","/api/webauthn/register/finish","/api/webauthn/credentials/:id","/api/users/:id/webauthn-credentials/:credentialId","/api/users/:id/one-time-access-token","/api/users/:id/one-time-access-email","/api/one-time-access-token/:token","/api/one-time-access-email") ip:(ipv4_range("10.0.0.0/8") or ipv4_range("172.16.0.0/12") or ipv4_range("192.168.0.0/16")) | stats by (method, route, ip) count() as requests'
+        expr: '_time:5m {kubernetes.pod_namespace="security",kubernetes.container_name="app"} "kubernetes.pod_labels.app.kubernetes.io/name":=pocket-id method:in(POST,PUT,DELETE,PATCH) status:<400 -route:in("/authorize","/api/oidc/token","/api/oidc/interactions/:id/complete","/api/oidc/par","/api/oidc/userinfo","/api/oidc/introspect","/api/oidc/end-session","/api/webauthn/login/finish","/api/webauthn/logout","/api/webauthn/reauthenticate","/api/webauthn/register/finish","/api/webauthn/credentials/:id","/api/users/:id/webauthn-credentials/:credentialId","/api/users/:id/one-time-access-token","/api/users/:id/one-time-access-email","/api/one-time-access-token/:token","/api/one-time-access-email","/api/device-login/requests","/api/device-login/requests/:id/exchange","/api/device-login/verification","/api/device-login/verification/decision") ip:(ipv4_range("10.0.0.0/8") or ipv4_range("172.16.0.0/12") or ipv4_range("192.168.0.0/16")) | stats by (method, route, ip) count() as requests'
         labels:
           severity: warning
         annotations:
@@ -21,7 +21,7 @@ groups:
             if neither was you, review the Pocket ID admin UI and revoke sessions and API keys.
       # Non-private or missing client IP: an identity-plane write from outside the LAN.
       - alert: PocketIDAdminChangeExternal
-        expr: '_time:5m {kubernetes.pod_namespace="security",kubernetes.container_name="app"} "kubernetes.pod_labels.app.kubernetes.io/name":=pocket-id method:in(POST,PUT,DELETE,PATCH) status:<400 -route:in("/authorize","/api/oidc/token","/api/oidc/interactions/:id/complete","/api/oidc/par","/api/oidc/userinfo","/api/oidc/introspect","/api/oidc/end-session","/api/webauthn/login/finish","/api/webauthn/logout","/api/webauthn/reauthenticate","/api/webauthn/register/finish","/api/webauthn/credentials/:id","/api/users/:id/webauthn-credentials/:credentialId","/api/users/:id/one-time-access-token","/api/users/:id/one-time-access-email","/api/one-time-access-token/:token","/api/one-time-access-email") -ip:(ipv4_range("10.0.0.0/8") or ipv4_range("172.16.0.0/12") or ipv4_range("192.168.0.0/16")) | stats by (method, route, ip) count() as requests'
+        expr: '_time:5m {kubernetes.pod_namespace="security",kubernetes.container_name="app"} "kubernetes.pod_labels.app.kubernetes.io/name":=pocket-id method:in(POST,PUT,DELETE,PATCH) status:<400 -route:in("/authorize","/api/oidc/token","/api/oidc/interactions/:id/complete","/api/oidc/par","/api/oidc/userinfo","/api/oidc/introspect","/api/oidc/end-session","/api/webauthn/login/finish","/api/webauthn/logout","/api/webauthn/reauthenticate","/api/webauthn/register/finish","/api/webauthn/credentials/:id","/api/users/:id/webauthn-credentials/:credentialId","/api/users/:id/one-time-access-token","/api/users/:id/one-time-access-email","/api/one-time-access-token/:token","/api/one-time-access-email","/api/device-login/requests","/api/device-login/requests/:id/exchange","/api/device-login/verification","/api/device-login/verification/decision") -ip:(ipv4_range("10.0.0.0/8") or ipv4_range("172.16.0.0/12") or ipv4_range("192.168.0.0/16")) | stats by (method, route, ip) count() as requests'
         labels:
           severity: critical
         annotations:
@@ -49,6 +49,16 @@ groups:
           description: |-
             POST {{ $labels.route }} succeeded from {{ $labels.ip }}. One-time login codes bypass the passkey;
             if you did not issue or redeem one, revoke the user's sessions and check the audit log.
+      # Approving a device login hands another device a session without its own passkey (device-code phishing).
+      - alert: PocketIDDeviceLoginApproved
+        expr: '_time:5m {kubernetes.pod_namespace="security",kubernetes.container_name="app"} "kubernetes.pod_labels.app.kubernetes.io/name":=pocket-id status:<400 method:=POST route:="/api/device-login/verification/decision" | stats by (ip) count() as requests'
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pocket ID device login approved from {{ $labels.ip }}"
+          description: |-
+            A "sign in with another device" request was approved {{ $value }}x in the last 5m from {{ $labels.ip }}.
+            If you did not approve a device yourself, revoke the user's sessions in the admin UI.
       - alert: PocketIDFailedRequests
         expr: '_time:10m {kubernetes.pod_namespace="security",kubernetes.container_name="app"} "kubernetes.pod_labels.app.kubernetes.io/name":=pocket-id method:in(POST,PUT,DELETE,PATCH) status:>=400 status:<500 | stats by (ip) count() as failures | filter failures:>=5'
         labels:
