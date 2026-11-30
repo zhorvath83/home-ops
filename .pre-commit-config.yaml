@@ -56,8 +56,7 @@ repos:
         name: promtool-rule-tests
         language: system
         entry: just k8s test-prom-rules
-        pass_filenames: false
-        # Only run when a PrometheusRule, a prometheusrules/ rule, or a beside-rule _test.yaml changes — never slow down unrelated commits.
+        # Runs only the tests paired with the staged rule/_test files; `just k8s test-prom-rules` alone runs the full suite.
         files: 'prometheusrule\.yaml$|prometheusrules/.*\.yaml$|_test\.yaml$'
       - id: flate-test
         name: flate-test

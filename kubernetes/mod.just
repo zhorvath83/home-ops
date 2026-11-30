@@ -337,17 +337,28 @@ show-cnp-matrix app="":
 # temp-dir .extracted_prometheus_rules.yaml, copies the test in, and runs promtool there —
 # nothing is ever written under kubernetes/.
 
-[doc('Run promtool unit tests for every *_test.yaml beside a PrometheusRule.')]
+[doc('Run promtool unit tests; no args = every *_test.yaml, else only the tests of the given rule/test files.')]
 [group('test')]
 [script]
-test-prom-rules:
+test-prom-rules *files:
     command -v promtool >/dev/null 2>&1 || { echo "promtool not found — is the mise env active (aqua:prometheus/prometheus)?" >&2; exit 127; }
     command -v yq >/dev/null 2>&1 || { echo "yq not found — is the mise env active?" >&2; exit 127; }
     fail=0
-    # Discover every beside-rule test file; pair with its same-basename .yaml rule file.
-    mapfile -t test_files < <(find "{{ kubernetes_dir }}" -type f -name '*_test.yaml' | sort)
-    [ "${#test_files[@]}" -gt 0 ] || { just log error "No *_test.yaml found under" dir "{{ kubernetes_dir }}"; exit 1; }
-    just log info "Discovered PrometheusRule tests" count "${#test_files[@]}"
+    if [ "$#" -eq 0 ]; then
+      mapfile -t test_files < <(find "{{ kubernetes_dir }}" -type f -name '*_test.yaml' | sort)
+      [ "${#test_files[@]}" -gt 0 ] || { just log error "No *_test.yaml found under" dir "{{ kubernetes_dir }}"; exit 1; }
+    else
+      # Map each given file to its beside-rule test (X_test.yaml as-is, X.yaml -> X_test.yaml); files without one are skipped.
+      candidates=()
+      for f in "$@"; do
+        [[ "$f" = /* ]] || f="{{ invocation_directory() }}/$f"
+        [[ "$f" = *_test.yaml ]] || f="${f%.yaml}_test.yaml"
+        [ -f "$f" ] && candidates+=("$f")
+      done
+      mapfile -t test_files < <(printf '%s\n' "${candidates[@]}" | sed '/^$/d' | sort -u)
+      [ "${#test_files[@]}" -gt 0 ] || { just log info "No PrometheusRule tests for the given files"; exit 0; }
+    fi
+    just log info "Selected PrometheusRule tests" count "${#test_files[@]}"
     for tf in "${test_files[@]}"; do
       rule_file="${tf%_test.yaml}.yaml"
       [ -f "$rule_file" ] || { just log error "No rule file beside test" test "$tf" expected "$rule_file"; fail=1; continue; }
