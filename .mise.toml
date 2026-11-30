@@ -63,4 +63,4 @@ kubectl = "1.37.2"
 
 # Python tooling (pipx backend)
 "pipx:ansible" = "15.0.0"
-"pipx:ansible-core" = "2.22.0"
+"pipx:ansible-core" = "2.22.1"
