@@ -23,6 +23,8 @@ related_areas:
 - flux-gitops
 ---
 
+> Originally at `docs/roadmap/flate-changed-only-hang`. Moved to `docs/progress/` upon completion per the project's "Fully implemented roadmap items → progress/" convention.
+
 # flate-changed-only-hang
 
 flate is the GitOps render checker (CI full render in `.github/workflows/flate.yaml`, changed-only render in the pre-commit `flate-test` hook). Since v0.8.0 the pre-commit hook hangs forever on many commits under `kubernetes/`. Investigated 2026-11-25; root cause is an upstream regression, not this repository. This note tracks the upstream issue and the local mitigation until a fixed release ships.
@@ -54,13 +56,13 @@ flate is the GitOps render checker (CI full render in `.github/workflows/flate.y
 - [done] 2026-11-25: Renovate hold in `.renovate/overrides.json5` — packageRule matchManagers [mise], matchPackageNames [aqua:home-operations/flate], `allowedVersions: "!/^0\\.8\\.0$/"`. Blocks ONLY 0.8.0, so any later release (0.8.1, 0.9.0, …) still opens a Renovate PR = the re-test trigger. renovate-config-validator: Passed.
 - [verified] 2026-11-25 with flate 0.7.3 on the real tree: `flate test --base HEAD` with the staged speedtest-exporter change → 4 passed, 126 skipped, 3.6 s (hung forever on 0.8.0); full render → 198 passed, 4.1 s.
 - [impact] CI was affected too: `.github/workflows/flate.yaml` PR diff job runs `flate diff "$KIND" --base "$BASE_SHA"` (capped by timeout-minutes: 15, PR #4825). CI installs flate via jdx/mise-action from `.mise.toml`, so the 0.7.3 pin covers CI as well.
-- [todo] Commit the staged speedtest-exporter cache fix (blocked by this hang) once the pin is in.
+- [done] 2026-11-30: speedtest-exporter cache fix committed and pushed as 36f744f14 (pre-commit flate-test passed on flate 0.8.1).
 - [done] 2026-11-30: #1680 closed upstream; fix shipped in v0.8.1 as PR #1688 "discovery: stop re-preparing a producer that made no progress". Renovate PR #4870 (0.8.0 → 0.8.1) merged to main as 74db39491.
 - [verified] 2026-11-30 flate 0.8.1: reproduce.sh → full and changed-only both `4 passed` in 1.2 s (no timeout). Real tree, hook command (`flate test --base HEAD --strict-substitutions`) on a comment edit in kube-system/k8tz/app/kustomization.yaml → exit 0, 72 passed · 71 skipped, 2.9 s.
 - [done] 2026-11-30: the uncommitted 0.7.3 pin (.mise.toml, mise.lock) was discarded in favour of the upstream bump; the uncommitted flate packageRule was removed from `.renovate/overrides.json5` (file back to HEAD).
 - [superseded] When Renovate opens a flate PR (> 0.8.0): run reproduce.sh with that version (`FLATE=$(mise where aqua:home-operations/flate@<ver>)/flate ./reproduce.sh`); also check #1680 status.
-- [todo] If it passes: merge the Renovate bump, REMOVE the flate packageRule from `.renovate/overrides.json5`, run the pre-commit flate-test hook on a comment edit in kubernetes/apps/kube-system/k8tz/app/kustomization.yaml (must finish in seconds), then close this item (status done).
-- [todo] If it still hangs: close the Renovate PR, extend the allowedVersions exclusion to that version, comment the result on #1680.
+- [done] 2026-11-30 (passed on 0.8.1, see [verified] above) — was: If it passes: merge the Renovate bump, REMOVE the flate packageRule from `.renovate/overrides.json5`, run the pre-commit flate-test hook on a comment edit in kubernetes/apps/kube-system/k8tz/app/kustomization.yaml (must finish in seconds), then close this item (status done).
+- [n/a] Not needed, 0.8.1 passes — was: If it still hangs: close the Renovate PR, extend the allowedVersions exclusion to that version, comment the result on #1680.
 
 ## Upstream issue
 
