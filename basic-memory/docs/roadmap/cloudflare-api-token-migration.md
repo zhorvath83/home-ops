@@ -99,7 +99,7 @@ Token resource scoping: **Zone resources → Include → Specific zone → the h
 ## Plan
 
 ### Phase 0 — Preconditions
-1. Clean `just cloudflare plan` on `main` with the current Global Key ("No changes"). The CAA + `cloudflare_ct_alerting` removal landed in 0749b38e5 (plan clean 2026-12-01).
+1. Clean `just cloudflare plan` on `main` with the current Global Key ("No changes").
 2. Confirm TFC execution mode is Local.
 3. Check nothing outside this repo uses the Global Key (other personal scripts, password-manager integrations, old tooling) — needed before the roll in Phase 4.
 

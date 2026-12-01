@@ -10,15 +10,14 @@ scope: 'Replace the cloudflared tunnel + proxied Cloudflare records as the publi
   ingress path with the managed towonel edge (edge-eu.towonel.dev) in TLS passthrough,
   so TLS terminates only on envoy-external. Cloudflare stays the DNS provider (zone,
   mail records, ExternalDNS, cert-manager DNS-01). Covers: towonel agent workload,
-  envoy-external client-IP model (PROXY v2), pilot gateway, DNS cutover, CAA pinning
-  + CT monitoring, monitoring, rollback, and the Cloudflare tunnel/Access/WAF decommission.'
+  envoy-external client-IP model (PROXY v2), pilot gateway, DNS cutover,
+  monitoring, rollback, and the Cloudflare tunnel/Access/WAF decommission.'
 rationale: Cloudflare currently terminates and can read every public request (documents,
   photos, IdP traffic). Passthrough keeps keys and plaintext in the cluster; Access
   is a net negative for the mobile apps; geo filtering (sole country gate since 2026-11-15),
   rate limiting, CrowdSec WAF and OIDC gating already run on-prem in Envoy, so the
   Cloudflare edge layer is largely redundant. Lock-in is low (one agent + DNS), so
-  the alpha-stage managed service is an acceptable, reversible bet if CT monitoring,
-  CAA pinning and a tested rollback are in place.
+  the alpha-stage managed service is an acceptable, reversible bet if a tested rollback is in place.
 options:
 - Managed towonel, direct one-PR cutover of envoy-external after a no-risk smoke test
   — CHOSEN (D1, 2026-11-15)
@@ -83,11 +82,6 @@ related_areas:
 - [correction] The Codeberg repo is a stale mirror for code/releases: HEAD 2026-09-16, last release object v1.6.1 (2026-09-10). Development continues elsewhere (docs point at git.ow-ops.eu, blocked to automated fetches by Anubis): the registries carry chart/image 1.7.1 … 1.13.7, and the 1.13.7 image was built 2026-11-13. The "65 days without a release" reading of 2026-11-14 was wrong.
 - [fact] MIT, Rust, single visible maintainer, release commits up to 1.6.1 shipped with CI e2e failing; CI status of 1.7+ is not visible. No SECURITY.md/SBOM/audit; images, binaries and charts cosign-signed. No published hub/edge/agent version-compatibility policy.
 
-### CAA and Cloudflare (verified 2026-11-15)
-- [fact] towonel /docs/agent/caa-pinning/: `CAA 0 issue "letsencrypt.org;validationmethods=<method>;accounturi=<account-uri>"`, CT logs as backstop.
-- [fact] **Cloudflare: "Cloudflare adds CAA records automatically when you have Universal SSL and add any CAA records to your zone"** — issue + issuewild for pki.goog, letsencrypt.org, ssl.com, sectigo.com, without accounturi/validationmethods, and they "will not appear in the Cloudflare dashboard" (developers.cloudflare.com/ssl/edge-certificates/caa-records/). A plain `letsencrypt.org` issue record authorises ANY Let's Encrypt account, so **our accounturi pin is void while Universal SSL is on.** The page also states "CAA records on a CNAME target also apply" and parent CAA is inherited.
-- [fact] 2026-11-14: edge-eu.towonel.dev and towonel.dev publish no CAA, so a tenant host CNAMEd to the edge falls back to the PUBLIC_DOMAIN apex CAA.
-
 ### Envoy Gateway client-IP chain (EG 1.10.0 live CRDs + gateway main geoip.go, 2026-11-15)
 - [fact] ClientTrafficPolicy.proxyProtocol: "the Proxy Protocol header will be interpreted and the Client Address will be added into the X-Forwarded-For header"; `optional: true` admits connections without a header. `enableProxyProtocol` is the legacy boolean.
 - [fact] EG geoip.go: when clientIPDetection.xForwardedFor.numTrustedHops is set, the geoip filter gets xff_config with that hop count; with DirectSourceIP or nothing set, Envoy uses the downstream connection source address. clientIPGeoLocations: client IP is "inferred from the X-Forwarded-For header, a custom header, or the direct downstream connection source address".
@@ -117,7 +111,6 @@ related_areas:
 - [decision] Agent: chart 1.13.x from oci://codeberg.org/towonel/charts/towonel-agent; image repository overridden to codeberg.org/towonel/towonel-agent (same digest as git.ow-ops.eu, one registry for chart + image, no Anubis risk); pinned by tag + digest; Renovate updates reviewed manually against the release notes.
 - [decision] Agent sizing: replicas 2 (rolling-update continuity; single node, so no node-failure benefit), memory limit 512Mi (chart 256Mi has an OOM history), requests 50m/128Mi. Relay path first (directConnect off) — D2.
 - [decision] One agent service: hostname `*.${PUBLIC_DOMAIN}` → origin envoy-external.networking.svc.cluster.local:443, proxy_protocol v2. Before the cutover only a smoke-test entry exists (Phase 3). No TCP/UDP services.
-- [decision] CAA is a two-step control: CT monitoring is the guard until Universal SSL is disabled; the accounturi pin becomes effective only after that (Phase 5a).
 
 ## Plan
 
@@ -131,15 +124,9 @@ Ask on console/Discord; record the answers here.
 6. Version policy agent ↔ managed hub (how far may the agent lag/lead?); is Codeberg the supported registry?
 7. Is terminate mode ever enabled for tenant hostnames on the managed edge?
 8. Release notes / changelog location for 1.7+ (Codeberg stops at 1.6.1).
-Exit: answers recorded; #1, #2, #7 acceptable. If #1 has no ownership check, proceed only with CT monitoring live (Phase 1) and accept "DoS but not interception" until Phase 5a.
+Exit: answers recorded; #1, #2, #7 acceptable. There is no CAA/CT control (dropped 2026-12-01), so a missing ownership check (#1) or terminate mode (#7) is a stop.
 
-### Phase 1 — CT monitoring (+ CAA groundwork)
-1. CT alerting (D4): enable Cloudflare Certificate Transparency Monitoring on the zone (SSL/TLS → Edge Certificates → Certificate Transparency Monitoring → Add Email) with the Pushover e-mail gateway address. Free; the zone stays on Cloudflare DNS; Cloudflare-issued certs are filtered out, every other CA's cert for the domain/subdomains alerts (so each cert-manager renewal produces one expected alert, ~every 60 days). Record the manual dashboard step in provision/cloudflare/CLAUDE.md (no Terraform resource known — check the v5 provider). Prove the alert path on the next real issuance (the wildcard renewal). Fallback if it proves unreliable: the open-source certspotter CLI as an in-cluster CronJob → Alertmanager.
-2. Gather CAA inputs, do not publish yet:
-   - cert-manager ACME account URI: `kubectl get clusterissuer <name> -o jsonpath='{.status.acme.uri}'`.
-   - Apex/www certificate issuer and method at the external web host (`openssl s_client -connect <apex>:443 -servername <apex>`), so its renewals keep working.
-3. Prepare (branch only) the Terraform CAA resources in provision/cloudflare/dns_records.tf: apex `issue` + `issuewild` "letsencrypt.org;validationmethods=dns-01;accounturi=<uri>", the apex host's issuer line, `iodef` mailto.
-Exit: CT alert path proven; CAA values known.
+Phase 1 (CT monitoring + CAA groundwork) and Phase 5a (CAA pinning) were dropped on 2026-12-01; the other phase numbers are kept.
 
 ### Phase 2 — Agent workload (no traffic)
 1. 1Password item `towonel` (vault HomeOps), field TOWONEL_INVITE_TOKEN; ExternalSecret → Secret `towonel-agent-secret` (template copies the field).
@@ -184,14 +171,7 @@ Pre-flight: Phase 3 exit met; cloudflared still running; announce the window; no
    Abort → immediate rollback if P1, P3, P4 or P5 fails.
 Rollback (target < 15 min; revert PR + Terraform revert prepared in Phase 3): 1) scale cloudflared to 1 and wait Ready; 2) revert the PR (CTP numTrustedHops 1 without proxyProtocol, CNP, proxied flag); 3) Terraform revert of the external CNAME (tunnel target, proxied). Access apps and the GitHub WAF rule are still in place until Phase 5b, so the Cloudflare path returns as before (country gating stays on-prem either way).
 
-### Phase 5a — Close the CAA gap (4 weeks after a stable cutover — D5)
-1. Confirm no record is proxied any more (`cloudflare_dns_record` resources + ExternalDNS).
-2. Disable Universal SSL (Terraform if the v5 provider exposes it — verify the resource name — otherwise dashboard; record the manual step in provision/cloudflare/CLAUDE.md). Via Terraform this needs SSL and Certificates — Edit on the scoped token (present while `cloudflare_ct_alerting` is managed; add it otherwise).
-3. Publish the prepared CAA records; verify with `dig @1.1.1.1 +short CAA <apex>` and `<host>` that ONLY our pinned lines remain (no auto-added CA lines).
-4. Force a cert-manager renewal (or wait for the next) and confirm success; confirm the apex host renews.
-Note: after this step a rollback to the Cloudflare proxy needs Universal SSL re-enabled first (edge cert issuance can take minutes to hours) — this is why it waits for the rollback window.
-
-### Phase 5b — Decommission
+### Phase 5b — Decommission (after the D5 rollback window)
 - Kubernetes: delete kubernetes/apps/networking/cloudflare-tunnel/ (+ entry in kubernetes/apps/networking/kustomization.yaml), CiliumCIDRGroup cloudflare; update the comments in ciliumnetworkpolicy-external.yaml, gateway-policies.yaml and crowdsec-bouncer/app/helmrelease.yaml that name cloudflared/CF-Connecting-IP.
 - GitHub: remove .github/workflows/update-cloudflare-networks.yaml + .github/scripts/update_cloudflare_networks.py.
 - Renovate: drop the cloudflared changelog rule in .renovate/changeLogs.json5; optionally add a towonel changelog URL once Phase 0 #8 is known.
@@ -203,7 +183,7 @@ Note: after this step a rollback to the Cloudflare proxy needs Universal SSL re-
   - Zone WAF — Edit (Zone): `zone_waf_rules` gone
   - the three Access permissions listed in [[cloudflare-access-decommission]] Phase 2, unless that item already revoked them
   - per the zone_settings.tf proxy-only review: Bot Management — Edit if `cloudflare_bot_management` goes, Cache Rules — Edit if the `http_request_cache_settings` ruleset goes, Transform Rules — Edit if `cloudflare_managed_transforms` goes (all three act on proxied traffic only)
-  - keep: Zone — Read, Zone Settings — Edit (zone-wide settings stay), DNS — Edit (records, CAA, DNSSEC), Notifications — Edit (`dos_attack_l7`, `abuse_report`), SSL and Certificates — Edit (CT alerting, Universal SSL)
+  - keep: Zone — Read, Zone Settings — Edit (zone-wide settings stay), DNS — Edit (records, DNSSEC), Notifications — Edit (`dos_attack_l7`, `abuse_report`)
   - the two `tunnel_*` notification policies in notification.tf are not in the Terraform list above — remove them with tunnel.tf; Notifications — Edit still stays for the remaining policies
   Then `just cloudflare plan` → "No changes".
 - Docs: CLAUDE.md (root), kubernetes/CLAUDE.md, kubernetes/apps/networking/CLAUDE.md, provision/cloudflare/CLAUDE.md, .claude/skills/networking-platform (SKILL.md, references/topology.md, validation.md, change-patterns.md), .claude/skills/cloudflare-terraform; README.md is human-owned — ask before touching it.
@@ -213,11 +193,11 @@ Note: after this step a rollback to the Cloudflare proxy needs Universal SSL re-
 - Alerts: the four chart rules (EdgeLinkDown critical) routed through the existing Alertmanager → Pushover path; plus a towonel_agent_edge_path change notification if direct/relay flapping matters after D2.
 - Dashboard: chart dashboard via GrafanaDashboard (folder Networking).
 - External synthetic check (D3 — blackbox probe): split-horizon DNS sends in-cluster lookups of our hostnames to envoy-internal, so the probe targets the edge name instead: new blackbox module (e.g. `http_towonel_edge`) with `tls_config.server_name: idm.${PUBLIC_DOMAIN}`, a `Host: idm.${PUBLIC_DOMAIN}` header and `fail_if_not_ssl`; Probe CR (blackbox-exporter/app/probes.yaml pattern) with target `https://edge-eu.towonel.dev/.well-known/openid-configuration` (Pocket ID, public, not OIDC-gated, expects 200). The request hairpins home IP → edge → tunnel → envoy-external, so it exercises the whole public path and geo (home IP is HU). blackbox-exporter carries custom-egress: add an egress rule for public TCP 443. Alert: probe_success == 0 for 5m → Pushover. Known limit: it cannot alert when the home uplink itself is down (Pushover delivery leaves through the same uplink) — accepted.
-- Runbook (networking CLAUDE.md or BM): "towonel edge down" → check EdgeLinkDown + operator status; > 30 min or unknown ETA → rollback (Phase 4 steps) while the rollback window is open; afterwards → self-host fallback or Cloudflare re-enable incl. Universal SSL.
+- Runbook (networking CLAUDE.md or BM): "towonel edge down" → check EdgeLinkDown + operator status; > 30 min or unknown ETA → rollback (Phase 4 steps) while the rollback window is open; afterwards → self-host fallback or Cloudflare re-enable.
 - Upgrades: read release notes (Phase 0 #8), bump chart + image digest together, watch reconnects for 24h.
 
 ## Risks & mitigations
-- Edge/rogue-issued cert for our hostnames → CT monitoring (from Phase 1), accounturi CAA once Universal SSL is off (Phase 5a). Until then interception requires a CT-visible certificate.
+- Edge/rogue-issued cert for our hostnames → accepted risk: no CAA pinning or CT monitoring (dropped 2026-12-01); Phase 0 #1 and #7 are the only checks.
 - Another tenant claiming our hostnames on the shared edge → TLS errors (DoS) without a cert; with a cert see above. Phase 0 #1.
 - Client-IP spoofing via XFF → PROXY required + numTrustedHops 0, tested (P3).
 - Managed outage / shutdown / invite revoked → rollback path during the window, then self-host fallback (VPS: TCP 443, TCP 8443, UDP 51820, IPv6).
@@ -230,22 +210,22 @@ Note: after this step a rollback to the Cloudflare proxy needs Universal SSL re-
 - D1 Cutover shape: direct one-PR cutover of envoy-external, preceded by the Phase 3 smoke test (no pilot gateway).
 - D2 Path: relay first (no inbound port); revisit directConnect + an OpenWrt UDP port-forward only if P9 shows the relay path is too slow. iroh hole punching may give a direct path anyway (towonel_agent_edge_path).
 - D3 External check: in-cluster blackbox probe through the edge (see Observability).
-- D4 CT monitoring: Cloudflare CT Monitoring (free, e-mail to the Pushover gateway) — confirmed 2026-11-15. Checked 2026-11-15: SSLMate Cert Spotter has no free tier (Hobbyist $15/month, 30-day trial), merklemap has no free e-mail alerts, Meta's CT tool page returned 404.
-- D5 Rollback window before Phase 5a: 4 weeks after the cutover — confirmed 2026-11-15.
+- D4 CT monitoring: dropped 2026-12-01 together with CAA pinning (owner decision).
+- D5 Rollback window before Phase 5b: 4 weeks after the cutover — confirmed 2026-11-15 (originally gated the dropped Phase 5a).
 
 ## Acceptance criteria
 1. Every public hostname is served via towonel with our certificate (checked per host).
 2. A forged X-Forwarded-For does not change the client IP seen by geo, CrowdSec and rate limiting.
 3. Non-HU request → 403; GitHub webhook redelivery → 200.
-4. CT alert path tested (Phase 1); after Phase 5a only the pinned CAA lines are published and our renewal succeeds.
-5. Agent alerts + external uptime check live and tested.
-6. Revert PR + Terraform revert prepared and reviewed before the window; rollback executable within 15 minutes.
+4. Agent alerts + external uptime check live and tested.
+5. Revert PR + Terraform revert prepared and reviewed before the window; rollback executable within 15 minutes.
 
 ## Review log
 - 2026-11-15 review: (1) CAA pin void under Universal SSL → Phase 1 split into CT first, CAA in Phase 5a; (2) project activity corrected (registry 1.13.7 built 2026-11-13; Codeberg repo is a stale mirror); (3) chart 1.13.7 read: 256-stream cap, OOM history, shipped alerts/metrics, image registry choice; (4) pilot completed: CCNP ingress-from-gateway-external gap, EnvoyProxy geo copy, ExternalDNS gateway filter and record handover order, echo reused for OIDC; (5) cutover ordering, disruption window and rollback order made explicit; (6) decommission inventory from a repo grep; (7) client-IP chain grounded in EG geoip.go + live CRD docs; (8) decisions D1–D4 applied: pilot gateway replaced by a no-risk smoke test, tests moved after the cutover with abort criteria, edge-targeted blackbox probe, Cloudflare CT Monitoring; (9) aligned with the same-day removal of the Cloudflare country rule (a5fb33272) and the GeoGateFalsePositive alert (61639a775).
+- 2026-12-01: CAA pinning and CT monitoring dropped (owner decision; the caa-ct-monitoring roadmap was abandoned too): Phase 1, Phase 5a, D4 and the CAA/CT acceptance criterion removed; phase numbers kept.
 
 ## Effort
-L — Phase 0 depends on the operator; Phases 1–3 ~1.5 days; Phase 4 ~2–3h window incl. tests; Phase 5a ~1h; Phase 5b ~half day.
+L — Phase 0 depends on the operator; Phases 2–3 ~1.5 days; Phase 4 ~2–3h window incl. tests; Phase 5b ~half day.
 
 ## Related
 
