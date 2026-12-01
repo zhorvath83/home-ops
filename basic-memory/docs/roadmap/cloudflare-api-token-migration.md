@@ -63,7 +63,7 @@ related_areas:
 
 ## Required permission set (from the actual resource inventory)
 
-Resource inventory of `provision/cloudflare/*.tf` at HEAD: 27 `cloudflare_zone_setting`, 12 `cloudflare_dns_record`, 6 Access apps, 5 Access policies, 4 `cloudflare_notification_policy`, 2 rulesets, 2 Access groups, 1 each of zone, zone_dnssec, list, list_item, managed_transforms, bot_management, tunnel, Access IdP, Access service token, ct_alerting; plus 2 `null_resource` (1Password write-back, unaffected).
+Resource inventory of `provision/cloudflare/*.tf` at HEAD: 27 `cloudflare_zone_setting`, 12 `cloudflare_dns_record`, 6 Access apps, 5 Access policies, 4 `cloudflare_notification_policy`, 2 rulesets, 2 Access groups, 1 each of zone, zone_dnssec, list, list_item, managed_transforms, bot_management, tunnel, Access IdP, Access service token; plus 2 `null_resource` (1Password write-back, unaffected).
 
 Permission names are the dashboard names (the API reference says "Write" for "Edit"). Source: each endpoint's "Accepted Permissions" in the Cloudflare API reference + https://developers.cloudflare.com/fundamentals/api/reference/permissions/.
 
@@ -72,7 +72,7 @@ Permission names are the dashboard names (the API reference says "Write" for "Ed
 | `cloudflare_zone` (refresh) | Zone: Read | Zone (the home-ops zone only) | verified — GET /zones/{id} accepts any zone permission |
 | `cloudflare_zone` (update — only if an attribute drifts) | Zone: Edit | Zone | verified; **left out by default** (least privilege) — add only if a plan wants to change the zone object |
 | `cloudflare_zone_setting` ×27 | Zone Settings: Edit | Zone | verified |
-| `cloudflare_dns_record` (incl. CAA) | DNS: Edit | Zone | verified |
+| `cloudflare_dns_record` | DNS: Edit | Zone | verified |
 | `cloudflare_zone_dnssec` | DNS: Edit | Zone | verified |
 | `cloudflare_ruleset` `http_request_firewall_custom` | Zone WAF: Edit | Zone | catalogue-level, phase not documented explicitly |
 | `cloudflare_ruleset` `http_request_cache_settings` | Cache Rules: Edit | Zone | verified (cache-rules API doc; it also lists Account Rulesets/Account Filter Lists — add Account Rulesets: Edit only if the plan 403s) |
@@ -85,7 +85,6 @@ Permission names are the dashboard names (the API reference says "Write" for "Ed
 | `cloudflare_zero_trust_access_group`, `…_identity_provider` | Access: Organizations, Identity Providers, and Groups: Edit | Account | verified |
 | `cloudflare_zero_trust_access_service_token` | Access: Service Tokens: Edit | Account | verified |
 | `cloudflare_notification_policy` ×4 | Notifications: Edit | Account | verified |
-| `cloudflare_ct_alerting` (in HEAD; the working tree currently removes it together with the CAA records — follow whatever lands) | SSL and Certificates: Edit | Zone | verified |
 
 Token resource scoping: **Zone resources → Include → Specific zone → the home-ops zone**; **Account resources → Include → the home-ops account**. Not "All zones", not "All accounts".
 
@@ -100,7 +99,7 @@ Token resource scoping: **Zone resources → Include → Specific zone → the h
 ## Plan
 
 ### Phase 0 — Preconditions
-1. Clean `just cloudflare plan` on `main` with the current Global Key ("No changes"). The working tree currently holds an uncommitted CAA + `cloudflare_ct_alerting` removal — settle that first, so the auth-swap plan is not mixed with resource changes.
+1. Clean `just cloudflare plan` on `main` with the current Global Key ("No changes"). The CAA + `cloudflare_ct_alerting` removal landed in 0749b38e5 (plan clean 2026-12-01).
 2. Confirm TFC execution mode is Local.
 3. Check nothing outside this repo uses the Global Key (other personal scripts, password-manager integrations, old tooling) — needed before the roll in Phase 4.
 

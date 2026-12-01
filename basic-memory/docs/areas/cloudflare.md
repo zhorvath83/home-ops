@@ -5,7 +5,7 @@ permalink: home-ops/docs/areas/cloudflare
 area: cloudflare
 status: current
 confidence: high
-verified_at: '2026-11-24'
+verified_at: '2026-12-01'
 summary: Cloudflare resources for the public domain (DNS zone, Zero Trust Access apps,
   Cloudflared tunnel, WAF rules, zone settings,
   notifications) are managed by Terraform in `provision/cloudflare/`. State lives
@@ -51,7 +51,7 @@ tags:
 - [area] cloudflare
 - [status] current
 - [confidence] high
-- [verified_at] 2026-11-24
+- [verified_at] 2026-12-01
 
 ## Summary
 
@@ -84,8 +84,6 @@ A single Kubernetes consumer of the tunnel lives at `kubernetes/apps/networking/
 - [component] Zone settings — SSL strict, TLS 1.2 floor, TLS 1.3 + 0-RTT, HTTP/3, IPv6, WebSockets, opportunistic onion, DNSSEC active, security level high, browser/cache TTL = 0, Polish/Rocket Loader off, Brotli on, Bot Management with `fight_mode` + JS challenge, global cache-bypass ruleset (provision/cloudflare/zone_settings.tf)
 - [component] Managed transforms — `add_visitor_location_headers` managed request header (provision/cloudflare/managed_transforms.tf:4-15)
 - [component] Notification policies — Tunnel Health, Tunnel Update, HTTP DDoS (`dos_attack_l7`), Trust-and-Safety abuse report; all email-mechanism, delivered to the `PUSHOVER_CLOUDFLARE_EMAIL` gateway (provision/cloudflare/notification.tf)
-- [component] Certificate Transparency alerting — `cloudflare_ct_alerting.zone`, enabled, `emails = [PUSHOVER_CLOUDFLARE_EMAIL]`; reports every logged certificate for a hostname in the zone except Cloudflare's own (provision/cloudflare/notification.tf:51-55)
-- [component] CAA — apex `issue` + `issuewild` `letsencrypt.org` (cert-manager + statichost); Cloudflare injects its Universal SSL CAs on top, invisible to Terraform (provision/cloudflare/dns_records.tf:27-52)
 - [component] Just recipes — `just cloudflare init|plan|apply|unlock` all wrap `op run --no-masking --env-file=./.env -- terraform ...` (provision/cloudflare/mod.just)
 - [component] GitHub IP source — `data "http" "github_ip_ranges"` fetches `https://api.github.com/meta` once per plan; reused by `access.tf` (GitHub-CIDR bypass policy) and `firewall_rules.tf` (WAF list) (provision/cloudflare/main.tf:59-64)
 
@@ -103,8 +101,7 @@ A single Kubernetes consumer of the tunnel lives at `kubernetes/apps/networking/
 - [claim] "DMARC policy is `p=reject` with strict aspf+adkim and 100% application; aggregate + forensic reports go to a Mailhardener mailbox (`mailto:35be510b@in.mailhardener.com`)" (evidence: repo, ref: provision/cloudflare/dns_records.tf:108-115 + terraform.tfvars:16-20, verified: 2026-11-14)
 - [claim] "Zone settings enforce strict SSL, TLS 1.2 floor, TLS 1.3 + 0-RTT, HTTP/3, IPv6, DNSSEC active, security level high, Bot Management `fight_mode` with JS challenge, and a zone-wide cache-bypass ruleset for any `*.${PUBLIC_DOMAIN}` request" (evidence: repo, ref: provision/cloudflare/zone_settings.tf:2-203, verified: 2026-11-14)
 - [claim] "Notification policies route Tunnel Health, Tunnel Update, HTTP DDoS, and Abuse Report events to the Pushover email gateway via `PUSHOVER_CLOUDFLARE_EMAIL`" (evidence: repo, ref: provision/cloudflare/notification.tf:6-70, verified: 2026-11-24)
-- [claim] "CT alerting is enabled with a custom recipient list on the Free plan: the apply accepted `emails` and a second plan is empty" (evidence: live, ref: provision/cloudflare/notification.tf:51-55, `just cloudflare plan` 2026-11-24, verified: 2026-11-24)
-- [claim] "The served apex CAA set is our `letsencrypt.org` issue/issuewild plus Cloudflare's injected `pki.goog; cansignhttpexchanges=yes`, `ssl.com`, `comodoca.com`, `digicert.com; cansignhttpexchanges=yes` (5 CAs); `www` inherits via CNAME, `idm` has no own set" (evidence: live DoH type=CAA, AD=true, ref: provision/cloudflare/dns_records.tf:27-52, verified: 2026-11-24)
+- [claim] "The zone publishes no CAA record and Terraform manages no CT alerting; the caa-ct-monitoring roadmap item was abandoned and its resources removed" (evidence: live DoH type=CAA empty, AD=true + `just cloudflare plan` no changes, ref: commit 0749b38e5, verified: 2026-12-01)
 - [claim] "GitHub hook IP ranges are pulled live from `https://api.github.com/meta` on every plan; both the Access bypass policy and the WAF ruleset list depend on that single `data "http" "github_ip_ranges"` source" (evidence: repo, ref: provision/cloudflare/main.tf:59-64 + access.tf:85-97 + firewall_rules.tf:1-15, verified: 2026-11-14)
 - [claim] "All four Just recipes (`init`, `plan`, `apply`, `unlock`) wrap a single Terraform subcommand inside `op run --no-masking --env-file=./.env -- terraform ...` — there is no raw-terraform path documented" (evidence: repo, ref: provision/cloudflare/mod.just:1-34, verified: 2026-11-14)
 - [claim] "The Kubernetes cloudflare-tunnel workload (kubernetes/apps/networking/cloudflare-tunnel/) consumes tunnel credentials only — it does not create or mutate Cloudflare resources; the source of truth for tunnel name/ID/secret remains this Terraform stack" (evidence: repo, ref: kubernetes/apps/networking/cloudflare-tunnel/app/externalsecret.yaml + provision/cloudflare/tunnel.tf, verified: 2026-11-14)
@@ -123,7 +120,7 @@ A single Kubernetes consumer of the tunnel lives at `kubernetes/apps/networking/
 
 ## Open Questions / Gaps
 
-- [gap] Claims are repo evidence. The live state was last confirmed on 2026-11-14, when `just cloudflare plan` on `main` reported "No changes. Your infrastructure matches the configuration." Re-run it from a credentialed shell to re-validate.
+- [gap] Claims are repo evidence. The live state was last confirmed on 2026-12-01, when `just cloudflare plan` reported "No changes. Your infrastructure matches the configuration." Re-run it from a credentialed shell to re-validate.
 - [gap] The relationship between this stack and the in-cluster cloudflare-tunnel deployment was traced only at the contract level (1Password item shape). Detailed cluster wiring is documented in the networking area-reference.
 - [gap] Several Access apps (`Private Cloud` and `Private Cloud Photos` in particular) rely on Google OAuth + user-email allowlists that are themselves Terraform-managed — but the actual `CF_ACCESS_*_USERS` lists come from `TF_VAR_*` env vars not visible in the repo. The note treats those as black-box inputs.
 - [gap] No formal disaster-recovery procedure is captured for the case where Terraform Cloud state is lost. Re-importing would require manual coordination with the live Cloudflare account.
@@ -142,6 +139,8 @@ A single Kubernetes consumer of the tunnel lives at `kubernetes/apps/networking/
   provider pin (5.29.0) and the tunnel ExternalSecret field list.
 - 2026-11-14 — the MTA-STS / TLS-RPT stack (Worker, KV, its DNS records, bypass Access app and WAF
   exception) was removed in PR #4776; the touched claims were re-checked. Detail lives in git history.
+- 2026-12-01 — the caa-ct-monitoring roadmap item was abandoned: the CAA records and `cloudflare_ct_alerting`
+  (added in c0b47a64d, already gone from state) were removed from the code in 0749b38e5; plan clean.
 
 ## Country gating moved on-prem (2026-11-14)
 
