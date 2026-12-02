@@ -46,7 +46,7 @@ kubectl = "1.37.3"
 "aqua:pre-commit/pre-commit" = "4.7.0"
 
 # Terraform
-"aqua:hashicorp/terraform" = "1.17.2"
+"aqua:hashicorp/terraform" = "1.17.3"
 
 # Linters / formatters / auditors
 "aqua:google/yamlfmt" = "0.21.0"
