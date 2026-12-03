@@ -889,7 +889,7 @@ version = "0.24.2"
 backend = "npm:markdownlint-cli2"
 
 [[tools."pipx:ansible"]]
-version = "15.0.0"
+version = "15.1.0"
 backend = "pipx:ansible"
 
 [[tools."pipx:ansible-core"]]

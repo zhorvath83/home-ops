@@ -62,5 +62,5 @@ kubectl = "1.37.3"
 "aqua:home-operations/flate" = "0.8.1"
 
 # Python tooling (pipx backend)
-"pipx:ansible" = "15.0.0"
+"pipx:ansible" = "15.1.0"
 "pipx:ansible-core" = "2.22.1"
