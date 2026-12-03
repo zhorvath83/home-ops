@@ -169,6 +169,9 @@ clients:
     groups:
       - mealie_admins
       - mealie_users
+    # MealMate (iOS) signs in through Mealie's native OIDC endpoints with this same confidential client.
+    extra_callback_urls:
+      - mealmate://oauth/callback
   paperless:
     friendly_name: Paperless
     gate: native
