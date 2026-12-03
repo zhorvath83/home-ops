@@ -59,7 +59,7 @@ kubectl = "1.37.3"
 "aqua:zizmorcore/zizmor" = "1.33.1"
 
 # Flux render/test/diff (CI + just k8s render-local-ks)
-"aqua:home-operations/flate" = "0.8.1"
+"aqua:home-operations/flate" = "0.8.2"
 
 # Python tooling (pipx backend)
 "pipx:ansible" = "15.1.0"
