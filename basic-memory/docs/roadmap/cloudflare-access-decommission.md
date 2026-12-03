@@ -112,7 +112,7 @@ Live probes from a HU mobile network plus a source read of each pinned app versi
 ### Remaining before Phase 2
 - At home: Sure Settings > Self-hosting onboarding = closed (the DB value overrides the env default); list Mealie local accounts and remove or convert the default admin; Mealie group/household private; review Paperless share links.
 - Pocket ID group membership matches the Access email lists (home-gallery_users above all).
-- Envoy OIDC session length: EG 1.10 defaults refreshToken true with a 7-day refresh cookie; decide defaultRefreshTokenTTL.
+- [decision] Envoy OIDC session length: defaultRefreshTokenTTL 12h (c68657c90). Pocket ID 2.19 refresh tokens are opaque and rotate on every refresh (30-day server lifespan, also renewed), so this is a 12h inactivity cap, not an absolute session limit.
 - After deploy, verify from outside the LAN at a slow pace (CrowdSec counts route 403s): POST fin /registration, POST recipes /api/auth/token, books /kosync/users/auth all 403.
 
 ## Decisions needed
