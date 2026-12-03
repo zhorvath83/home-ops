@@ -108,6 +108,29 @@ spec:
           - backendRefs:
               - identifier: app
                 port: *port
+          # Pocket ID is the only way in: /api/auth/token ignores ALLOW_PASSWORD_LOGIN for local accounts.
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /api/auth/token
+              - path:
+                  type: PathPrefix
+                  value: /api/auth/reverse-proxy
+              - path:
+                  type: PathPrefix
+                  value: /api/users/register
+              - path:
+                  type: PathPrefix
+                  value: /api/users/forgot-password
+              - path:
+                  type: PathPrefix
+                  value: /api/users/reset-password
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: gateway.envoyproxy.io
+                  kind: HTTPRouteFilter
+                  name: mealie-deny-403
     persistence:
       config:
         existingClaim: mealie
