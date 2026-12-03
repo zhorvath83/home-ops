@@ -4,6 +4,8 @@
 # only what the IdP shows to the user.
 # gate: envoy -> protected by components/gateway-oidc; native -> the app speaks OIDC itself.
 # Every published hostname must be a clients subdomain or an exempt key (lint.sh, pre-commit + CI).
+# A gate: native client on envoy-external lists in local_auth_deny every path that takes a local
+# password, signup or reset; its public route must answer each one from a deny filter (lint.sh R8).
 groups:
   media_users:
     friendly_name: Media users
@@ -108,6 +110,10 @@ clients:
     pkce_enabled: false
     groups:
       - pingvin-share-x_admins
+    local_auth_deny:
+      - /api/auth/signIn
+      - /api/auth/signUp
+      - /api/auth/resetPassword
   calibre-web-automated:
     friendly_name: Calibre-Web
     gate: native
@@ -117,6 +123,16 @@ clients:
     groups:
       - calibre-web-automated_users
       - calibre-web-automated_admins
+    local_auth_deny:
+      - /login
+      - /register
+      - /opds
+      - /kobo
+      - /kobo_auth
+      - /kosync
+      - /remote/login
+      - /verify
+      - /ajax/verify_token
   crowdsec-web-ui:
     friendly_name: Crowdsec Web UI
     gate: native
@@ -172,6 +188,12 @@ clients:
     # MealMate (iOS) signs in through Mealie's native OIDC endpoints with this same confidential client.
     extra_callback_urls:
       - mealmate://oauth/callback
+    local_auth_deny:
+      - /api/auth/token
+      - /api/auth/reverse-proxy
+      - /api/users/register
+      - /api/users/forgot-password
+      - /api/users/reset-password
   paperless:
     friendly_name: Paperless
     gate: native
@@ -185,6 +207,18 @@ clients:
       - paperless_admins
       - paperless_users
       - paperless_coparents
+    local_auth_deny:
+      - /api/token
+      - /accounts/password
+      - /accounts/signup
+      - /api/auth/headless/browser/v1/auth/login
+      - /api/auth/headless/browser/v1/auth/signup
+      - /api/auth/headless/browser/v1/auth/password
+      - /api/auth/headless/browser/v1/auth/code
+      - /api/auth/headless/app/v1/auth/login
+      - /api/auth/headless/app/v1/auth/signup
+      - /api/auth/headless/app/v1/auth/password
+      - /api/auth/headless/app/v1/auth/code
   actual:
     friendly_name: Actual Budget
     gate: native
@@ -209,6 +243,13 @@ clients:
     groups:
       - sure_admins
       - sure_users
+    local_auth_deny:
+      - /sessions
+      - /sessions/passkey
+      - /sessions/passkey_options
+      - /registration
+      - /password_reset
+      - /api
   open-webui:
     friendly_name: Open WebUI
     gate: native

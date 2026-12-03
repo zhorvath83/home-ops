@@ -17,3 +17,14 @@ spec:
     - backendRefs:
         - name: native
           port: 80
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /login
+          method: POST
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: native-deny-403

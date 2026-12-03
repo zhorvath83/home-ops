@@ -42,11 +42,12 @@ Layer 1 rules (offline; pre-commit, `just pocket-id lint`, CI):
 - **R5** an exempt host attaches only to its listed gateways.
 - **R6** no client or exemption is left without a route.
 - **R7** a route without hostnames attaches only to `http` listeners.
+- **R8** a gate native host on `envoy-external` declares a non-empty `local_auth_deny` (every path that takes a local password, signup or reset), and each listed path is matched, without a header condition, by a backend-less rule carrying an `ExtensionRef` `HTTPRouteFilter` on that route.
 - **REG / PARSE** registry consistency (empty or undefined groups, mandatory exemption fields) and unparsable YAML, both fail closed.
 
 Discovery keys on any map with a `hostnames` list or `parentRefs`, in any document kind, so chart-specific route paths (`server.route`, a flat `route:`) are covered. Layer 2 additionally catches routes that only a render shows (chart defaults, `valuesFrom`) and a dropped or partial render (per-subdomain route-count parity). When `components/gateway-oidc` changes its redirect or target contract, update R3 and L2.3 with it.
 
-The guard proves that a gate is declared and wired, not that the app enforces it: a native app with a local password path still passes.
+The guard proves that a gate is declared and wired, not that the app enforces it. R8 checks the declared `local_auth_deny` paths against the route, so the list must come from the app's source, not its settings: an app flag such as Mealie's `ALLOW_PASSWORD_LOGIN` can hide a form while the API still accepts the password.
 
 ## Validation
 

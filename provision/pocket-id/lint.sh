@@ -28,7 +28,10 @@ routes="$(yaml_files | xargs -0 yq -o=json -I0 '
        "hostnames": (.hostnames // []),
        "parents": [(.parentRefs // [])[] | {"name": (.name // ""), "section": (.sectionName // "")}],
        "rules": ((.rules // []) | length),
-       "backends": ([(.rules // [])[] | select(has("backendRefs"))] | length)}
+       "backends": ([(.rules // [])[] | select(has("backendRefs"))] | length),
+       "denied": [(.rules // [])[]
+                  | select((has("backendRefs") | not) and ((.filters // []) | any_c(.type == "ExtensionRef" and .extensionRef.kind == "HTTPRouteFilter")))
+                  | (.matches // [])[] | select(has("headers") | not) | .path.value // ""]}
 ' | jq -c 'select(.file != null)')"
 
 kustomizations="$(yaml_files | xargs -0 yq -o=json -I0 '
@@ -130,6 +133,14 @@ def w($rule; $where; $msg): {level: "warn", text: "[\($rule)] \($where): \($msg)
     # R4 gate native: no double gate.
     ($claims[] | select(($by_sub[.sub].gate // "") == "native" and (.owner | oidc))
      | v("R4"; .file; "\(.sub) is a gate: native client but its Kustomization also includes components/gateway-oidc")),
+
+    # R8 gate native on the public gateway: every declared local-auth path answers from a deny filter.
+    ($claims[] | . as $c | $by_sub[.sub] | select(. != null and .gate == "native") as $cl
+     | select(any($c.parents[]; .name == "envoy-external"))
+     | (select(((($cl.local_auth_deny // []) | length) == 0))
+        | v("R8"; $c.file; "\($c.sub) is a gate: native client \($cl.app) on envoy-external but clients.yaml declares no local_auth_deny")),
+       (($cl.local_auth_deny // [])[] | select(. as $p | any($c.denied[]; . == $p) | not)
+        | v("R8"; $c.file; "\($c.sub): local_auth_deny path \(.) has no header-free deny rule (ExtensionRef HTTPRouteFilter, no backend) on this route"))),
 
     # R5 exemption scope.
     ($claims[] | . as $c | $exempt[.sub] | select(. != null) as $e

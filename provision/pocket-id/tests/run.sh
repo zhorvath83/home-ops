@@ -92,6 +92,12 @@ check stale-exempt l1 1 '\[R6\].*ghost' "yq -i '.exempt.ghost = {\"reason\": \"x
 check catch-all-on-https l1 1 '\[R7\]' "yq -i 'del(.spec.hostnames) | .spec.parentRefs[0].sectionName = \"https\"' ${redirect_rt}"
 check empty-groups l1 1 '\[REG\].*native.*group' "yq -i '.clients.native.groups = []' clients.yaml"
 check undefined-group l1 1 '\[REG\].*undefined group' "yq -i '.clients.native.groups += [\"nope\"]' clients.yaml"
+check native-external-no-deny-list l1 1 '\[R8\].*native.*local_auth_deny' "yq -i 'del(.clients.native.local_auth_deny)' clients.yaml"
+check native-external-empty-deny-list l1 1 '\[R8\].*native.*local_auth_deny' "yq -i '.clients.native.local_auth_deny = []' clients.yaml"
+check native-deny-path-unrouted l1 1 '\[R8\].*native.*/signup' "yq -i '.clients.native.local_auth_deny += [\"/signup\"]' clients.yaml"
+check native-deny-rule-has-backend l1 1 '\[R8\].*native.*/login' "yq -i '.spec.rules[1].backendRefs = [{\"name\": \"native\", \"port\": 80}]' ${native_rt}"
+check native-deny-rule-header-scoped l1 1 '\[R8\].*native.*/login' "yq -i '.spec.rules[1].matches[0].headers = [{\"name\": \"X\", \"value\": \"y\"}]' ${native_rt}"
+check native-internal-needs-no-list l1 0 'agree' "yq -i 'del(.clients.native.local_auth_deny) | .' clients.yaml && yq -i 'del(.spec.parentRefs[0])' ${native_rt}"
 check top-level-list-doc l1 0 'agree' "printf -- '---\\n- op: add\\n  path: /x\\n' > kubernetes/apps/web/native/app/patch.yaml"
 check parse-error l1 1 '\[PARSE\]' "printf 'a: [\\n' > kubernetes/apps/web/native/app/broken.yaml"
 
