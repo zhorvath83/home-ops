@@ -21,12 +21,10 @@ Use this reference when changing Renovate policy.
 
 - dependency dashboard enabled
 - semantic commits enabled, refined per update type and per datasource in `semanticCommits.json5` (`feat`/`fix`/`chore` × `container`/`helm`/`github-action`/`github-release`/`talos` scopes)
-- `:automergeBranch` preset extended at the root — auto-merges push directly to the target branch (`automergeType: "branch"`) instead of opening a PR
-- digest, minor, and patch updates auto-merge on trusted container publishers (ghcr.io/home-operations, ghcr.io/onedr0p, ghcr.io/bjw-s); coredns minor/patch separately
-- only kube-prometheus-stack Helm chart minor/patch updates auto-merge (not all Helm charts)
-- pre-commit hook updates auto-merge
-- GitHub Actions minor/patch auto-merge with 3-day cooldown; trusted actions (actions/*) fast-tracked at 1 minute
-- no global minimumReleaseAge — per-rule cooldowns on GitHub Actions only
+- `:automergePr` preset at the root — every update opens a PR; `platformAutomerge: false` makes Renovate merge it itself after all checks (including path-filtered Flate / Route Auth Guard) are green; `main` has no required status checks
+- patch and digest updates auto-merge for every package, platform included
+- minor updates auto-merge except the platform list in `autoMerge.json5` (Talos, Kubernetes, Cilium, Flux, cert-manager, ESO, 1Password, Envoy Gateway, democratic-csi, VolSync, pocket-id, cloudflared, tuppr, Prometheus stack); majors never auto-merge
+- `automergeSchedule` 04:00–06:00 Europe/Budapest daily; global `minimumReleaseAge: 3 days` in the root config
 - `rebaseWhen: "auto"` — Renovate rebases when the base branch updates
 - `commitBodyTable: true` — dependency comparison table in commit body
 - `registryAliases` maps `mirror.gcr.io` → `docker.io` so version lookups hit the source of truth

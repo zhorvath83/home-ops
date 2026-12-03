@@ -656,3 +656,9 @@ never claims more than was measured.
   section). Do NOT try to repair it.
 - [note] Non-personal contexts are deliberately unnamed throughout this note; the repo is treated as
   potentially public.
+- [note] 2026-12-03 (1b5edf29b): automerge re-enabled with `platformAutomerge: false`, so Renovate
+  always merges through its own API call (author = merge-initiator), never through GitHub native
+  auto-merge; the PR 4106 evidence above predates this setting. No required status checks were
+  added: with `enforce_admins` they would also block the maintainer's direct signed pushes to main.
+  The first Renovate automerge after this change is the measurement; failure signal = Renovate PRs
+  accumulating past the 04:00-06:00 window.
