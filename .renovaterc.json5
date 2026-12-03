@@ -37,6 +37,7 @@
     '@zhorvath83',
   ],
   timezone: 'Europe/Budapest',
+  minimumReleaseAge: '3 days',
   registryAliases: {
     'mirror.gcr.io': 'docker.io',
   },
