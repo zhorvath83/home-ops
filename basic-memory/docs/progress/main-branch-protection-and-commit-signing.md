@@ -661,4 +661,4 @@ never claims more than was measured.
   auto-merge; the PR 4106 evidence above predates this setting. No required status checks were
   added: with `enforce_admins` they would also block the maintainer's direct signed pushes to main.
   The first Renovate automerge after this change is the measurement; failure signal = Renovate PRs
-  accumulating past the 04:00-06:00 window.
+  accumulating past the 23:00-07:00 window (widened 2026-12-03; Renovate merges at most one or two PRs per run).

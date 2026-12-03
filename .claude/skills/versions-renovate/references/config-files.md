@@ -23,8 +23,10 @@ Use this reference when changing Renovate policy.
 - semantic commits enabled, refined per update type and per datasource in `semanticCommits.json5` (`feat`/`fix`/`chore` × `container`/`helm`/`github-action`/`github-release`/`talos` scopes)
 - `:automergePr` preset at the root — every update opens a PR; `platformAutomerge: false` makes Renovate merge it itself after all checks (including path-filtered Flate / Route Auth Guard) are green; `main` has no required status checks
 - patch and digest updates auto-merge for every package, platform included
-- minor updates auto-merge except the platform list in `autoMerge.json5` (Talos, Kubernetes, Cilium, Flux, cert-manager, ESO, 1Password, Envoy Gateway, democratic-csi, VolSync, pocket-id, cloudflared, tuppr, Prometheus stack); majors never auto-merge
-- `automergeSchedule` 04:00–06:00 Europe/Budapest daily; global `minimumReleaseAge: 3 days` in the root config
+- minor updates auto-merge except the platform list in `autoMerge.json5` (Talos, Kubernetes, Cilium, Flux, cert-manager, ESO, 1Password, Envoy Gateway, democratic-csi, VolSync, pocket-id, cloudflared, tuppr, Prometheus stack); the platform list also sets `separateMinorPatch` so its patches arrive as separate, auto-mergeable PRs; majors never auto-merge
+- `automergeSchedule` 23:00–07:00 Europe/Budapest daily; Renovate merges at most one or two PRs per run
+- global `minimumReleaseAge: 3 days` in the root config; it only works where the datasource returns a release timestamp (Docker Hub, GitHub, Helm repos, pre-commit, Actions, mise tools)
+- ghcr.io, quay.io, registry.k8s.io, public.ecr.aws, `*.azurecr.io` images and the Talos factory have no timestamp: they use `minimumReleaseAgeBehaviour: timestamp-optional` (the Renovate 42+ default would hold them forever) and get the `renovate/release-age-gate` label, and `.github/workflows/release-age-gate.yaml` keeps a pending `release-age-gate` status until the PR is 72h old. Removing the label lifts the gate. A new registry without timestamps must be added to that list, otherwise its updates sit in the dashboard's Pending Status Checks
 - `rebaseWhen: "auto"` — Renovate rebases when the base branch updates
 - `commitBodyTable: true` — dependency comparison table in commit body
 - `registryAliases` maps `mirror.gcr.io` → `docker.io` so version lookups hit the source of truth
