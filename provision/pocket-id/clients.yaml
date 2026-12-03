@@ -185,9 +185,6 @@ clients:
     groups:
       - mealie_admins
       - mealie_users
-    # MealMate (iOS) signs in through Mealie's native OIDC endpoints with this same confidential client.
-    extra_callback_urls:
-      - mealmate://oauth/callback
     local_auth_deny:
       - /api/auth/token
       - /api/auth/reverse-proxy
