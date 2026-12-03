@@ -144,8 +144,16 @@ spec:
           - backendRefs:
               - identifier: app
                 port: *port
-          # OPDS (HTTP Basic) and Kobo sync (URL token) bypass Pocket ID; nobody uses them.
+          # Every non-Pocket-ID way in (local login, signup, OPDS/KOSync Basic, Kobo token, remote login);
+          # the app toggles them off in its DB, this keeps them off at the edge too.
           - matches:
+              - path:
+                  type: PathPrefix
+                  value: /login
+                method: POST
+              - path:
+                  type: PathPrefix
+                  value: /register
               - path:
                   type: PathPrefix
                   value: /opds
@@ -155,6 +163,18 @@ spec:
               - path:
                   type: PathPrefix
                   value: /kobo_auth
+              - path:
+                  type: PathPrefix
+                  value: /kosync
+              - path:
+                  type: PathPrefix
+                  value: /remote/login
+              - path:
+                  type: PathPrefix
+                  value: /verify
+              - path:
+                  type: PathPrefix
+                  value: /ajax/verify_token
             filters:
               - type: ExtensionRef
                 extensionRef:
