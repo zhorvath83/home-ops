@@ -106,13 +106,12 @@ Live probes from a HU mobile network plus a source read of each pinned app versi
 - [fact] Calibre-Web-Automated 4.0.8 enforces config_disable_standard_login on POST /login; KOSync (503), remote login (403) and registration (404) are off in its DB.
 - [fact] Pingvin 2.2.0 enforces oauth.disablePassword in the backend (live resetPassword 403).
 - [risk] Sure 0.7.7 defaults onboarding_state to open; POST /registration creates a local account and opens a session regardless of AUTH_LOCAL_LOGIN_ENABLED. The /register PathPrefix did not cover /registration. Fixed: route deny + ONBOARDING_STATE=closed (bb0f4cd06).
-- [risk] Mealie 3.32.0 ignores ALLOW_PASSWORD_LOGIN in POST /api/auth/token, so every local (auth_method MEALIE) account signs in with its password. Fixed: route deny (2199cc4c5); MealMate (iOS) signs in through the native OIDC flow instead (97d7e75d0, needs `just pocket-id apply` from the LAN).
+- [risk] Mealie 3.32.0 ignores ALLOW_PASSWORD_LOGIN in POST /api/auth/token, so every local (auth_method MEALIE) account signs in with its password. Fixed: route deny (2199cc4c5). No Mealie mobile app is in use, so Phase 1's Mealie step falls away.
 - [decision] Route auth guard rule R8 (8c740e2d7): every gate native client on envoy-external declares local_auth_deny, and each path must be denied on its public route. Calibre (ff1be3d66) and Pingvin (10b262f56) got route denies for their DB-toggled or backend-enforced paths.
 
 ### Remaining before Phase 2
 - At home: Sure Settings > Self-hosting onboarding = closed (the DB value overrides the env default); list Mealie local accounts and remove or convert the default admin; Mealie group/household private; review Paperless share links.
 - Pocket ID group membership matches the Access email lists (home-gallery_users above all).
-- `just pocket-id apply` (MealMate callback), then sign in with MealMate.
 - Envoy OIDC session length: EG 1.10 defaults refreshToken true with a 7-day refresh cookie; decide defaultRefreshTokenTTL.
 - After deploy, verify from outside the LAN at a slow pace (CrowdSec counts route 403s): POST fin /registration, POST recipes /api/auth/token, books /kosync/users/auth all 403.
 
