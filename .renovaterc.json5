@@ -4,7 +4,6 @@
     ':enableRenovate',
     'config:recommended',
     ':disableRateLimiting',
-    ':dependencyDashboard',
     ':semanticCommits',
     ':automergePr',
     'docker:enableMajor',

@@ -1,0 +1,85 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Release Age Gate
+
+# Holds Renovate PRs from registries without release timestamps (label set in
+# .renovate/autoMerge.json5) via a pending commit status until the PR is GATE_HOURS old.
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - labeled
+      - unlabeled
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  gate:
+    name: Release Age Gate
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+      statuses: write
+    steps:
+      - name: Set release-age-gate status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          EVENT_LABEL: ${{ github.event.label.name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GATE_LABEL: renovate/release-age-gate
+          GATE_HOURS: "72"
+        run: |-
+          set -euo pipefail
+
+          setStatus() {
+            gh api --silent -X POST "repos/${GH_REPO}/statuses/$1" \
+              -f state="$2" -f context="release-age-gate" -f description="$3"
+          }
+
+          updatePr() {
+            local pr="$1" view sha created hasLabel ageHours
+            view="$(gh pr view "$pr" --json headRefOid,createdAt,labels \
+              --jq "[.headRefOid, .createdAt, ([.labels[].name] | index(\"${GATE_LABEL}\") != null)] | @tsv")"
+            IFS=$'\t' read -r sha created hasLabel <<< "$view"
+            if [[ "$hasLabel" != "true" ]]; then
+              return 0
+            fi
+            ageHours=$(( ($(date -u +%s) - $(date -u -d "$created" +%s)) / 3600 ))
+            if (( ageHours >= GATE_HOURS )); then
+              setStatus "$sha" success "PR is ${ageHours}h old (gate ${GATE_HOURS}h)"
+            else
+              setStatus "$sha" pending "PR is ${ageHours}h old, waiting for ${GATE_HOURS}h"
+            fi
+            echo "PR #${pr}: ${ageHours}h old"
+          }
+
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            # Removing the label is the manual override: release the gate on the current head.
+            if [[ "$EVENT_ACTION" == "unlabeled" && "$EVENT_LABEL" == "$GATE_LABEL" ]]; then
+              sha="$(gh pr view "$PR_NUMBER" --json headRefOid --jq .headRefOid)"
+              setStatus "$sha" success "Gate lifted by removing the ${GATE_LABEL} label"
+              exit 0
+            fi
+            updatePr "$PR_NUMBER"
+            exit 0
+          fi
+
+          gh pr list --state open --label "$GATE_LABEL" --limit 200 --json number --jq '.[].number' |
+            while read -r pr; do
+              updatePr "$pr"
+            done

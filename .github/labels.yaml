@@ -33,3 +33,5 @@
   color: "0e8a16"
 - name: renovate/talos
   color: "0e8a16"
+- name: renovate/release-age-gate
+  color: "fbca04"

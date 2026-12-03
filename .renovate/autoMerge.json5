@@ -1,23 +1,17 @@
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   // Renovate merges itself (not GitHub native auto-merge) so it checks every status,
-  // including the path-filtered Flate / Route Auth Guard runs that cannot be required checks.
+  // including the path-filtered Flate / Route Auth Guard runs and the release-age-gate status.
   platformAutomerge: false,
-  automergeSchedule: ["* 4-5 * * *"],
+  automergeSchedule: ["* 23 * * *", "* 0-6 * * *"],
   packageRules: [
-    {
-      description: "Auto-merge patch and digest updates for everything",
-      matchUpdateTypes: ["patch", "digest"],
-      automerge: true,
-    },
     {
       description: "Auto-merge minor updates (0.x included)",
       matchUpdateTypes: ["minor"],
       automerge: true,
     },
     {
-      description: "Platform components: minor updates stay manual",
-      matchUpdateTypes: ["minor"],
+      description: "Platform components: minor stays manual, patch gets its own PR so it can still auto-merge",
       matchPackageNames: [
         "/siderolabs/",
         "/factory\\.talos\\.dev/",
@@ -47,7 +41,34 @@
         "/prometheus-operator/",
         "/prometheus\\/prometheus/",
       ],
+      separateMinorPatch: true,
       automerge: false,
+    },
+    {
+      description: "Auto-merge patch and digest updates for everything, platform included",
+      matchUpdateTypes: ["patch", "digest"],
+      automerge: true,
+    },
+    {
+      // These registries publish no release timestamp, so minimumReleaseAge cannot hold them;
+      // the release-age-gate workflow enforces the 3 days from PR creation instead.
+      description: "Registries without release timestamps: raise the update, gate it by PR age",
+      matchDatasources: ["docker"],
+      matchPackageNames: [
+        "/^ghcr\\.io\\//",
+        "/^quay\\.io\\//",
+        "/^registry\\.k8s\\.io\\//",
+        "/^public\\.ecr\\.aws\\//",
+        "/^[^/]+\\.azurecr\\.io\\//",
+      ],
+      minimumReleaseAgeBehaviour: "timestamp-optional",
+      addLabels: ["renovate/release-age-gate"],
+    },
+    {
+      description: "Talos factory versions carry no release timestamp: gate by PR age",
+      matchDatasources: ["custom.talos-factory"],
+      minimumReleaseAgeBehaviour: "timestamp-optional",
+      addLabels: ["renovate/release-age-gate"],
     },
   ],
 }
