@@ -61,6 +61,8 @@ spec:
               # SSO creates accounts only from a pending invitation (joins the inviting family);
               # create_and_link would give each new SSO user a separate family.
               AUTH_JIT_MODE: link_only
+              # Default only (the DB setting wins once saved); the public route also denies /registration.
+              ONBOARDING_STATE: closed
               # Database (Database/DatabaseRole provisioned by the cnpg component)
               POSTGRES_USER: sure
               POSTGRES_DB: sure

@@ -69,6 +69,23 @@ spec:
         - path:
             type: PathPrefix
             value: /up
+        # Local auth: signup opens a session on its own and follows onboarding_state, not AUTH_LOCAL_LOGIN_ENABLED
+        - path:
+            type: Exact
+            value: /sessions
+          method: POST
+        - path:
+            type: PathPrefix
+            value: /sessions/passkey
+        - path:
+            type: PathPrefix
+            value: /sessions/passkey_options
+        - path:
+            type: PathPrefix
+            value: /registration
+        - path:
+            type: PathPrefix
+            value: /password_reset
       filters:
         - type: ExtensionRef
           extensionRef:
