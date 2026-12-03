@@ -30,6 +30,8 @@ spec:
       name: ${APP}-oidc-secret
     redirectURL: "https://${APP_SUBDOMAIN:=${APP}}.${PUBLIC_DOMAIN}/oauth2/callback"
     logoutPath: "/oauth2/logout"
+    # Pocket ID refresh tokens are opaque, so this sets the cookie lifetime (EG default 7d); renewed on each refresh.
+    defaultRefreshTokenTTL: 12h
     scopes:
       - "openid"
       - "profile"
