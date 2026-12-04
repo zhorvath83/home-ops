@@ -43,7 +43,7 @@ related_areas:
 - [status] proposed — Phase 0 started 2026-12-02 (managed tunnel created in the console)
 - [priority] medium
 - [researched_at] 2026-11-14
-- [reviewed_at] 2026-11-15
+- [reviewed_at] 2026-12-04
 
 ## What we gain
 
@@ -141,11 +141,43 @@ Exit: AC6 met.
 2. New app kubernetes/apps/networking/towonel-agent/: ks.yaml (dependsOn onepassword-connect; healthChecks HR), ocirepository.yaml (codeberg chart, tag 1.16.x — re-read the values diff vs 1.13.7 first: stream cap, memory limit, alerts), externalsecret.yaml, helmrelease.yaml:
    - agent.inviteTokenSecret.name towonel-agent-secret; agent.services: [] at first; logLevel info.
    - image.repository codeberg.org/towonel/towonel-agent, tag + digest pinned.
+   - D8: OCIRepository `verify: {provider: cosign, secretRef: {name: towonel-cosign-pub}}`; the Secret comes from a kustomize `secretGenerator` over a readable `cosign.pub` file (public key, `disableNameSuffixHash: true`, no ExternalSecret). First `verify:` among the repo's 104 OCIRepositories — a deliberate exception for the single public entry point.
    - replicas 2; memory limit 512Mi; reloader annotation (secret.reloader.stakater.com/reload).
    - serviceMonitor.main.enabled true; monitoring.prometheusRule.enabled true (labels as other rules, severity routing to Pushover); monitoring.dashboards.grafanaOperator.enabled true (folder Networking, matchLabels of the grafana instance).
 3. NetworkPolicy (AD-023 vocabulary): labels `egress.home.arpa/allow-world: "true"` (public IPv4 egress; endpoints unknown, iroh learns IPs from the hub so FQDN rules do not fit) + `ingress.home.arpa/allow-prometheus: "true"`; a dedicated CNP egress rule to envoy pods (owning-gateway-name envoy-external) on 10443. DNS via the baseline CCNP.
 4. Capture and tighten: `just k8s hubble-live-capture 120`, `just k8s hubble-analyze k8s:app.kubernetes.io/name=towonel-agent DROPPED egress`; check IPv6 attempts (allow-world-egress is IPv4-only).
-Exit: both pods Ready, towonel_agent_edge_session_state == 1, edge_path recorded, zero Hubble drops.
+Exit: both pods Ready, towonel_agent_edge_session_state == 1, edge_path recorded, zero Hubble drops; OCIRepository Ready with a verified-signature message (if source-controller cannot reach the Sigstore endpoints it needs, fix the egress here, not later); a one-off test with a wrong key leaves the OCIRepository not Ready and the HelmRelease on its old revision, and the failure shows up on the Flux alert path.
+
+### Phase 2b — Client-IP and trusted-proxy re-audit (owner request 2026-12-04; before the cutover)
+Goal: re-derive the real visitor IP and every trusted-proxy setting for the new chain (edge → agent → PROXY v2 → envoy-external), test each consumer, and re-implement where needed. Today's settings were built around the cloudflared XFF hop; none of them is assumed to carry over.
+
+Target model:
+- envoy-external: PROXY v2 required + `numTrustedHops: 0` → the detected client is the PROXY source address; Envoy appends it as the rightmost XFF entry towards the upstream; any client-sent XFF stays to its left and is never trusted.
+- Trust anchor: CNP/envoy-external admits only the towonel-agent pods. Whoever reaches 10080/10443 can claim any client IP in a PROXY header, so this CNP is a security control, not hygiene.
+- Downstream consumers: trust only `${POD_CIDR}` (the envoy pods) and walk XFF right to left. This CIDR form is model-independent — correct behind cloudflared today (it skips the appended cloudflared pod IP) and after the cutover — so such fixes can land before the window. Hop-count consumers are model-dependent: they change in the cutover PR.
+
+Inventory (repo grep, 2026-12-04):
+
+| # | Consumer | Today | After the cutover | Action |
+|---|---|---|---|---|
+| 1 | CTP/envoy-external | numTrustedHops 1 | PROXY {} + numTrustedHops 0 | cutover PR (decided) |
+| 2 | Envoy geoip, RBAC, github-webhook clientCIDRs, BTP local rate limit | follow the CTP detection | correct once the CTP is | P3, P4, P6, webhook test |
+| 3 | CNP/envoy-external | cloudflared pod only | towonel-agent pods only, 10080 + 10443 | cutover PR; test: non-agent pod → DROPPED |
+| 4 | CrowdSec bouncer (ext_authz) | trustedProxies [POD_CIDR], right-to-left | rightmost entry = real client → no change | P5 + forged XFF carrying a banned IP |
+| 5 | CrowdSec agent log parser (collection yanis-kouidri/envoy) | source field NOT verified: detected `downstream_remote_address` or the `x-forwarded-for` column? | if it takes the leftmost XFF entry, a client picks the IP that scenarios count and ban (today and after) | read the parser; fix if it reads XFF |
+| 6 | Envoy access log | detected + direct address + XFF | detected = client, direct = agent pod | P2 |
+| 7 | paperless | TRUSTED_PROXIES POD_CIDR,LAN_SUBNET; ALLAUTH_TRUSTED_PROXY_COUNT 1 | count 1 becomes correct on the external path too (rightmost = client): the "collapses to the tunnel peer" comment is resolved by the cutover; LAN_SUBNET in the trusted list has no evident peer (envoy-internal peers are pods) | measure; drop LAN_SUBNET if unused (pre-window); rewrite the comment (cutover PR) |
+| 8 | pocket-id | TRUST_PROXY literal "10.244.0.0/16" | semantics correct | literal → `${POD_CIDR}` (no behaviour change); audit-log IP in P7 |
+| 9 | pingvin-share-x | TRUST_PROXY "true" | under Express semantics `true` takes the LEFTMOST XFF entry — client-chosen, spoofable today and after | confirm the app's semantics; switch to a hop count or CIDR form |
+| 10 | echo-server | ECHO_TRUSTED_PROXIES POD_CIDR | correct | none (P2/P3 test tool) |
+| 11 | No setting: homepage, mealie, home-gallery, grafana, calibre-web-automated, crosswatch, crowdsec-web-ui, hubble-ui, sure, flux-webhook | they see the envoy pod IP | unchanged | configure only where the app uses the IP (login throttling, audit log, allow-list); otherwise record "not used" |
+
+Steps:
+1. Close the open rows (5, 7, 9, 11) and record each answer in the table.
+2. Model-independent fixes (rows 5, 8, 9, 11 and the paperless LAN_SUBNET) as one PR before the window; verify on the current chain with echo-server and a forged XFF.
+3. Model-dependent fixes join the cutover PR (rows 1, 3 and the paperless comment).
+4. After the cutover: P12 (Phase 4) proves every row.
+Exit: every row has a recorded decision; the pre-window PR is merged and verified.
 
 ### Phase 3 — Smoke test (no change to envoy-external policies)
 Proves tunnel, SNI routing, certificate and agent → envoy-external networking before the window, without weakening any control.
@@ -153,13 +185,18 @@ Proves tunnel, SNI routing, certificate and agent → envoy-external networking 
 2. Why it is safe: without PROXY and without XFF, Envoy sees the agent pod IP as the client; it has no country, so SecurityPolicy envoy-external-edge answers 403 before routing; nothing behind the gateway is reachable.
 3. Checks from off-LAN: S1 `openssl s_client -connect tw-smoke.<domain>:443 -servername tw-smoke.<domain>` → our wildcard cert; S2 `curl -sI https://tw-smoke.<domain>` → 403 from Envoy (access log: rbac_access_denied, downstream_remote_address = agent pod); S3 towonel_agent_edge_session_state == 1 on both replicas, edge_path recorded. Throughput cannot be measured here (403) — it is P9 after the cutover.
 4. Prepare and review before the window: the cutover PR and the revert PR (D7 removes the cutover-time Terraform change). Off-LAN `dig edge.<domain>` resolves to the towonel edge. Measure the P9 baseline through Cloudflare.
-Exit: S1–S3 green; both PRs + both Terraform plans reviewed; baseline recorded.
+5. D9 HTTP/3 drain, at least 24h before the window: Terraform `cloudflare_zone_setting.http3` → off (Cloudflare's alt-svc carries ma=86400), and a PR that drops `http3: {}` from CTP/envoy-internal.
+6. D11 TLS floor: read the zone's TLS-version share in the Cloudflare analytics (last 30 days) and record the envoy-external minVersion decision here.
+7. D12 DNS leak check from the LAN: `dig A`, `dig AAAA` and `dig HTTPS` for two dual-routed hosts via the LAN resolver must not return the public CNAME chain (towards `edge` / edge-eu). Record the result; remediate only if it leaks.
+Exit: S1–S3 green; both PRs + both Terraform plans reviewed; baseline recorded; steps 5–7 done; Phase 2b exit met.
 
 ### Phase 4 — Cutover of envoy-external (maintenance window)
 Pre-flight: Phase 3 exit met; cloudflared still running; announce the window; note current DNS state (`dig` of a few hosts).
 1. Single PR:
    - ClientTrafficPolicy/envoy-external → proxyProtocol {} + numTrustedHops 0 (update the comment block at gateway-policies.yaml:86-89).
-   - CNP/envoy-external ingress source → towonel-agent pod.
+   - CNP/envoy-external ingress source → towonel-agent pod, ports 10080 + 10443 (D10: the agent may forward plain HTTP to :80).
+   - CTP/envoy-external TLS minVersion per D11; rewrite the comments that name cloudflared as the only client.
+   - Model-dependent client-IP fixes from Phase 2b (paperless hop-count comment).
    - Agent service → `*.${PUBLIC_DOMAIN}` → envoy-external:443 (proxy v2); remove the tw-smoke entry.
    - Gateway envoy-external: `external-dns.kubernetes.io/target` `external.${PUBLIC_DOMAIN}` → `edge.${PUBLIC_DOMAIN}` (D7). In the same edit drop `spec.infrastructure.annotations` (`external-dns.kubernetes.io/hostname: *hostname`) and the anchor: verified 2026-12-02 from the repo that nothing reads it — EG copies it onto the envoy-external Service, which is ClusterIP (envoy.yaml envoyService), ExternalDNS sources are only `ingress` + `gateway-httproute` (no `service` source), and k8s-gateway watches only HTTPRoute filtered to envoy-internal. It is a leftover of the template's Service-source pattern (present since 5cf08ffad, prefix migrated in 76bc51714).
    - ExternalDNS: drop `--cloudflare-proxied` (records become unproxied CNAMEs → edge.${PUBLIC_DOMAIN}).
@@ -176,8 +213,11 @@ Pre-flight: Phase 3 exit met; cloudflared still running; announce the window; no
    - P7 OIDC: gateway-oidc login via Pocket ID (echo); Pocket ID passkey login.
    - P8 Protocols: WebSocket, >100 MB upload, an idle connection held > 10 min.
    - P9 Performance: TTFB/throughput vs the Phase 3 baseline; record towonel_agent_edge_path.
+   - P10 Plain HTTP (D10): off-LAN `curl -sI http://<host>` → 301 to https; agent log has no `failed to connect to origin …:80`. The outcome decides the Phase 6 http-listener item.
+   - P11 HTTP/3 (D9): a phone that used a dual-routed host on home Wi-Fi switches to cellular and loads it immediately in Firefox and Safari — no hang; envoy-internal responses carry no `alt-svc`.
+   - P12 Client-IP matrix (Phase 2b): from off-LAN, with and without a forged `X-Forwarded-For: 1.2.3.4, 10.244.0.5`, every consumer in the Phase 2b table records the real client IP (echo, Envoy access log, bouncer decision, CrowdSec alert source, paperless and pocket-id audit log, pingvin); a connection to envoy-external :10443 from a non-agent pod is DROPPED (Hubble).
    - Apps: GitHub webhook redelivery → 200 (clientCIDRs); Paperless + Mealie mobile apps; home-gallery browsing.
-   Abort → immediate rollback if P1, P3, P4 or P5 fails.
+   Abort → immediate rollback if P1, P3, P4, P5 or the Envoy/bouncer rows of P12 fail; an application row of P12 failing is fixed forward.
 Rollback (target < 15 min; revert PR prepared in Phase 3): 1) scale cloudflared to 1 and wait Ready; 2) revert the PR (CTP numTrustedHops 1 without proxyProtocol, CNP, proxied flag, Gateway target back to `external`) — ExternalDNS repoints every host to `external`, which still targets the tunnel; no Terraform step (D7). The GitHub WAF rule is still in place until Phase 5b, so the Cloudflare path returns as before (without Access, retired 2026-12-04) (country gating stays on-prem either way).
 
 ### Phase 5a — CAA pinning (after the D5 rollback window, with Universal SSL off)
@@ -221,7 +261,7 @@ Goal: no unused manifest, config or stale documentation detail left behind by th
    - 1Password: `cloudflare` item fields no longer consumed (tunnel_*); the `towonel` item holds only consumed fields.
    - Terraform: `just cloudflare plan` → "No changes" after the removals; no orphan variables in variables.tf / .env.
    - Dead today, independent of the migration (repo audit of the ingress/DNS chain, 2026-12-02; cluster not checked):
-     - envoy-external `http` listener (port 80), the `https-redirect` parentRef to envoy-external (gateway-policies.yaml, sectionName http) and port 10080 in CNP/envoy-external: cloudflared sends only `https://envoy-external…` and the CNP admits only cloudflared, so nothing reaches port 80; after the cutover the agent forwards only :443 (towonel's edge answers plain HTTP with 400). Keep the envoy-internal redirect.
+     - envoy-external `http` listener (port 80), the `https-redirect` parentRef to envoy-external (gateway-policies.yaml, sectionName http) and port 10080 in CNP/envoy-external: cloudflared sends only `https://envoy-external…` and the CNP admits only cloudflared, so nothing reaches port 80; after the cutover this is NOT settled: the reference deployment (review 2026-12-04) shows the agent forwarding plain-HTTP streams to origin :80 regardless of the configured :443, while the operator described a 400 from our TLS listener — P10 decides (D10). Keep the envoy-internal redirect.
      - envoy.yaml: the two commented-out `# imageRepository:` lines (envoy-external and envoy-internal).
      - CNP/envoy-external ingress comment says "plus generic cluster pods", but the rule admits only cloudflared — rewritten with the Phase 4 CNP change.
    - ExternalDNS `logLevel: debug` → `info` (helmrelease.yaml; debug floods the log pipeline, nothing consumes it — owner decision 2026-12-02).
@@ -230,7 +270,7 @@ Goal: no unused manifest, config or stale documentation detail left behind by th
      - [ ] ExternalDNS `ingress` source (no Ingress object in the repo)
      - [ ] ExternalDNS `--cloudflare-proxied` (Phase 4 PR)
      - [ ] ExternalDNS `logLevel: debug` → `info`
-     - [ ] envoy-external `http` listener, the `https-redirect` parentRef to envoy-external, CNP port 10080
+     - [ ] envoy-external `http` listener, the `https-redirect` parentRef to envoy-external, CNP port 10080 — only if P10 showed no plain-HTTP stream reaching :80 (D10); otherwise keep them and drop this item
      - [ ] envoy.yaml: two commented-out `# imageRepository:` lines
      - [ ] CNP/envoy-external stale "plus generic cluster pods" comment (Phase 4 CNP change)
      - [ ] ClientTrafficPolicy/envoy-external comments naming cloudflared (trust anchor, "cloudflared does not relay QUIC")
@@ -240,6 +280,8 @@ Goal: no unused manifest, config or stale documentation detail left behind by th
      - [ ] provision/cloudflare: tunnel.tf (incl. the `external` CNAME), firewall_rules.tf, delete_stale_tunnels.sh, tunnel variables in variables.tf + .env, the two `tunnel_*` notification policies, proxy-only zone settings (Phase 5b)
      - [ ] 1Password `cloudflare` item: tunnel_* fields (Phase 5b)
      - [ ] crowdsec-bouncer helmrelease comments naming cloudflared / CF-Connecting-IP (Phase 5b)
+     - [ ] networking CLAUDE.md guardrail: never enable http3 on envoy-external while proxyProtocol is on (D9c)
+     - [ ] Cloudflare zone settings http3 / 0rtt: proxy-only, removed with the Phase 5b zone_settings review
    - Audited clean on 2026-12-02: every Cloudflare Terraform variable, tfvars key, .env key and local is referenced; no manifest in kubernetes/apps/networking is missing from its kustomization.yaml; echo-server stays (Pocket ID client, P7 OIDC test).
 3. Basic Memory (current-state notes only): docs/areas/networking, cloudflare, iam, k8s-workloads (exposure model) re-verified and `verified_at` bumped; open roadmaps that assume the tunnel ([[cloudflare-api-token-migration]], [[jellyfin-family-access]], egress-fqdn-allowlisting) updated or closed. Progress notes and ADRs are historical records: not rewritten — a superseded ADR gets a `superseded_by` relation instead.
 4. README.md is human-owned (Hungarian): list the stale passages and ask before editing.
@@ -250,7 +292,7 @@ Exit: the step 1 grep returns only justified historical hits; `just cloudflare p
 - Dashboard: chart dashboard via GrafanaDashboard (folder Networking).
 - External synthetic check (D3 — blackbox probe): split-horizon DNS sends in-cluster lookups of our hostnames to envoy-internal, so the probe targets the edge name instead: new blackbox module (e.g. `http_towonel_edge`) with `tls_config.server_name: idm.${PUBLIC_DOMAIN}`, a `Host: idm.${PUBLIC_DOMAIN}` header and `fail_if_not_ssl`; Probe CR (blackbox-exporter/app/probes.yaml pattern) with target `https://edge-eu.towonel.dev/.well-known/openid-configuration` (Pocket ID, public, not OIDC-gated, expects 200). The request hairpins home IP → edge → tunnel → envoy-external, so it exercises the whole public path and geo (home IP is HU). blackbox-exporter carries custom-egress: add an egress rule for public TCP 443. Alert: probe_success == 0 for 5m → Pushover. Known limit: it cannot alert when the home uplink itself is down (Pushover delivery leaves through the same uplink) — accepted.
 - Runbook (networking CLAUDE.md or BM): "towonel edge down" → check EdgeLinkDown + operator status; > 30 min or unknown ETA → rollback (Phase 4 steps) while the rollback window is open; afterwards → self-host fallback or Cloudflare re-enable.
-- Upgrades: read release notes (Phase 0 #8), bump chart + image digest together, watch reconnects for 24h.
+- Upgrades: read release notes (Phase 0 #8), bump chart + image digest together, watch reconnects for 24h. Before merging, verify the new image digest by hand: `cosign verify --key cosign.pub codeberg.org/towonel/towonel-agent@<digest>` (D8 — Flux verifies only the chart); on a key rotation, update cosign.pub in the same PR.
 
 ## Risks & mitigations
 - Edge/rogue-issued cert for our hostnames (the edge operator controls :443, so TLS-ALPN-01 would pass) → Phase 1 narrows the CA set; Phase 5a pins issuance to our ACME account + dns-01 (D6 decides how CNAME'd hosts are covered). #7 is answered: passthrough is the only mode. CT monitoring stays dropped (no routine notifications).
@@ -261,6 +303,10 @@ Exit: the step 1 grep returns only justified historical hits; `just cloudflare p
 - Relay-path throughput (home-gallery media) → measure (P9); D2 directConnect if needed.
 - Version skew agent ↔ managed hub → manual upgrades, Phase 0 #6.
 - Volumetric DDoS → accepted homelab risk; emergency lever is re-proxying through Cloudflare.
+- Cached HTTP/3 alt-svc (Cloudflare's, and envoy-internal's for the 13 dual-routed apps) makes browsers try QUIC against a TCP-only edge → stalls (D9, P11).
+- Passthrough exposes envoy-external's TLS profile to real clients (minVersion 1.3 today vs Cloudflare's 1.2) → TLS-1.2-only clients fail (D11).
+- A client-chosen IP reaching a consumer that reads the leftmost XFF entry (CrowdSec parser unverified, pingvin `TRUST_PROXY: true`) → Phase 2b, P12.
+- A forged chart release → Flux cosign verification (D8).
 
 ## Decisions (2026-11-15)
 - D1 Cutover shape: direct one-PR cutover of envoy-external, preceded by the Phase 3 smoke test (no pilot gateway).
@@ -271,6 +317,14 @@ Exit: the step 1 grep returns only justified historical hits; `just cloudflare p
 - D7 Public target record renamed `external` → `edge`: DECIDED 2026-12-02 (owner). `edge.${PUBLIC_DOMAIN}` (Terraform, Phase 3) → regional towonel edge; `external` stays on the Cloudflare tunnel until Phase 5b. Cutover and rollback are the Gateway annotation alone, with no DNS write in the window; a regional failover (#9) is a one-record Terraform change on `edge`. Name is provider-neutral and matches towonel's own term.
 - D5 Rollback window before Phase 5b: 4 weeks after the cutover — confirmed 2026-11-15 (originally gated the dropped Phase 5a).
 
+## Decisions (2026-12-04, reference review — risk-weighted)
+- D8 Cosign chart verification: ADOPT. Flux `OCIRepository.verify` with the towonel public key (towonel.dev/cosign.pub — identical to the reference repo's copy; chart and image 1.16.0 verified against it on 2026-12-04). Risk covered: a forged or tampered chart on the single public entry point of an alpha, single-maintainer project published to two registries. Failure is fail-safe (OCIRepository not Ready, HelmRelease stays on the old revision, no outage). Cost: one file plus a kustomization entry. The image is covered by the digest pin plus a manual `cosign verify` at each upgrade — admission-time image verification (a policy engine) is not worth adding for one workload.
+- D9 HTTP/3: ADOPT. (a) Cloudflare zone `http3` off at least 24h before the window: every returning client has Cloudflare's h3 alt-svc cached (ma=86400), and the towonel edge has no UDP 443. (b) Drop `http3: {}` from envoy-internal: 13 apps are routed on both gateways, so a phone that picked up envoy-internal's alt-svc at home tries QUIC against the public edge on cellular — permanently, not just during the transition; today Cloudflare's own h3 hides it. The reference saw exactly this live (Firefox hangs). Cost: no QUIC on the LAN, no measurable loss. (c) Guardrail: no http3 on envoy-external while proxyProtocol is on — Envoy's proxy_protocol listener filter is TCP-only, and EG NACKs the whole xDS update, leaving the gateway on stale config (reference finding).
+- D10 Port 80: ADOPT (keep, then decide). Keep the envoy-external http listener, its https-redirect parentRef and CNP port 10080 (now for the agent) through the cutover; P10 decides the Phase 6 removal. Cost zero; avoids broken first http:// visits if the managed edge forwards plain HTTP to :80 as the reference shows.
+- D11 TLS floor on envoy-external: CHECK, default keep 1.3. 1.3 was chosen because only cloudflared connected; under passthrough real clients negotiate with it, while Cloudflare accepts 1.2 today. Keep 1.3 unless the Cloudflare analytics (Phase 3 step 5) show legitimate 1.2 traffic, otherwise set 1.2 (EG's default AEAD cipher set). Supporting evidence for 1.3: the same family devices already use envoy-internal at 1.3 on the LAN. Re-check for TVs in [[jellyfin-family-access]].
+- D12 Split-horizon DNS leak: VERIFY ONLY (Phase 3 step 7). The reference's router forwarded AAAA/HTTPS queries for locally overridden names upstream, and the public CNAME pulled LAN clients out to the edge. Impact here would be performance only (hairpin via the edge; geo passes with the HU home IP), so no pre-emptive change; the A record stays rejected (D6).
+- Rejected from the reference: `numTrustedHops: 1` next to PROXY (trusts a client-supplied XFF entry — our D-decision of numTrustedHops 0 stands); a separate envoy-towonel gateway and ExternalDNS instance (an artefact of their parallel migration; D1); an A record to the edge (D6); PDB, topology spread and two envoy replicas (single node; EG's rolling update surges the new pod before removing the old); their access-log format (ours already logs the detected and direct address plus XFF); their reloader `auto` annotation (ours is per-secret).
+
 ## Acceptance criteria
 1. Every public hostname is served via towonel with our certificate (checked per host).
 2. A forged X-Forwarded-For does not change the client IP seen by geo, CrowdSec and rate limiting.
@@ -279,11 +333,15 @@ Exit: the step 1 grep returns only justified historical hits; `just cloudflare p
 5. Revert PR prepared and reviewed before the window; rollback (no Terraform step, D7) executable within 15 minutes.
 6. Phase 1: DoH shows `issue`/`issuewild letsencrypt.org` at the apex; forced renewals of both cert-manager certificates succeed; second plan empty.
 7. Phase 5a: issuance with a foreign Let's Encrypt account is refused with a CAA error; production renewals keep working; no new alert rule was needed.
+8. Phase 2b / P12: every client-IP consumer in the inventory records the real client IP, a forged XFF changes none of them, and a non-agent pod cannot reach envoy-external.
+9. D8: the towonel OCIRepository reports a verified signature; a wrong key blocks the upgrade without an outage.
+10. D9 / P11: no QUIC stall on a home → cellular switch; envoy-internal sends no alt-svc.
 
 ## Review log
 - 2026-11-15 review: (1) CAA pin void under Universal SSL → Phase 1 split into CT first, CAA in Phase 5a; (2) project activity corrected (registry 1.13.7 built 2026-11-13; Codeberg repo is a stale mirror); (3) chart 1.13.7 read: 256-stream cap, OOM history, shipped alerts/metrics, image registry choice; (4) pilot completed: CCNP ingress-from-gateway-external gap, EnvoyProxy geo copy, ExternalDNS gateway filter and record handover order, echo reused for OIDC; (5) cutover ordering, disruption window and rollback order made explicit; (6) decommission inventory from a repo grep; (7) client-IP chain grounded in EG geoip.go + live CRD docs; (8) decisions D1–D4 applied: pilot gateway replaced by a no-risk smoke test, tests moved after the cutover with abort criteria, edge-targeted blackbox probe, Cloudflare CT Monitoring; (9) aligned with the same-day removal of the Cloudflare country rule (a5fb33272) and the GeoGateFalsePositive alert (61639a775).
 - 2026-12-01: CAA pinning and CT monitoring dropped (owner decision; the caa-ct-monitoring roadmap was abandoned too): Phase 1, Phase 5a, D4 and the CAA/CT acceptance criterion removed; phase numbers kept.
 - 2026-12-02: full read of towonel.dev/docs (22 pages) and the console OpenAPI specs (user + operator, v1.16.0); Phase 0 answers recorded; CAA reinstated (Phase 1 allow-list, Phase 5a pinning, D6) without CT; chart target 1.16.x; managed tunnel created. Design of the CAA phases taken from the abandoned caa-ct-monitoring note (git f1064c0c6^). Later the same day: D6 decided (CNAME, accept the gap), failover analysis under #9, D7 (`external` → `edge`; `edge` created in Phase 3, cutover/rollback without a DNS write); the Gateway's `infrastructure.annotations` hostname found dead (no reader) and dropped in the cutover PR; Phase 6 cleanup sweep added (owner request).
+- 2026-12-04: reference implementation review (github.com/jameswynn/home-ops-public, branch public — self-hosted hub on a VPS, chart 1.16.0, separate envoy-towonel gateway). Risk-weighted adoption D8–D12; Phase 2b (client-IP and trusted-proxy re-audit, owner request) added with a repo inventory of 11 consumers; P10–P12 and AC8–AC10 added; Phase 6 port-80 removal made conditional.
 
 ## Effort
 L — Phase 0 depends on the operator; Phases 2–3 ~1.5 days; Phase 4 ~2–3h window incl. tests; Phase 5b ~half day.
@@ -329,3 +387,15 @@ L — Phase 0 depends on the operator; Phases 2–3 ~1.5 days; Phase 4 ~2–3h w
 - [fact] No Terraform/OpenTofu provider exists (registry search 2026-12-02). Recommendation: DNS stays in the Cloudflare Terraform (`edge` CNAME → edge-eu per D7; D6 keeps it a CNAME); the tunnel/invite is created once in the console and its token lives in 1Password. A generic REST provider is not worth it: the invite token is returned once (it would land in state) and the API is an unversioned alpha.
 - [fact] Both registries (codeberg.org and git.ow-ops.eu) carry agent image + chart 1.16.0 (2026-12-02).
 - [fact] `edge-eu.towonel.dev` and `towonel.dev` publish no CAA (DoH, 2026-12-02).
+
+## Update — 2026-12-04: reference implementation review
+
+- [source] github.com/jameswynn/home-ops-public, branch `public` (single squashed commit "Mirroring repository with clean history", 2026-12-04 — no history to learn from). Files: core/networking/towonel-agent/app/*, core/networking/envoy-gateway/proxy/{gateway-towonel,client-traffic-policy,envoy-proxy}.yaml, core/networking/external-dns/app/helmrelease-cloudflare-towonel.yaml, docker/vps/02-towonel/docker-compose.yaml.
+- [fact] Their setup: self-hosted towonel-node 1.16.0 (hub + edge) on a VPS, not the managed edge; agent chart 1.16.0, replicas 2, ServiceMonitor + PrometheusRule + dashboards enabled; agent services `*.domain` and the apex as separate entries → envoy-towonel:443 with `proxy_protocol: "v2"` (a string enum: "none" | "v2").
+- [fact] `*.domain` does not match the bare apex; without an apex entry the edge closes the connection with no certificate. Not relevant here (our apex lives at the external web host); needed only if a public route ever lands on the apex.
+- [fact] Their comment: the agent forwards plain-HTTP streams to origin :80 regardless of the configured `origin: …:443`; without an http listener the agent logs `failed to connect to origin …:80`. Their edge runs with an HTTP listener enabled (`TOWONEL_EDGE_HTTP_LISTEN_ADDR`) → D10.
+- [fact] Their comment: HTTP/3 next to `proxyProtocol` makes EG NACK the xDS update (no proxy_protocol listener filter for the QUIC listener), leaving the gateway on stale config; envoy-internal's h3 alt-svc made phones hang on cellular against the TCP-only edge (found 2026-11-03) → D9.
+- [fact] Their comment: RouterOS static DNS entries match on name AND type, so AAAA and HTTPS/SVCB queries for locally overridden names go upstream, and a public CNAME then pulls the client out to the edge (measured ~45% of AAAA, 20/20 HTTPS queries) → they publish A records; for us → D12 (verify only).
+- [fact] cosign: towonel.dev/cosign.pub is byte-identical to the key in their repo; `cosign verify --key` succeeds for codeberg.org/towonel/charts/towonel-agent:1.16.0 (manifest sha256:08885a6c…) and codeberg.org/towonel/towonel-agent:1.16.0 (sha256:66b82df2…), with tlog entries (2026-12-04).
+- [fact] Self-host fallback reference (their compose): towonel-node with `TOWONEL_HUB_ENABLED`, `TOWONEL_EDGE_ENABLED`, `TOWONEL_EDGE_PROXY_PROTOCOL=true`, edge TLS 4443 and HTTP 4480 (behind the VPS's 443/80), hub API 8443, iroh UDP 51820, relay 3478/udp + 5349/tcp, `TOWONEL_INVITE_HASH_KEY` as the only secret, 512M memory limit. Starting point of the self-host runbook if the managed service goes away.
+- [fact] Repo facts behind the decisions (2026-12-04): Cloudflare zone `http3` on and `0rtt` on, `min_tls_version` 1.2 (provision/cloudflare/zone_settings.tf); CTP/envoy-internal `http3: {}`; CTP/envoy-external TLS minVersion 1.3 with the comment "only cloudflared … reaches this listener"; 13 apps have routes on both gateways; envoy-external and envoy-internal run 1 replica each; no OCIRepository in the repo uses `verify:`; flux-system has no namespace CNP (cluster-wide CCNPs apply).
