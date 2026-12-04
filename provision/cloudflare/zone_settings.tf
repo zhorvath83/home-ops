@@ -103,7 +103,7 @@ resource "cloudflare_zone_setting" "browser_cache_ttl" {
 resource "cloudflare_zone_setting" "http3" {
   zone_id = cloudflare_zone.domain.id
   setting_id = "http3"
-  value = "on"
+  value = "off"
 }
 
 resource "cloudflare_zone_setting" "zero_rtt" {

@@ -21,9 +21,6 @@ spec:
               protocol: TCP
             - port: "10443"
               protocol: TCP
-        - ports:
-            - port: "10443"
-              protocol: UDP
     - fromEntities:
         - cluster
         - host
@@ -34,9 +31,6 @@ spec:
               protocol: TCP
             - port: "10443"
               protocol: TCP
-        - ports:
-            - port: "10443"
-              protocol: UDP
     # Prometheus scrape of the envoy admin metrics port.
     - fromEndpoints:
         - matchLabels:

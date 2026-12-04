@@ -247,7 +247,7 @@ spec:
     initialStreamWindowSize: 2Mi
     initialConnectionWindowSize: 32Mi
     onInvalidMessage: TerminateStream
-  http3: {}
+  # No HTTP/3: a cached alt-svc would send phones QUIC to the TCP-only public edge on cellular.
   tcpKeepalive: {}
   timeout:
     http:
@@ -292,7 +292,6 @@ spec:
   type: JSONPatch
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.envoyproxy.io/envoypatchpolicy_v1alpha1.json
-# Internal serves HTTP/3 too — TCP https plus UDP https-quic listeners.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: EnvoyPatchPolicy
 metadata:
@@ -301,7 +300,7 @@ spec:
   jsonPatches:
     - type: type.googleapis.com/envoy.config.listener.v3.Listener
       name: networking/envoy-internal/https
-      operation: &operation
+      operation:
         op: add
         jsonPath: ..filters[*].typed_config.http_filters[?(@.name=="envoy.filters.http.compressor.zstd")].typed_config
         value:
@@ -313,9 +312,6 @@ spec:
               "@type": type.googleapis.com/envoy.extensions.compression.zstd.compressor.v3.Zstd
           response_direction_config:
             remove_accept_encoding_header: true
-    - type: type.googleapis.com/envoy.config.listener.v3.Listener
-      name: networking/envoy-internal/https-quic
-      operation: *operation
   targetRef:
     group: gateway.networking.k8s.io
     kind: Gateway
