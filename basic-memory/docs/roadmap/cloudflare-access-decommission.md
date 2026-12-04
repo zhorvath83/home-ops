@@ -109,11 +109,11 @@ Live probes from a HU mobile network plus a source read of each pinned app versi
 - [risk] Mealie 3.32.0 ignores ALLOW_PASSWORD_LOGIN in POST /api/auth/token, so every local (auth_method MEALIE) account signs in with its password. Fixed: route deny (2199cc4c5). No Mealie mobile app is in use, so Phase 1's Mealie step falls away.
 - [decision] Route auth guard rule R8 (8c740e2d7): every gate native client on envoy-external declares local_auth_deny, and each path must be denied on its public route. Calibre (ff1be3d66) and Pingvin (10b262f56) got route denies for their DB-toggled or backend-enforced paths.
 
-### Remaining before Phase 2
-- At home: Sure Settings > Self-hosting onboarding = closed (the DB value overrides the env default); list Mealie local accounts and remove or convert the default admin; Mealie group/household private; review Paperless share links.
-- Pocket ID group membership matches the Access email lists (home-gallery_users above all).
+### Pre-Phase-2 items (closed 2026-12-04)
+- [x] Sure onboarding = closed in the DB (verified live, see Security review).
+- Mealie local accounts (remove or convert the default admin), Mealie group/household private, Paperless share links, Pocket ID group membership vs the former Access email lists (home-gallery_users above all): still open, tracked under Manual follow-ups.
 - [decision] Envoy OIDC session length: defaultRefreshTokenTTL 12h (c68657c90). Pocket ID 2.19 refresh tokens are opaque and rotate on every refresh (30-day server lifespan, also renewed), so this is a 12h inactivity cap, not an absolute session limit.
-- After deploy, verify from outside the LAN at a slow pace (CrowdSec counts route 403s): POST fin /registration, POST recipes /api/auth/token, books /kosync/users/auth all 403.
+- [x] Outside-LAN deny check after the deploy (HU mobile network, slow pace): POST fin /registration and POST recipes /api/auth/token 403 in Phase 3 (see Execution); books /kosync/users/auth 403 re-checked after the 2026-12-04 push.
 
 ## Decisions
 
@@ -129,7 +129,7 @@ Live probes from a HU mobile network plus a source read of each pinned app versi
 
 ## Execution (2026-12-04)
 
-- [fact] Phase 2 done: access.tf and the four CF_ACCESS_* variables removed (variables.tf, .env). The saved plan destroyed 19 resources in one apply. The UnrestrictedUsers group failed with `group_in_use`: a hand-made "Warp Login App" (WARP device enrollment, not in Terraform, policy MyDevices) still referenced it. WARP is not in use, so the app was deleted via API and a second apply removed the group. `just cloudflare plan` now reports no changes, and the account lists no Access app, policy, group, IdP or service token.
+- [fact] Phase 2 done: access.tf and the four CF_ACCESS_* variables removed (variables.tf, .env). The saved plan destroyed 19 resources in one apply. The UnrestrictedUsers group failed with `group_in_use`: a hand-made "Warp Login App" (WARP device enrollment, not in Terraform, policy MyDevices) still referenced it. WARP is not in use, so the app was deleted via API and a second apply removed the group. Committed in 02fd47ce8, so main matches the live state and a plan from main does not recreate Access. `just cloudflare plan` now reports no changes, and the account lists no Access app, policy, group, IdP or service token.
 - [fact] Phase 3, from a HU mobile network right after the apply: docs, fin and books show their own SSO login; dash, echo and fenykepek 302 to idm/authorize; recipes, share and idm serve their app; flux-webhook 403 at the WAF. Route denies all 403: recipes /api/auth/token, /api/users/register, /api/users/forgot-password; fin /registration (GET+POST), POST /sessions, /password_reset, /api; docs POST /api/token/, Basic auth, headless login.
 - [fact] Phase 1 falls away for Mealie (no mobile app in use). Swift Paperless still sends the dead service-token headers; harmless, remove when convenient.
 
@@ -150,12 +150,13 @@ Live probes from a HU mobile network plus a source read of each pinned app versi
 Two independent static reviews (public auth surface; docs vs repo) plus non-destructive live probes after the Access removal.
 
 - [fact] No way found for an anonymous client to log in or reach data. Mealie, Paperless, Calibre, Pocket ID and gateway-oidc held; Envoy Gateway 1.10 normalizes paths by default (percent-encoding, dot segments, double slashes all 403 live).
-- [risk] Fixed: Sure denies were bypassable through the Rails `(.:format)` suffix and trailing slash (live: `/registration.json`, `/sessions.json`, `/sessions/`, `/register.json`, `/mcp.json` reached the app). `/mcp` takes the static `MCP_API_TOKEN` with write tools — now LAN-only by decision. Denies rewritten as RegularExpression (EG ranks regex above PathPrefix). Sure signups verified closed in the DB.
-- [risk] Fixed: Pingvin denies bypassable by case (Express); now a `(?i)` regex. The backend refused anyway.
-- [decision] Guard R8 made framework-aware (`framework`, method-scoped entries, Envoy match semantics); it reproduces both bypasses on the old routes. Tests 52/52.
-- [fact] Unauthenticated API docs denied: paperless `/api/schema` (was 200, 342 KB), mealie `/docs`, `/openapi.json`, `/redoc`. Paperless Basic-auth deny held (lowercase, TAB; VT/FF/duplicate headers 400 upstream).
+- [risk] Fixed: Sure denies were bypassable through the Rails `(.:format)` suffix and trailing slash (live: `/registration.json`, `/sessions.json`, `/sessions/`, `/register.json`, `/mcp.json` reached the app). `/mcp` takes the static `MCP_API_TOKEN` with write tools — now LAN-only by decision. Denies rewritten as RegularExpression (EG ranks regex above PathPrefix), deployed in 326724aca; live after deploy `/registration.json` and `/mcp.json` 403. Sure signups verified closed in the DB.
+- [risk] Fixed: Pingvin denies bypassable by case (Express); now a `(?i)` regex, deployed in 326724aca; live `/api/auth/SIGNIN` 403. The backend refused anyway.
+- [decision] Guard R8 made framework-aware (`framework`, method-scoped entries, Envoy match semantics); it reproduces both bypasses on the old routes. Tests 52/52; shipped with the route fixes in 326724aca (the v1 guard cannot read regex denies, so the two land together).
+- [fact] Unauthenticated API docs denied: paperless `/api/schema` (was 200, 342 KB), mealie `/docs`, `/openapi.json`, `/redoc` (326724aca; live docs `/api/schema/` and recipes `/openapi.json` 403). Paperless Basic-auth deny held (lowercase, TAB; VT/FF/duplicate headers 400 upstream).
 - [decision] Accepted risk: paperless public client with the `x-paperless://` callback.
 - [gap] Paperless allauth key collapses to the tunnel peer externally; needs a live XFF measurement.
+- [fact] Deployed 2026-12-04: 326724aca (route denies + R8 v2), 02fd47ce8 (Access Terraform removal), a73755edc and 46fec00a8 (docs) pushed to main and reconciled by Flux. Live from a HU mobile network after the deploy: every bypass above answers 403, and normal paths still reach the apps (fin `/` 302, `/sessions/new` 200, share `/` 307, docs `/` 302, recipes `/` 200).
 - [fact] Docs corrected: iam (inventory, R8, sessions, rate limits), k8s-workloads, networking, cloudflare BM notes; pocket-id, selfhosted, root CLAUDE.md; README; k8s-workloads and networking-platform skill references (publication default is now `envoy-internal`).
 
 ## Acceptance criteria
