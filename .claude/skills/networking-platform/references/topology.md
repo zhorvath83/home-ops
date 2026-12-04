@@ -35,9 +35,13 @@ Common live patterns:
 
 `kubernetes/apps/kube-system/cilium/netpols/` contains the opinionated cluster-wide baseline:
 
-- `allow-cluster-egress` — broad egress for every pod that does not carry the opt-out label `egress.home.arpa/custom-egress`
+- `allow-cluster-egress` — in-cluster egress only (cluster endpoints + kube-apiserver) for every pod without the opt-out label `egress.home.arpa/custom-egress`; public internet is not in the baseline
 - `allow-dns-egress` — UDP/TCP 53 to kube-dns with L7 DNS proxy (`rules.dns.matchPattern: "*"`)
+- `allow-world-egress` — public-internet egress opt-in (`egress.home.arpa/allow-world`), LAN carved out
+- `allow-gateways-egress` — egress to the Envoy proxies for custom-egress pods that call cluster services by public hostname (`egress.home.arpa/allow-gateways`)
+- `ingress-from-gateway-external` / `ingress-from-gateway-internal` / `ingress-from-prometheus` — label-gated ingress grants (`ingress.home.arpa/allow-*`)
+- `ingress-none` — near-deny ingress (kube-apiserver only) for consumer-less workers (`ingress.home.arpa/none`)
 
-Per-app hardening is layered on top of this baseline. SecurityPolicy with `clientCIDRs` only filters when the source IP reaches the Gateway directly — on `envoy-external` the Cloudflare Tunnel hides the originating IP, so `clientCIDRs` cannot guard public traffic; use Cloudflare-side WAF or Access policies for that path. For deeper analysis before adding new per-app CNP / SecurityPolicy resources, use the `security-review` skill.
+Per-app hardening is layered on top of this baseline. SecurityPolicy with `clientCIDRs` or `clientIPGeoLocations` also filters public traffic: on `envoy-external` the client IP comes from the edge-appended `X-Forwarded-For` (`ClientTrafficPolicy` `numTrustedHops: 1`, cloudflared-only ingress as the trust anchor), as the HU-only `envoy-external-edge` gate does. Identity on public hosts is Pocket ID only (gateway-oidc or native OIDC); Cloudflare Access is retired. For deeper analysis before adding new per-app CNP / SecurityPolicy resources, use the `security-review` skill.
 
 If a change alters public hostnames, listener behavior, the tunnel target, or the LAN VIP allocation, reason about the entire chain rather than one resource in isolation.

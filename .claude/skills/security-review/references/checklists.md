@@ -35,9 +35,10 @@ Use only the sections relevant to the current task.
 
 ## Cloudflare And Edge
 
-- does the Terraform change alter public reachability, Access policy, or tunnel trust unexpectedly
+- does the Terraform change alter public reachability or tunnel trust unexpectedly
 - are provider auth and credential flows unchanged unless explicitly intended
-- do firewall and access resources still match the intended webhook or public endpoints
+- do firewall resources still match the intended webhook or public endpoints
+- does a new public host bring its own Pocket ID gate or exemption (`provision/pocket-id/clients.yaml`); Cloudflare Access is retired and must not come back as a gate
 
 ## Detection Gap
 

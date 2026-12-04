@@ -1,10 +1,10 @@
 # Cloudflare Terraform Guide
 
-This guide applies to `provision/cloudflare/`. It captures durable guardrails for the Cloudflare Terraform area; for current-state detail (zone, tunnel, Access apps, mail-stack DNS, WAF, zone settings, notifications, claims, drift risk) read the Basic Memory area-reference `docs/areas/cloudflare` via the `basic-memory` MCP.
+This guide applies to `provision/cloudflare/`. It captures durable guardrails for the Cloudflare Terraform area; for current-state detail (zone, tunnel, mail-stack DNS, WAF, zone settings, notifications, claims, drift risk) read the Basic Memory area-reference `docs/areas/cloudflare` via the `basic-memory` MCP.
 
 ## Scope
 
-Terraform files here are the source of truth for Cloudflare resources. State lives in Terraform Cloud (org `zhorvath83`, workspace `cloudflare`). File splits (`dns_records.tf`, `tunnel.tf`, `access.tf`, `firewall_rules.tf`, `zone_settings.tf`, `notification.tf`, `managed_transforms.tf`) reflect the current organization and should stay stable unless there is a clear reason to reshape them.
+Terraform files here are the source of truth for Cloudflare resources. State lives in Terraform Cloud (org `zhorvath83`, workspace `cloudflare`). File splits (`dns_records.tf`, `tunnel.tf`, `firewall_rules.tf`, `zone_settings.tf`, `notification.tf`, `managed_transforms.tf`) reflect the current organization and should stay stable unless there is a clear reason to reshape them.
 
 ## Operating Rules
 
@@ -12,7 +12,8 @@ Terraform files here are the source of truth for Cloudflare resources. State liv
 - Preserve the existing `op run --no-masking --env-file=./.env -- terraform ...` pattern that the recipes wrap unless the entire credential flow is intentionally changing.
 - `.env`, `.terraform/`, `.terraform.lock.hcl`, and state files are operational artifacts — do not refactor them as source configuration.
 - Keep existing inline Renovate directives intact, including the provider-specific `# renovate:disablePlugin terraform cloudflare/cloudflare` annotation in `main.tf`.
-- Two `null_resource` blocks (tunnel + Access service token) write secrets back to 1Password item `cloudflare` via `op item edit` as a post-create side effect — the in-cluster consumers read those fields via ExternalSecret. Keep the field names aligned across Terraform, 1Password, and the consumer ExternalSecrets when changing either side.
+- The tunnel `null_resource` writes its secret back to 1Password item `cloudflare` via `op item edit` as a post-create side effect — the in-cluster consumer reads that field via ExternalSecret. Keep the field names aligned across Terraform, 1Password, and the consumer ExternalSecret when changing either side.
+- Cloudflare Access is retired (2026-12-04): Pocket ID is the only identity gate on every public host. Do not reintroduce Access apps; a new public host needs a Pocket ID client or exemption (`provision/pocket-id/clients.yaml`).
 
 ## Validation
 

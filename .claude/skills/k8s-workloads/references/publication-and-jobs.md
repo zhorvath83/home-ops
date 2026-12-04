@@ -4,13 +4,14 @@ Use this reference for routes, Homepage metadata, media-app decisions, and sched
 
 ## External Publication
 
-Default external publication uses the established Gateway API pattern:
+Routes default to LAN-only: `parentRefs` targeting `envoy-internal` in namespace `networking`, hostname under `PublicDomain`, backend pointing to the app service identifier.
 
-- hostname under `PublicDomain`
-- `parentRefs` targeting `envoy-external` in namespace `networking`
-- backend pointing to the app service identifier
+Publish to the internet only deliberately, by adding `envoy-external`. Pocket ID is then the only gate (no edge identity layer in front):
 
-When the app should also be directly reachable from the LAN, attach the same route to `envoy-internal` as well. Leave technical or internet-only endpoints on `envoy-external` only.
+- `gate: envoy` client → include `components/gateway-oidc` in the `ks.yaml`
+- `gate: native` client → declare `framework` and `local_auth_deny` in `provision/pocket-id/clients.yaml` and deny every listed path on the route with an `ExtensionRef` `HTTPRouteFilter` (guard rule R8; use a `RegularExpression` match for Rails format suffixes or Express case variants)
+
+Leave technical or internet-only endpoints on `envoy-external` only.
 
 If the change requires listener, certificate, tunnel, or ExternalDNS work, switch to `networking-platform`.
 

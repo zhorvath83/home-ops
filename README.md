@@ -99,7 +99,7 @@ Internal clients use split DNS instead of the tunnel path:
 - the home router DNS conditionally forwards lookups to `k8s-gateway`
 - internal clients therefore resolve app hostnames to the `envoy-internal` VIP and reach services directly on the LAN
 
-Most user-facing HTTPRoutes attach to both `envoy-external` and `envoy-internal`.
+Most HTTPRoutes attach only to `envoy-internal`; the few public ones also attach to `envoy-external`, where Pocket ID is the only identity gate.
 
 See [basic-memory/docs/areas/networking.md](basic-memory/docs/areas/networking.md) for the current routing and split-DNS model.
 
@@ -129,7 +129,6 @@ All Cloudflare resources are managed using Terraform with the Cloudflare provide
 ### Cloudflare Resources
 
 - **DNS records**: For both cluster resources and custom domain email settings
-- **Cloudflare Access**: Zero-trust network access
 - **Cloudflare Firewall**: Security rules and protection
 - **Cloudflare Tunnel**: Publishes cluster resources securely
 - **Zone Settings**: Domain configuration and optimization
