@@ -58,6 +58,16 @@ spec:
               reason: envoy local deny, no upstream reached
               expression:
                 - (evt.Unmarshaled.envoy?.response_code_details ?? "") in ["rbac_access_denied_matched_policy[DENY]", "route_not_found"]
+          # A gallery load fetches 40+ content-addressed .json tree chunks, tripping http-crawl-non_statics.
+          # Only an upstream 200/304 counts: behind gateway-oidc that means an authenticated, authorized session.
+          home-gallery-tree.yaml: |
+            name: home-ops/home-gallery-tree
+            description: Authenticated home-gallery database tree chunk fetches
+            filter: evt.Parsed.program == 'envoy'
+            whitelist:
+              reason: home-gallery tree chunk fetch by an authenticated session
+              expression:
+                - evt.Meta.http_verb == "GET" && evt.Meta.http_status in ["200", "304"] && (evt.Unmarshaled.envoy?.response_code_details ?? "") == "via_upstream" && evt.Meta.target_fqdn startsWith "fenykepek." && evt.Meta.http_path matches "^/api/database/tree/[0-9a-f]{40}[.]json$$"
       profiles.yaml: |
         # Repeat offender ban grows 4h -> 8h -> 12h; GetDecisionsCount counts CAPI too.
         name: default_ip_remediation
