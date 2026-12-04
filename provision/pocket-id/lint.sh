@@ -31,7 +31,8 @@ routes="$(yaml_files | xargs -0 yq -o=json -I0 '
        "backends": ([(.rules // [])[] | select(has("backendRefs"))] | length),
        "denied": [(.rules // [])[]
                   | select((has("backendRefs") | not) and ((.filters // []) | any_c(.type == "ExtensionRef" and .extensionRef.kind == "HTTPRouteFilter")))
-                  | (.matches // [])[] | select(has("headers") | not) | .path.value // ""]}
+                  | (.matches // [])[] | select(has("headers") | not)
+                  | {"type": (.path.type // "PathPrefix"), "value": (.path.value // "/"), "method": (.method // null)}]}
 ' | jq -c 'select(.file != null)')"
 
 kustomizations="$(yaml_files | xargs -0 yq -o=json -I0 '
@@ -60,6 +61,20 @@ def subst($s):
   | .[0]
   | gsub("\u0001"; "${PUBLIC_DOMAIN}");
 def oidc: (.components // []) | any(test("components/gateway-oidc/?$"));
+# R8: each framework also routes these spellings of a path to the same handler.
+def frameworks: ["rails", "express", "django", "fastapi", "flask"];
+def probes($fw):
+  [., . + "/"]
+  + (if $fw == "rails" then [. + ".json"] else [] end)
+  + (if $fw == "express" then [ascii_upcase, ascii_downcase] else [] end)
+  | unique;
+# Envoy semantics: PathPrefix is segment-wise, RegularExpression is a full match.
+def denies($probe; $method):
+  .value as $v
+  | (.method == null or .method == $method)
+    and (if .type == "Exact" then $probe == $v
+         elif .type == "RegularExpression" then ($probe | test("^(?:" + $v + ")$"))
+         else ($probe == $v or ($probe | startswith(($v | rtrimstr("/")) + "/"))) end);
 def nonempty: type == "string" and length > 0;
 def v($rule; $where; $msg): {level: "error", text: "[\($rule)] \($where): \($msg)"};
 def w($rule; $where; $msg): {level: "warn", text: "[\($rule)] \($where): \($msg)"};
@@ -134,13 +149,19 @@ def w($rule; $where; $msg): {level: "warn", text: "[\($rule)] \($where): \($msg)
     ($claims[] | select(($by_sub[.sub].gate // "") == "native" and (.owner | oidc))
      | v("R4"; .file; "\(.sub) is a gate: native client but its Kustomization also includes components/gateway-oidc")),
 
-    # R8 gate native on the public gateway: every declared local-auth path answers from a deny filter.
+    # R8 gate native on the public gateway: every spelling of every declared local-auth path
+    # (per the routing of the app framework) is answered by a header-free, backend-less deny match.
     ($claims[] | . as $c | $by_sub[.sub] | select(. != null and .gate == "native") as $cl
      | select(any($c.parents[]; .name == "envoy-external"))
      | (select(((($cl.local_auth_deny // []) | length) == 0))
         | v("R8"; $c.file; "\($c.sub) is a gate: native client \($cl.app) on envoy-external but clients.yaml declares no local_auth_deny")),
-       (($cl.local_auth_deny // [])[] | select(. as $p | any($c.denied[]; . == $p) | not)
-        | v("R8"; $c.file; "\($c.sub): local_auth_deny path \(.) has no header-free deny rule (ExtensionRef HTTPRouteFilter, no backend) on this route"))),
+       (select(($cl.framework // "") as $f | frameworks | index($f) | not)
+        | v("R8"; $c.file; "\($c.sub): gate: native client \($cl.app) on envoy-external needs framework, one of \(frameworks | join(", "))")),
+       (($cl.local_auth_deny // [])[]
+        | (if type == "string" then {path: ., method: null} else {path: .path, method: (.method // null)} end) as $e
+        | $e.path | probes($cl.framework // "")[]
+        | select(. as $p | any($c.denied[]; denies($p; $e.method)) | not)
+        | v("R8"; $c.file; "\($c.sub): local_auth_deny path \(.)\(if $e.method then " (\($e.method))" else "" end) is not denied by a header-free, backend-less ExtensionRef rule on this route"))),
 
     # R5 exemption scope.
     ($claims[] | . as $c | $exempt[.sub] | select(. != null) as $e

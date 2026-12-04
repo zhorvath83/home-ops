@@ -15,8 +15,10 @@ clients:
     callback_path: /cb
     groups:
       - g1
+    framework: flask
     local_auth_deny:
-      - /login
+      - path: /login
+        method: POST
   nested:
     gate: native
     subdomain: vlogs

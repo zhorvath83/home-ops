@@ -5,7 +5,8 @@
 # gate: envoy -> protected by components/gateway-oidc; native -> the app speaks OIDC itself.
 # Every published hostname must be a clients subdomain or an exempt key (lint.sh, pre-commit + CI).
 # A gate: native client on envoy-external lists in local_auth_deny every path that takes a local
-# password, signup or reset; its public route must answer each one from a deny filter (lint.sh R8).
+# password, signup or reset ({path, method} when only one method may be denied), and names its
+# framework; lint.sh R8 checks every spelling that framework routes there against the deny filters.
 groups:
   media_users:
     friendly_name: Media users
@@ -110,6 +111,7 @@ clients:
     pkce_enabled: false
     groups:
       - pingvin-share-x_admins
+    framework: express
     local_auth_deny:
       - /api/auth/signIn
       - /api/auth/signUp
@@ -123,8 +125,10 @@ clients:
     groups:
       - calibre-web-automated_users
       - calibre-web-automated_admins
+    framework: flask
     local_auth_deny:
-      - /login
+      - path: /login
+        method: POST
       - /register
       - /opds
       - /kobo
@@ -185,6 +189,7 @@ clients:
     groups:
       - mealie_admins
       - mealie_users
+    framework: fastapi
     local_auth_deny:
       - /api/auth/token
       - /api/auth/reverse-proxy
@@ -204,8 +209,11 @@ clients:
       - paperless_admins
       - paperless_users
       - paperless_coparents
+    framework: django
     local_auth_deny:
-      - /api/token
+      # GET stays open: Swift Paperless probes the API version there and expects 405.
+      - path: /api/token
+        method: POST
       - /accounts/password
       - /accounts/signup
       - /api/auth/headless/browser/v1/auth/login
@@ -240,8 +248,10 @@ clients:
     groups:
       - sure_admins
       - sure_users
+    framework: rails
     local_auth_deny:
-      - /sessions
+      - path: /sessions
+        method: POST
       - /sessions/passkey
       - /sessions/passkey_options
       - /registration

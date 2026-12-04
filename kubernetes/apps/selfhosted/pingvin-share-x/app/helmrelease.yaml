@@ -142,16 +142,11 @@ spec:
               - identifier: app
                 port: *backendPort
           # Pocket ID is the only way in; the backend also refuses these under oauth.disablePassword.
+          # Case-insensitive: Express routes /api/auth/SIGNIN to signIn, Envoy matching is case-sensitive.
           - matches:
               - path:
-                  type: PathPrefix
-                  value: /api/auth/signIn
-              - path:
-                  type: PathPrefix
-                  value: /api/auth/signUp
-              - path:
-                  type: PathPrefix
-                  value: /api/auth/resetPassword
+                  type: RegularExpression
+                  value: "(?i)/api/auth/(signin|signup|resetpassword)(/.*)?"
             filters:
               - type: ExtensionRef
                 extensionRef:

@@ -49,8 +49,8 @@ spec:
               PAPERLESS_TRUSTED_PROXIES: "${POD_CIDR},${LAN_SUBNET}"
               # ALLAUTH_TRUSTED_PROXY_COUNT is a hop COUNT, not a CIDR list: paperless defaults it
               # to len(PAPERLESS_TRUSTED_PROXIES)=2, but the LAN path carries 1 XFF entry -> login 500.
-              # count=1 fixes LAN (true client IP); external (2 entries) still logs in — its allauth
-              # rate-limit key collapses to the tunnel peer, acceptable behind Cloudflare Access.
+              # count=1 fixes LAN (true client IP); external (2 entries) still logs in, but its allauth
+              # rate-limit/audit key collapses to the tunnel peer (no password login exists; fix pending a live XFF measurement).
               PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT: "1"
               # Date parsing (Hungarian format: év.hónap.nap)
               PAPERLESS_DATE_ORDER: "YMD"
@@ -220,6 +220,10 @@ spec:
                 port: *port
           # Pocket ID is the only way in: block every path that accepts or issues a local password.
           - matches:
+              # Unauthenticated OpenAPI spec + Swagger UI; no client needs them.
+              - path:
+                  type: PathPrefix
+                  value: /api/schema
               # POST only: Swift Paperless probes the API version with a GET here and expects 405.
               - path:
                   type: PathPrefix

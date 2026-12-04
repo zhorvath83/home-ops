@@ -33,59 +33,25 @@ spec:
       backendRefs:
         - name: sure
           port: 3000
-    # Gateway API ranks by prefix length, so these win over the catch-all above.
+    # RegularExpression ranks above every PathPrefix in Envoy Gateway; ([./].*)? also catches the
+    # Rails (.:format) suffix and trailing slash that a plain PathPrefix lets through (/registration.json).
     - matches:
-        # MCP server and the OAuth surface behind it (/register is unauthenticated client registration)
+        # MCP server (LAN-only) and the OAuth surface behind it (/register is unauthenticated client registration)
         - path:
-            type: PathPrefix
-            value: /mcp
+            type: RegularExpression
+            value: "/(mcp|oauth|register|\\.well-known/oauth-(authorization-server|protected-resource))([./].*)?"
+        # REST API (mobile app, API keys), admin, unused Plaid/Stripe receivers, kubelet probe target
         - path:
-            type: PathPrefix
-            value: /oauth
-        - path:
-            type: PathPrefix
-            value: /.well-known/oauth-authorization-server
-        - path:
-            type: PathPrefix
-            value: /.well-known/oauth-protected-resource
-        - path:
-            type: PathPrefix
-            value: /register
-        # REST API (mobile app, API keys) — no external client
-        - path:
-            type: PathPrefix
-            value: /api
-        - path:
-            type: PathPrefix
-            value: /admin
-        - path:
-            type: PathPrefix
-            value: /sidekiq
-        # Unused Plaid/Stripe receivers
-        - path:
-            type: PathPrefix
-            value: /webhooks
-        # kubelet probes hit the Service, not the gateway
-        - path:
-            type: PathPrefix
-            value: /up
+            type: RegularExpression
+            value: "/(api|admin|sidekiq|webhooks|up)([./].*)?"
         # Local auth: signup opens a session on its own and follows onboarding_state, not AUTH_LOCAL_LOGIN_ENABLED
         - path:
-            type: Exact
-            value: /sessions
+            type: RegularExpression
+            value: "/(registration|password_reset|sessions/passkey|sessions/passkey_options)([./].*)?"
+        - path:
+            type: RegularExpression
+            value: "/sessions(\\.[^/]*)?/?"
           method: POST
-        - path:
-            type: PathPrefix
-            value: /sessions/passkey
-        - path:
-            type: PathPrefix
-            value: /sessions/passkey_options
-        - path:
-            type: PathPrefix
-            value: /registration
-        - path:
-            type: PathPrefix
-            value: /password_reset
       filters:
         - type: ExtensionRef
           extensionRef:
