@@ -14,8 +14,7 @@ Use this reference when editing inline `# renovate:` comments in repo files.
 - container image tags in `kubernetes/**/*.yaml(.j2)` HelmRelease values and raw manifests
 - OCI URIs (`oci://...:VERSION`) tracked by the OCI custom manager
 - Talos installer image URLs (`factory.talos.dev/...:vX.Y.Z`) tracked against the `custom.talos-factory` datasource
-- Kustomize remote resources in `kustomization.yaml`
-- Grafana dashboard revision tracking comments in Helm values
+- Grafana dashboard revision tracking (the external `home-operations/renovate-presets` grafanaDashboards preset)
 - provider-level disable directives in Terraform such as `# renovate:disablePlugin ...`
 
 ## Current Coverage Notes

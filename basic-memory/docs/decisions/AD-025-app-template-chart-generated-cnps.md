@@ -90,3 +90,7 @@ tags:
 - [observation] Values shape: the rule arrays sit directly under `networkpolicies.main` (`ingress:` / `egress:`); a `rules:` key is rejected by the 5.3.0 schema (`unevaluatedProperties: false`) with the opaque `'oneOf' failed` error. `policyTypes` belongs to the native type only.
 - [correction] The CNP-less window was fail-CLOSED on ingress too, not fail-open: the gateway vocabulary CCNPs already select the ingress-bearing pods for ingress, so peers listed only in the retired CNP were dropped (measured batch 2: radarr/sonarr->qbittorrent, bazarr/seerr->radarr/sonarr, paperless-gpt->paperless, until the chart CNPs appeared). The fail-OPEN wording in the Migration constraint above is superseded by this.
 - [observation] Windows measured: batch 1 ~8 min, batch 2 ~3 min, batch 3 ~30 s (Flux prune -> Helm create); every HubblePolicyDeny drop stopped once the chart-rendered CNP existed.
+
+## Update 2026-12-04 — Renovate automerge policy
+
+- [correction] The Tradeoffs mitigation "Renovate does not automerge app-template (every rule `automerge: false`)" no longer holds in full. Under [[AD-026-renovate-automerge-policy]] app-template is on the platform list: **patch** bumps auto-merge (3 days after release, nightly window, all CI checks including the `flux-local diff` job green), **minor** and major bumps stay manual PRs. Accepted (user decision 2026-12-04): CNP schema changes such as the common 5.3.0 rework arrive with minor releases; a patch-level change to rendered policy would go live without review.

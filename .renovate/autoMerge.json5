@@ -40,6 +40,8 @@
         "/kube-prometheus-stack/",
         "/prometheus-operator/",
         "/prometheus\\/prometheus/",
+        // AD-025: app-template renders the per-app CiliumNetworkPolicies
+        "/bjw-s-labs\\/helm\\/app-template/",
       ],
       separateMinorPatch: true,
       automerge: false,

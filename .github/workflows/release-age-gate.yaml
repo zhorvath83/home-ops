@@ -3,7 +3,9 @@
 name: Release Age Gate
 
 # Holds Renovate PRs from registries without release timestamps (label set in
-# .renovate/autoMerge.json5) via a pending commit status until the PR is GATE_HOURS old.
+# .renovate/autoMerge.json5) via a pending commit status until the versions in the PR
+# are GATE_HOURS old: measured from PR creation or the last force-push that changed
+# the commit message (a version bump); rebases keep the message and do not reset it.
 on:
   pull_request:
     branches:
@@ -51,21 +53,48 @@ jobs:
               -f state="$2" -f context="release-age-gate" -f description="$3"
           }
 
+          # A missing commit message counts as a version change, so the gate errs on the strict side.
+          prQueryTemplate='query {
+            repository(owner: "@OWNER@", name: "@NAME@") {
+              pullRequest(number: @NUMBER@) {
+                createdAt
+                headRefOid
+                labels(first: 50) { nodes { name } }
+                timelineItems(itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT], last: 100) {
+                  nodes { ... on HeadRefForcePushedEvent { createdAt beforeCommit { message } afterCommit { message } } }
+                }
+              }
+            }
+          }'
+          prJq='.data.repository.pullRequest
+            | [ .headRefOid,
+                ([.createdAt] + [.timelineItems.nodes[]
+                  | select((.beforeCommit.message // "before") != (.afterCommit.message // "after"))
+                  | .createdAt] | max),
+                (([.labels.nodes[].name] | index(env.GATE_LABEL)) != null) ]
+            | @tsv'
+
           updatePr() {
-            local pr="$1" view sha created hasLabel ageHours
-            view="$(gh pr view "$pr" --json headRefOid,createdAt,labels \
-              --jq "[.headRefOid, .createdAt, ([.labels[].name] | index(\"${GATE_LABEL}\") != null)] | @tsv")"
-            IFS=$'\t' read -r sha created hasLabel <<< "$view"
+            local pr="$1" query view sha since hasLabel ageHours
+            if [[ ! "$pr" =~ ^[0-9]+$ ]]; then
+              echo "::error::Invalid PR number: ${pr}"
+              return 1
+            fi
+            query="${prQueryTemplate//@OWNER@/${GH_REPO%%/*}}"
+            query="${query//@NAME@/${GH_REPO#*/}}"
+            query="${query//@NUMBER@/${pr}}"
+            view="$(gh api graphql -f query="$query" --jq "$prJq")"
+            IFS=$'\t' read -r sha since hasLabel <<< "$view"
             if [[ "$hasLabel" != "true" ]]; then
               return 0
             fi
-            ageHours=$(( ($(date -u +%s) - $(date -u -d "$created" +%s)) / 3600 ))
+            ageHours=$(( ($(date -u +%s) - $(date -u -d "$since" +%s)) / 3600 ))
             if (( ageHours >= GATE_HOURS )); then
-              setStatus "$sha" success "PR is ${ageHours}h old (gate ${GATE_HOURS}h)"
+              setStatus "$sha" success "Versions unchanged for ${ageHours}h (gate ${GATE_HOURS}h)"
             else
-              setStatus "$sha" pending "PR is ${ageHours}h old, waiting for ${GATE_HOURS}h"
+              setStatus "$sha" pending "Versions unchanged for ${ageHours}h, waiting for ${GATE_HOURS}h"
             fi
-            echo "PR #${pr}: ${ageHours}h old"
+            echo "PR #${pr}: versions unchanged since ${since} (${ageHours}h)"
           }
 
           if [[ "$EVENT_NAME" == "pull_request" ]]; then

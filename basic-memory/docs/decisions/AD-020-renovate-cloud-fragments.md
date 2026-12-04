@@ -40,6 +40,11 @@ Renovate stays cloud-based (Mend Renovate or the GitHub App); NOT self-hosted. T
 
 - Cloud Renovate scheduling is less customizable (but the `schedule` key inside fragments is enough)
 
+## Correction 2026-12-04
+
+- [correction] The fragment names in the Rationale are from the original plan; the live fragments are `autoMerge`, `changeLogs`, `customManagers`, `disabledDatasources`, `groups`, `overrides`, `prBodyNotes`, `semanticCommits` and `talosFactory` under `.renovate/` (there is no `groupPackages.json5` or `packageRules.json5`). The decision itself (cloud Renovate + root config with fragments) is unchanged.
+- [observation] The automerge and release-age policy built on this config is recorded in [[AD-026-renovate-automerge-policy]].
+
 ## Related
 
 _No AreaReference link — repo-tooling level decision._

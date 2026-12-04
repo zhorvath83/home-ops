@@ -15,6 +15,7 @@ This is a single control-plane node cluster. An upgrade here is **a full cluster
 
 - `TalosUpgrade` runs with `drain.enabled: false` (there is nowhere to drain to) and `rebootMode: powercycle` — applying it **reboots the only node**.
 - Treat any change under `tuppr/upgrades/` as a scheduled-maintenance action, not a routine commit. Do not bump `TalosUpgrade`/`KubernetesUpgrade` versions casually.
+- Exception by policy: Renovate auto-merges Talos and Kubernetes **patch** bumps 3 days after release, inside the nightly 23:00–07:00 window, so the node reboots unattended then; minor and major bumps stay manual PRs (BM `docs/decisions/AD-026-renovate-automerge-policy`).
 
 ## Guardrails For Edits Here
 

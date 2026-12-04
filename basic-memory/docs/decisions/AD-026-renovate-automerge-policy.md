@@ -1,0 +1,78 @@
+---
+title: AD-026-renovate-automerge-policy
+type: decision
+permalink: home-ops/docs/decisions/ad-026-renovate-automerge-policy
+decision_id: AD-026
+topic: Renovate automerge and release-age policy
+status: active
+decided_at: '2026-12-03'
+decision: Renovate auto-merges patch and digest updates for every package and minor
+  updates outside a platform list, 3 days after release, only between 23:00 and 07:00
+  Europe/Budapest, merging itself (platformAutomerge false) once every CI check and
+  the release-age gate are green; majors and platform minors stay manual.
+rationale: Manual merging of 15-20 low-risk Renovate PRs a day was pure toil; the
+  3-day soak guards against broken or compromised releases; the platform list keeps
+  changes that can take down the single node, its network, GitOps, secrets, ingress,
+  auth or the per-app network policies under review; Renovate-side merging is the
+  only way path-filtered workflows can gate a merge.
+tradeoffs: No required status checks on main (enforce_admins would block direct pushes);
+  unattended nightly node reboots on Talos/Kubernetes patch bumps; the soak for undated
+  registries is PR age, not release age, via repo-owned workflow; Renovate merges
+  at most one or two PRs per run, so a backlog is possible.
+related_areas:
+- talos-cluster
+- flux-gitops
+- networking
+verified_against:
+- .renovaterc.json5
+- .renovate/autoMerge.json5
+- .github/workflows/release-age-gate.yaml
+- .github/labels.yaml
+---
+
+# AD-026 — Renovate automerge and release-age policy
+
+## Metadata (observation-form, schema validation)
+
+- [decision_id] AD-026
+- [status] active
+- [decided_at] 2026-12-03
+- [topic] Renovate automerge and release-age policy
+
+## Context
+
+- [observation] Automerge had been switched off for every rule since f4893aac9 (2026-08-19, no recorded reason), so every Renovate PR was merged by hand; on 2026-12-03 that was 17 PRs in one day, all green.
+- [observation] `main` has `required_signatures` + `enforce_admins` and no required status checks. The CI workflows Flate and Route Auth Guard are path-filtered (`kubernetes/**`, `.mise.toml`), so they cannot be required checks without blocking every PR that does not touch those paths.
+- [observation] Renovate 42+ defaults `minimumReleaseAgeBehaviour` to `timestamp-required`: a release without a timestamp is never treated as old enough. Only Docker Hub, GitHub, Helm repos, pre-commit, Actions and the mise tool datasources return timestamps; ghcr.io, quay.io, registry.k8s.io, public.ecr.aws, azurecr and the custom Talos factory datasource do not, and they carry most of this repo's dependencies (122 of the ghcr.io kind on 2026-12-03).
+
+## Decision
+
+- [decision] Patch and digest updates auto-merge for every package, platform included.
+- [decision] Minor updates auto-merge, 0.x included, except for the platform list: Talos, Kubernetes, Cilium, Flux Operator/CLI, cert-manager, External Secrets, 1Password Connect, Envoy Gateway, democratic-csi, VolSync, pocket-id, cloudflared, tuppr, the Prometheus stack and the bjw-s app-template chart (it renders the per-app CNPs, [[AD-025-app-template-chart-generated-cnps]]). The platform list sets `separateMinorPatch` so its patches still arrive as separate, auto-mergeable PRs. Majors never auto-merge.
+- [decision] Every update waits 3 days. Where the datasource has release timestamps, Renovate's global `minimumReleaseAge: 3 days` enforces it. The undated registries use `timestamp-optional` plus the `renovate/release-age-gate` label, and `.github/workflows/release-age-gate.yaml` keeps a pending `release-age-gate` commit status until the versions in the PR are 72 hours old (hourly re-check). Age is measured from PR creation or the last force-push whose commit message differs from the previous one: Renovate rewrites the same PR when a newer version appears, and `commitBodyTable` puts every version (group PRs included) into the message, while a rebase re-pushes the same message. Removing the label lifts the gate manually.
+- [decision] Merges run only 23:00-07:00 Europe/Budapest (`automergeSchedule`).
+- [decision] Renovate merges itself (`platformAutomerge: false`), so every reported status gates the merge, including the path-filtered workflows and the release-age gate. No required status checks are configured on `main`.
+
+## Rationale
+
+- [observation] Platform components are the ones whose failure takes out the single node, the CNI, GitOps reconciliation, secret delivery, ingress, SSO or per-app network policy, and whose recovery may need out-of-band `kubectl`/`talosctl` work; a patch is low enough risk to automate, a minor is reviewed.
+- [observation] The 3-day soak lets broken or compromised releases be pulled before they reach the cluster. The time since the versions last changed in the PR is never longer than the release age, so it is a conservative stand-in where no release timestamp exists. Measuring from PR creation alone was rejected: a PR opened for 1.2.3 and rewritten to a fresh 1.2.4 would pass with no soak.
+- [observation] Two mechanisms, not one: Renovate's native `minimumReleaseAge` stays wherever timestamps exist because it measures true release age, restarts on a re-pushed Docker Hub tag, picks the newest version that is already old enough instead of chasing the latest, opens no PR during the wait (less CI and rebase churn), and needs no repo-owned code. The gate covers only the registries where the native check cannot work.
+- [observation] The nightly window makes unattended changes, Talos/Kubernetes reboots included, land when nobody uses the cluster; failures surface through Flux Pushover alerts in the morning.
+- [observation] GitHub native auto-merge waits only for required checks; with none configured it would merge before CI. Renovate-side merging reads every status instead.
+
+## Tradeoffs
+
+- [observation] No required status checks on `main`: a manual merge of a red PR is not blocked by GitHub. Required checks were rejected because `enforce_admins` would also block the maintainer's direct signed pushes.
+- [observation] Talos and Kubernetes patch bumps reboot the only node unattended during the window (see `kubernetes/apps/system-upgrade/CLAUDE.md`).
+- [observation] For undated registries the soak is measured from PR creation, by repo-owned machinery (one workflow, an hourly scheduled run). A new undated registry must be added to the list in `autoMerge.json5`, otherwise its updates wait in the dashboard's Pending Status Checks. A gated package that releases more often than every 72 hours (e.g. llama.cpp server builds) never passes the gate on its own; its PR is merged by hand or by removing the label.
+- [observation] Renovate automerges at most one or two PRs per run and only up-to-date branches; with ~15 updates a day a backlog is possible. Upgrade path if it grows: group the non-platform patch/digest updates.
+- [observation] The dashboard permanently shows two `timestamp-optional` warnings under Repository Problems; they are expected.
+
+## Related
+
+- extends [[AD-020-renovate-cloud-fragments]]
+- relates_to [[AD-025-app-template-chart-generated-cnps]]
+- relates_to [[AD-019-tuppr-system-upgrade]]
+- relates_to [[talos-cluster]]
+- relates_to [[main-branch-protection-and-commit-signing]]
