@@ -62,27 +62,6 @@ variable "CF_ACCOUNT_ID" {
   type        = string
 }
 
-variable "CF_ACCESS_UNRESTRICTED_USERS" {
-  description = "List of unrestricted user's email addresses at Cloudflare Access."
-  type        = string
-}
-
-variable "CF_ACCESS_RESTRICTED_USERS" {
-  description = "List of restricted user's email addresses at Cloudflare Access."
-  type        = string
-}
-
-variable "CF_ACCESS_GOOGLE_CL_ID" {
-  description = "Google CL ID for Cloudflare Access."
-  type        = string
-}
-
-variable "CF_ACCESS_GOOGLE_CL_SECRET" {
-  description = "Google CL secret for Cloudflare Access."
-  type        = string
-  sensitive   = true
-}
-
 variable "CF_DOMAIN_NAME" {
   description = "Domain name @ Cloudflare."
   type        = string
