@@ -1,10 +1,11 @@
 ---
 title: cloudflare-access-decommission
 type: roadmap
-permalink: home-ops/docs/roadmap/cloudflare-access-decommission
+permalink: home-ops/docs/progress/cloudflare-access-decommission
 topic: Retire Cloudflare Access — Pocket ID (gateway-oidc or native OIDC) becomes
   the only identity gate on every public host
-status: implemented — Access destroyed 2026-12-04; manual follow-ups open
+status: done — Access destroyed and fixes deployed 2026-12-04; closed by the owner
+  with operational follow-ups open
 priority: medium
 scope: 'Remove all Cloudflare Access applications, policies, groups, the Google IdP
   and the mobile service token from provision/cloudflare/access.tf, plus the 1Password
@@ -29,12 +30,15 @@ related_areas:
 - networking
 ---
 
+> Originally at `docs/roadmap/cloudflare-access-decommission`. Moved to `docs/progress/` upon completion per the project's "Fully implemented roadmap items → progress/" convention.
+
 # Cloudflare Access decommission
 
 ## Metadata (observation-form, schema validation)
 
 - [topic] Retire Cloudflare Access — Pocket ID becomes the only identity gate on every public host
-- [status] implemented — Access destroyed 2026-12-04; manual follow-ups open
+- [status] done — Access destroyed and fixes deployed 2026-12-04; closed by the owner with operational follow-ups open
+- [closed_at] 2026-12-04
 - [priority] medium
 - [researched_at] 2026-11-16
 - [effort] S–M
@@ -134,8 +138,8 @@ Live probes from a HU mobile network plus a source read of each pinned app versi
 - [fact] Phase 1 falls away for Mealie (no mobile app in use). Swift Paperless still sends the dead service-token headers; harmless, remove when convenient.
 
 ### Acceptance status
-- AC1 met (plan clean, apply done). AC2 met. AC4: path 403s met; geo 403 from abroad and the GitHub webhook redelivery not yet re-checked.
-- AC3: Swift Paperless OIDC login not re-checked after the change; Mealie app n/a.
+- AC1 met (plan clean, apply done). AC2 met. AC4: path 403s met; GitHub webhook met (every push delivery after the change answered 200, 2026-12-04 20:12–20:38 UTC); geo 403 from abroad not re-checked (follow-up).
+- AC3: Swift Paperless OIDC login not re-checked after the change (follow-up); Mealie app n/a.
 - AC5 met: repo guides (root, provision/cloudflare, networking, selfhosted, pocket-id CLAUDE.md), README.md, the cloudflare-terraform, security-review, networking-platform and k8s-workloads skill references, BM cloudflare/networking/iam/k8s-workloads, and the towonel note (Phase 5b and every Access assumption trimmed) updated.
 - AC6 n/a: the provider still uses the Global API Key; cloudflare-api-token-migration will simply omit the Access permissions.
 
@@ -144,6 +148,10 @@ Live probes from a HU mobile network plus a source read of each pinned app versi
 - [x] Google Cloud: the OAuth client behind HomeOps/google revoked and the item removed (done by the operator, 2026-12-04).
 - [x] Sure onboarding = closed in the DB (verified live 2026-12-04, see Security review).
 - [ ] At home: Mealie local accounts and private group/household, Paperless share links, Pocket ID group membership vs the former Access lists.
+- [ ] Geo gate: a non-HU request answers 403 (AC4 remainder).
+- [ ] Swift Paperless: OIDC login works without Access; remove the dead service-token headers (AC3).
+- [ ] Paperless: measure XFF on the LAN and the external path, then fix `PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT`.
+- [decision] Closed by the owner on 2026-12-04 with the open items above: they are operational checks on the post-Access state, not decommission work.
 
 ## Security review (2026-12-04)
 
