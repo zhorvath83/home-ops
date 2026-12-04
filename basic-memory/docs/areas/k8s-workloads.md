@@ -97,7 +97,7 @@ Homepage dashboard metadata uses a stable set of groups defined in `kubernetes/a
 **selfhosted namespace (kubernetes/apps/selfhosted/, 11 apps, everything else):**
 - [component] Selfhosted — `paperless`, `paperless-gpt`, `mealie`, `home-gallery` (Homepage group: `Selfhosted`)
 - [component] PFM (personal finance) — `actual`, `wallos`, `sure` (Homepage group: `PFM`; `sure` is a two-controller release — sure-server + sure-worker — with a second Flux Kustomization `sure-database` placing its CNPG Database in the `database` namespace via `components/cnpg/database`)
-- [component] Infrastructure — `backrest` (group: `Infrastructure`, envoy-internal-only), `homepage` (the dashboard itself; native OIDC client, carries no annotations of its own), `resticprofile` (the file-level backup tool)
+- [component] Infrastructure — `backrest` (group: `Infrastructure`, envoy-internal-only), `homepage` (the dashboard itself; gateway-oidc on `dash`, group `infra_admins`, carries no annotations of its own), `resticprofile` (the file-level backup tool)
 - [component] Sharing — `pingvin-share-x` (route on envoy-external + envoy-internal)
 - [component] cert-manager — one of the non-platform subtrees OUTSIDE the three namespaces, alongside `crowdsec/`, `security/pocket-id/`, `system-upgrade/tuppr/`, `database/` and `ai/`
 ### Cross-cutting patterns
@@ -148,7 +148,7 @@ Homepage dashboard metadata uses a stable set of groups defined in `kubernetes/a
 - [drift] Storage strategy (PVC vs NFS vs emptyDir) is decided per app and documented only in CLAUDE.md plus the runtime-baselines reference — there is no manifest-level enforcement. Apps that diverge from the documented baseline are visible only in code review.
 - [drift] The "always wire VolSync when the app has a PVC" rule is informal: 20 of 25 deployed apps wire it, and the 5 that do not (`arr-search`, `subsyncarr`, `home-gallery`, `homepage`, `resticprofile`) are still not explicitly enumerated as "intentionally no backup" anywhere. Some are clearly ephemeral (`arr-search` cronjob, homepage with configMapGenerator) or self-referential (resticprofile is the backup tool), but `home-gallery` holds a standalone PVC with no backup and no recorded decision.
 - [drift] APP_UID / APP_GID substitution is per-app — there is no central registry of which uid each app uses. Two apps accidentally picking the same uid against the same NFS export would silently overwrite each other.
-- [drift] HTTPRoute parentRefs to `envoy-external` and `envoy-internal` are added per-route — there is no central template. Apps that need both routes but forget the `envoy-internal` parentRef become public-only with no LAN exposure (the operator may not notice if Cloudflare Access is the gate).
+- [drift] HTTPRoute parentRefs to `envoy-external` and `envoy-internal` are added per-route — there is no central template. Apps that need both routes but forget the `envoy-internal` parentRef become public-only with no LAN exposure, with Pocket ID as their only gate. The opposite mistake matters more since Access was retired (2026-12-04): an `envoy-external` parentRef publishes the app to the internet with no edge identity layer, so routes default to `envoy-internal`.
 - [drift] The `gateway-oidc` OIDC gate requires a matching Pocket ID client (with `allowed_user_groups`) and a 1Password `${APP}_client_secret` field before a new app is reachable. A missing secret fails closed, but a missing group list does NOT — the Terraform precondition in provision/pocket-id is what keeps that from reaching the IdP — verify OIDC login works after wiring a new app.
 
 ## Open Questions / Gaps
@@ -202,7 +202,7 @@ itself, which is the whole point of this note, was wrong.
 ## Update 2026-08-15 — homepage is now a native OIDC client
 
 - [observation] [auth] `homepage` (selfhosted) gained a native OIDC gate with Homepage 2.0's built-in auth, restricted to the `infra_admins` Pocket ID group. It is NOT a `gateway-oidc` consumer, so the OIDC-coverage claims above (which enumerate gateway-gated apps) are unaffected — this is the second auth model in this area's inventory alongside the envoy-gated one. Authoritative detail lives in [[iam]].
-- [observation] [auth] Consequence for the exposure model: the dashboard's origin is no longer reachable unauthenticated on EITHER gateway. Previously the envoy-internal LAN path had no identity gate at all, and the envoy-external path relied solely on Cloudflare Access (which is retained as a second layer).
+- [observation] [auth] Consequence for the exposure model: the dashboard's origin is no longer reachable unauthenticated on EITHER gateway. Previously the envoy-internal LAN path had no identity gate at all, and the envoy-external path relied solely on Cloudflare Access (then retained as a second layer; Access was retired 2026-12-04, so gateway-oidc is now the only gate).
 - [observation] [gotcha] `HOMEPAGE_ALLOWED_HOSTS` moved off `"*"` to the real hostname, which required an explicit `Host: localhost:3000` header on the kubelet probes — upstream runs host validation ahead of the `/api/healthcheck` auth exemption. See [[homepage-recon-exposure]].
 
 ## Update 2026-09-19 — jellyfin 12.1; media inventory predates two apps

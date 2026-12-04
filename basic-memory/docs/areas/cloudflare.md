@@ -5,20 +5,18 @@ permalink: home-ops/docs/areas/cloudflare
 area: cloudflare
 status: current
 confidence: high
-verified_at: '2026-12-01'
-summary: Cloudflare resources for the public domain (DNS zone, Zero Trust Access apps,
-  Cloudflared tunnel, WAF rules, zone settings,
-  notifications) are managed by Terraform in `provision/cloudflare/`. State lives
-  in Terraform Cloud (org `zhorvath83`, workspace `cloudflare`). Secrets and the tunnel/service-token
-  credentials flow through 1Password via `op run` and `op item edit`. Operational
-  entry points are `just cloudflare init|plan|apply|unlock`.
+verified_at: '2026-12-04'
+summary: Cloudflare resources for the public domain (DNS zone, Cloudflared tunnel,
+  WAF rules, zone settings, notifications) are managed by Terraform in `provision/cloudflare/`.
+  State lives in Terraform Cloud (org `zhorvath83`, workspace `cloudflare`). Secrets
+  and the tunnel credentials flow through 1Password via `op run` and `op item edit`.
+  Operational entry points are `just cloudflare init|plan|apply|unlock`.
 verified_against:
 - provision/cloudflare/main.tf
 - provision/cloudflare/variables.tf
 - provision/cloudflare/terraform.tfvars
 - provision/cloudflare/dns_records.tf
 - provision/cloudflare/tunnel.tf
-- provision/cloudflare/access.tf
 - provision/cloudflare/firewall_rules.tf
 - provision/cloudflare/zone_settings.tf
 - provision/cloudflare/managed_transforms.tf
@@ -32,11 +30,10 @@ verified_against:
 - .claude/skills/cloudflare-terraform/SKILL.md
 drift_risk: Cloudflare provider has a `renovate:disablePlugin terraform cloudflare/cloudflare`
   inline annotation pinning the provider version — major bumps (4.x -> 5.x already
-  happened) tend to break schemas; bumping requires
-  a careful manual plan. The tunnel and Access service-token `null_resource` blocks
-  write back into 1Password via `op item edit` as a post-create side effect — the
-  state is not the source of truth for those secrets; rotating either requires manual
-  re-coordination.
+  happened) tend to break schemas; bumping requires a careful manual plan. The tunnel
+  `null_resource` block writes back into 1Password via `op item edit` as a post-create
+  side effect — the state is not the source of truth for those secrets; rotating it
+  requires manual re-coordination.
 tags:
 - area-reference
 - cloudflare
@@ -55,7 +52,7 @@ tags:
 
 ## Summary
 
-All Cloudflare-side resources for the public domain are declared as Terraform under `provision/cloudflare/`. The configuration covers one zone (the Terraform variable `CF_DOMAIN_NAME`), one Cloudflared tunnel (`CF_TUNNEL_NAME`), Zero Trust Access apps with Google OAuth plus a service-token policy scoped to the two hosts that need header-based access, mail-stack DNS (MX/SPF/DKIM/DMARC/SMTP2GO), Cloudflare-managed transforms, WAF rules (GitHub-CIDR allowlist on the Flux webhook; the former non-Hungary country block moved on-prem to Envoy on 2026-11-14), zone hardening (SSL strict, TLS 1.2 floor, TLS 1.3 + 0-RTT, HTTP/3, DNSSEC, Bot Management), and Pushover-email-gateway notification policies.
+All Cloudflare-side resources for the public domain are declared as Terraform under `provision/cloudflare/`. The configuration covers one zone (the Terraform variable `CF_DOMAIN_NAME`), one Cloudflared tunnel (`CF_TUNNEL_NAME`), mail-stack DNS (MX/SPF/DKIM/DMARC/SMTP2GO), Cloudflare-managed transforms, WAF rules (GitHub-CIDR allowlist on the Flux webhook; the former non-Hungary country block moved on-prem to Envoy on 2026-11-14), zone hardening (SSL strict, TLS 1.2 floor, TLS 1.3 + 0-RTT, HTTP/3, DNSSEC, Bot Management), and Pushover-email-gateway notification policies.
 
 Terraform state is held in **Terraform Cloud** (organization `zhorvath83`, workspace `cloudflare`). All Cloudflare credentials and Pushover gateway email come in as `TF_VAR_*` environment variables, injected from 1Password through `op run --no-masking --env-file=./.env -- terraform ...`. The four operational entry points are `just cloudflare init|plan|apply|unlock`.
 
@@ -69,23 +66,16 @@ A single Kubernetes consumer of the tunnel lives at `kubernetes/apps/networking/
 - [component] Cloudflare zone — `cloudflare_zone.domain` with `type = "full"`, name from the `CF_DOMAIN_NAME` variable (value supplied via TF_VAR from 1Password, so the repo cannot confirm it equals the cluster `${PUBLIC_DOMAIN}`), account from `CF_ACCOUNT_ID` (provision/cloudflare/main.tf:51-57)
 - [component] Cloudflared tunnel — `cloudflare_zero_trust_tunnel_cloudflared.home-ops-tunnel` with name `CF_TUNNEL_NAME` and secret `CF_TUNNEL_SECRET`, post-create `null_resource` writes `tunnel_name`/`tunnel_id`/`tunnel_secret` back into 1Password item `cloudflare` in vault `HomeOps` (provision/cloudflare/tunnel.tf:1-16)
 - [component] Tunnel DNS CNAME — `external.${PUBLIC_DOMAIN}` → `<tunnel-id>.cfargotunnel.com` proxied (provision/cloudflare/tunnel.tf:18-26)
-- [component] Zero Trust Access apps (provision/cloudflare/access.tf:138-243) — four hand-written apps plus a `for_each`-generated bypass set:
-  - `Private Cloud` (`*.${CF_DOMAIN_NAME}`, wildcard fallback) — `unrestricted_users_policy` ONLY, `session_duration = "24h"` (:138-153). The service-token (`non_identity`) policy was deliberately removed from this wildcard so the mobile token can no longer bypass identity on every host (rationale comment at :134-137).
-  - `Paperless` (`docs`) and `Mealie` (`recipes`) — the only two apps that keep the service-token policy alongside unrestricted-users, because their mobile clients authenticate with CF Access service-token headers (:155-193). Both `24h`.
-  - `Private Cloud Photos` (`fenykepek`) — restricted-users policy, `24h` (:196-206).
-  - `Flux webhook` (`flux-webhook`) — GitHub-CIDR bypass (:234-243).
-  - `public_bypass` — one `for_each` over `local.public_bypass_apps` emitting four no-auth apps: `www` (Private website), `share` (File share), `idm` (Identity Management), `books` (Calibre) (:210-230). Cloudflare Access needs one app per hostname, hence the loop.
-- [component] Access groups + identity — `UnrestrictedUsers` and `RestrictedUsers` email-include groups, Google OAuth IdP with PKCE, mobile-app service token written back to 1Password as `CF-Access-Client-Id`/`CF-Access-Client-Secret` (provision/cloudflare/access.tf:5-49, :119-129)
 - [component] Mail DNS records — MX (3 Zoho hosts with priorities 10/20/50), SPF, DKIM (zmail+zcal selectors), DMARC (p=reject, strict aspf/adkim) (provision/cloudflare/dns_records.tf, provision/cloudflare/terraform.tfvars)
 - [component] SMTP2GO mail subdomain — `msg` DKIM/return/tracking CNAMEs + `_dmarc.msg` policy (provision/cloudflare/dns_records.tf:118-157)
-- [component] Zone WAF ruleset — `cloudflare_ruleset.zone_waf_rules` (NOT `flux_webhook_waf`) holds TWO rules (provision/cloudflare/firewall_rules.tf:30-54):
+- [component] Zone WAF ruleset — `cloudflare_ruleset.zone_waf_rules` (NOT `flux_webhook_waf`) holds ONE active rule; the second entry below is kept as history (provision/cloudflare/firewall_rules.tf):
   1. GitHub-CIDR allowlist on `flux-webhook`: `cloudflare_list.github_hooks_cidr_list` is populated from `https://api.github.com/meta` `hooks` ranges via a `for_each` `cloudflare_list_item`, and everything not in the list is blocked on that host (:1-15, :41-46).
   2. ~~Non-Hungary country block~~ — removed 2026-11-14 (a5fb33272); country gating is on-prem in Envoy `envoy-external-edge` (see "Country gating moved on-prem" below).
 - [component] Zone settings — SSL strict, TLS 1.2 floor, TLS 1.3 + 0-RTT, HTTP/3, IPv6, WebSockets, opportunistic onion, DNSSEC active, security level high, browser/cache TTL = 0, Polish/Rocket Loader off, Brotli on, Bot Management with `fight_mode` + JS challenge, global cache-bypass ruleset (provision/cloudflare/zone_settings.tf)
 - [component] Managed transforms — `add_visitor_location_headers` managed request header (provision/cloudflare/managed_transforms.tf:4-15)
 - [component] Notification policies — Tunnel Health, Tunnel Update, HTTP DDoS (`dos_attack_l7`), Trust-and-Safety abuse report; all email-mechanism, delivered to the `PUSHOVER_CLOUDFLARE_EMAIL` gateway (provision/cloudflare/notification.tf)
 - [component] Just recipes — `just cloudflare init|plan|apply|unlock` all wrap `op run --no-masking --env-file=./.env -- terraform ...` (provision/cloudflare/mod.just)
-- [component] GitHub IP source — `data "http" "github_ip_ranges"` fetches `https://api.github.com/meta` once per plan; reused by `access.tf` (GitHub-CIDR bypass policy) and `firewall_rules.tf` (WAF list) (provision/cloudflare/main.tf:59-64)
+- [component] GitHub IP source — `data "http" "github_ip_ranges"` fetches `https://api.github.com/meta` once per plan; used by `firewall_rules.tf` (WAF list) (provision/cloudflare/main.tf:59-64)
 
 - [component] `delete_stale_tunnels.sh` — operational helper in the area directory that keeps only the newest ACTIVE Cloudflared tunnel and deletes the rest (provision/cloudflare/delete_stale_tunnels.sh)
 - [component] Zone settings scale — `zone_settings.tf` declares **27** `cloudflare_zone_setting` resources. Beyond the hardening set already named above it also pins `always_use_https`, `opportunistic_encryption`, `automatic_https_rewrites`, `browser_check`, `challenge_ttl`, `privacy_pass`, `always_online`, `development_mode`, `pseudo_ipv4`, `ip_geolocation`, `max_upload`, `email_obfuscation`, `server_side_exclude`, `hotlink_protection`
@@ -94,35 +84,30 @@ A single Kubernetes consumer of the tunnel lives at `kubernetes/apps/networking/
 
 - [claim] "Terraform state lives in Terraform Cloud, org `zhorvath83`, workspace `cloudflare`" (evidence: repo, ref: provision/cloudflare/main.tf:5-10, verified: 2026-11-14)
 - [claim] "Cloudflare provider is pinned with an inline `# renovate:disablePlugin terraform cloudflare/cloudflare` directive — Renovate is intentionally not bumping this provider automatically" (evidence: repo, ref: provision/cloudflare/main.tf:18-22, verified: 2026-11-14)
-- [claim] "Cloudflare provider authentication uses Global API Key (`var.CF_GLOBAL_APIKEY`) + account email (`var.CF_USERNAME`), not an API Token" (evidence: repo, ref: provision/cloudflare/main.tf:46-49 + variables.tf:91-100, verified: 2026-11-14)
+- [claim] "Cloudflare provider authentication uses Global API Key (`var.CF_GLOBAL_APIKEY`) + account email (`var.CF_USERNAME`), not an API Token" (evidence: repo, ref: provision/cloudflare/main.tf:46-49 + variables.tf:70-79, verified: 2026-12-04)
 - [claim] "The Cloudflared tunnel resource writes its `tunnel_id`/`tunnel_name`/`tunnel_secret` back into 1Password item `cloudflare` (vault `HomeOps`) via a local-exec `op item edit` after creation — the kubernetes-side ExternalSecret reads `account_id`, `tunnel_id` and `tunnel_secret` from that item (not `tunnel_name`; `account_id` is not written by Terraform)" (evidence: repo, ref: provision/cloudflare/tunnel.tf:9-16 + kubernetes/apps/networking/cloudflare-tunnel/app/externalsecret.yaml, verified: 2026-11-14)
-- [claim] "Access mobile-app service token (`MobileAppsServiceToken`) is written back into the same 1Password `cloudflare` item as `CF-Access-Client-Id` + `CF-Access-Client-Secret` via a local-exec `op item edit` after creation" (evidence: repo, ref: provision/cloudflare/access.tf:5-19, verified: 2026-11-14)
-- [claim] "Flux webhook is double-protected: a Zero Trust Access app with the `CIDRbasedBypass` policy AND a zone-level WAF ruleset that blocks everything not in `github_hooks_cidr_list` on `flux-webhook.${PUBLIC_DOMAIN}`" (evidence: repo, ref: provision/cloudflare/access.tf:234-243 + firewall_rules.tf:1-15,41-46, verified: 2026-11-14)
+- [claim] "Flux webhook is protected at the edge by a zone-level WAF ruleset that blocks everything not in `github_hooks_cidr_list` on `flux-webhook.${PUBLIC_DOMAIN}`, and on-prem by the `flux-system/github-webhook` SecurityPolicy plus the Flux Receiver HMAC" (evidence: repo, ref: provision/cloudflare/firewall_rules.tf, verified: 2026-12-04)
 - [claim] "DMARC policy is `p=reject` with strict aspf+adkim and 100% application; aggregate + forensic reports go to a Mailhardener mailbox (`mailto:35be510b@in.mailhardener.com`)" (evidence: repo, ref: provision/cloudflare/dns_records.tf:108-115 + terraform.tfvars:16-20, verified: 2026-11-14)
 - [claim] "Zone settings enforce strict SSL, TLS 1.2 floor, TLS 1.3 + 0-RTT, HTTP/3, IPv6, DNSSEC active, security level high, Bot Management `fight_mode` with JS challenge, and a zone-wide cache-bypass ruleset for any `*.${PUBLIC_DOMAIN}` request" (evidence: repo, ref: provision/cloudflare/zone_settings.tf:2-203, verified: 2026-11-14)
 - [claim] "Notification policies route Tunnel Health, Tunnel Update, HTTP DDoS, and Abuse Report events to the Pushover email gateway via `PUSHOVER_CLOUDFLARE_EMAIL`" (evidence: repo, ref: provision/cloudflare/notification.tf:6-70, verified: 2026-11-24)
 - [claim] "The zone publishes no CAA record and Terraform manages no CT alerting; the caa-ct-monitoring roadmap item was abandoned and its resources removed" (evidence: live DoH type=CAA empty, AD=true + `just cloudflare plan` no changes, ref: commit 0749b38e5, verified: 2026-12-01)
-- [claim] "GitHub hook IP ranges are pulled live from `https://api.github.com/meta` on every plan; both the Access bypass policy and the WAF ruleset list depend on that single `data "http" "github_ip_ranges"` source" (evidence: repo, ref: provision/cloudflare/main.tf:59-64 + access.tf:85-97 + firewall_rules.tf:1-15, verified: 2026-11-14)
+- [claim] "GitHub hook IP ranges are pulled live from `https://api.github.com/meta` on every plan; the WAF ruleset list depends on that single `data \"http\" \"github_ip_ranges\"` source" (evidence: repo, ref: provision/cloudflare/main.tf:59-64 + firewall_rules.tf:1-15, verified: 2026-12-04)
 - [claim] "All four Just recipes (`init`, `plan`, `apply`, `unlock`) wrap a single Terraform subcommand inside `op run --no-masking --env-file=./.env -- terraform ...` — there is no raw-terraform path documented" (evidence: repo, ref: provision/cloudflare/mod.just:1-34, verified: 2026-11-14)
 - [claim] "The Kubernetes cloudflare-tunnel workload (kubernetes/apps/networking/cloudflare-tunnel/) consumes tunnel credentials only — it does not create or mutate Cloudflare resources; the source of truth for tunnel name/ID/secret remains this Terraform stack" (evidence: repo, ref: kubernetes/apps/networking/cloudflare-tunnel/app/externalsecret.yaml + provision/cloudflare/tunnel.tf, verified: 2026-11-14)
 
-- [claim] "The service-token (`non_identity`) policy is scoped to exactly two Access apps — Paperless (`docs`) and Mealie (`recipes`) — and was deliberately removed from the `Private Cloud` wildcard app, so a leaked mobile token can no longer bypass identity on every host. The rationale is recorded as a comment in the Terraform" (evidence: repo, ref: provision/cloudflare/access.tf:99-109,134-151,155-193, verified: 2026-11-14)
-- [claim] "Every Access app session is `24h`. The former `720h` session on the `Private Cloud` wildcard is gone" (evidence: repo, ref: provision/cloudflare/access.tf:143,160,181,201, verified: 2026-11-14)
-- [claim] "The four no-auth public hostnames are not hand-written apps: a single `for_each` over `local.public_bypass_apps` emits one Access app per hostname (www, share, idm, books), because Cloudflare Access requires one app per hostname" (evidence: repo, ref: provision/cloudflare/access.tf:210-230, verified: 2026-11-14)
 - [claim] "The zone WAF holds only the flux-webhook GitHub-CIDR rule; the non-Hungary block was removed on 2026-11-14 and country gating lives in Envoy (`envoy-external-edge`)." (evidence: repo, ref: provision/cloudflare/firewall_rules.tf, verified: 2026-11-14)
 
 ## Drift Risk
 
 - [drift] Cloudflare provider version is pinned with a Renovate disable annotation (`main.tf:18-22`, `.terraform.lock.hcl` constraint `5.29.0`) — major-version bumps must be done manually.
-- [drift] The two `null_resource` blocks (tunnel + service token) write secrets back to 1Password via `op item edit` as a one-shot `local-exec` after create. Terraform does not track the 1Password side — if the 1Password item is renamed, deleted, or its fields differ, the Kubernetes consumers silently break. There is no automated reconciliation.
+- [drift] The tunnel `null_resource` block writes secrets back to 1Password via `op item edit` as a one-shot `local-exec` after create. Terraform does not track the 1Password side — if the 1Password item is renamed, deleted, or its fields differ, the Kubernetes consumers silently break. There is no automated reconciliation.
 - [drift] Mail-stack DNS uses Zoho as the primary mailbox provider plus SMTP2GO for the `.msg` subdomain. Provider switches require coordinated edits to MX/SPF/DKIM/DMARC.
-- [drift] Access uses Cloudflare's **Global API Key** (`CF_GLOBAL_APIKEY`) for the Terraform provider rather than a scoped API Token. Wider blast radius if compromised — flagged as a hardening follow-up rather than current blocker.
+- [drift] The Terraform provider authenticates with Cloudflare's **Global API Key** (`CF_GLOBAL_APIKEY`) rather than a scoped API Token. Wider blast radius if compromised — flagged as a hardening follow-up rather than current blocker.
 
 ## Open Questions / Gaps
 
 - [gap] Claims are repo evidence. The live state was last confirmed on 2026-12-01, when `just cloudflare plan` reported "No changes. Your infrastructure matches the configuration." Re-run it from a credentialed shell to re-validate.
 - [gap] The relationship between this stack and the in-cluster cloudflare-tunnel deployment was traced only at the contract level (1Password item shape). Detailed cluster wiring is documented in the networking area-reference.
-- [gap] Several Access apps (`Private Cloud` and `Private Cloud Photos` in particular) rely on Google OAuth + user-email allowlists that are themselves Terraform-managed — but the actual `CF_ACCESS_*_USERS` lists come from `TF_VAR_*` env vars not visible in the repo. The note treats those as black-box inputs.
 - [gap] No formal disaster-recovery procedure is captured for the case where Terraform Cloud state is lost. Re-importing would require manual coordination with the live Cloudflare account.
 
 ## Relations
@@ -141,10 +126,18 @@ A single Kubernetes consumer of the tunnel lives at `kubernetes/apps/networking/
   exception) was removed in PR #4776; the touched claims were re-checked. Detail lives in git history.
 - 2026-12-01 — the caa-ct-monitoring roadmap item was abandoned: the CAA records and `cloudflare_ct_alerting`
   (added in c0b47a64d, already gone from state) were removed from the code in 0749b38e5; plan clean.
+- 2026-12-04 — Cloudflare Access retired ([[cloudflare-access-decommission]]): access.tf and the CF_ACCESS_* variables
+  removed, 19 resources destroyed, the hand-made WARP enrollment app deleted via API so the last group could go; plan clean.
+
+## Cloudflare Access retired (2026-12-04)
+
+- [fact] No Zero Trust Access object remains in the account: apps, policies, groups, identity providers and service tokens all list empty (API, 2026-12-04), and `just cloudflare plan` reports no changes.
+- [fact] Pocket ID is the only identity gate on every public host except the two exemptions: idm (the IdP itself) and flux-webhook (GitHub-CIDR WAF rule + route SecurityPolicy + Flux receiver HMAC). The rest use gateway-oidc (dash, echo, fenykepek) or native OIDC with local-auth paths denied at the route (docs, recipes, fin, books, share; guard rule R8). See [[iam]].
+- [rule] Do not reintroduce Cloudflare Access. A new public host needs a Pocket ID client or a justified exemption in `provision/pocket-id/clients.yaml`.
 
 ## Country gating moved on-prem (2026-11-14)
 
 - [fact] The WAF country rule (former rule 2 of `zone_waf_rules`, "block non-HU except `country_block_exceptions`") was **removed** on 2026-11-14 (a5fb33272) along with its locals. The ruleset now holds only the flux-webhook GitHub-CIDR rule.
 - [fact] Country gating is enforced only in Envoy: SecurityPolicy `envoy-external-edge` (HU-only, MaxMind GeoLite2-Country), with flux-webhook limited to GitHub hooks ranges by `flux-system/github-webhook`. See [[networking]] and [[onprem-geoip-country-filter]].
-- [rule] Do not reintroduce a Cloudflare-side country rule. Access from abroad is granted in Envoy only. Hosts behind the `private_cloud` Access wildcard still hit the Access login first.
+- [rule] Do not reintroduce a Cloudflare-side country rule. Access from abroad is granted in Envoy only.
 - [observation] e2e test pattern from the parallel run (now historical): temporarily add the `echo` host to the country exception list and `public_bypass_apps`, probe from abroad (check-host.net for IPv4, the Globalping API for IPv6 and custom headers), revert, then confirm with `terraform plan` that nothing has drifted.

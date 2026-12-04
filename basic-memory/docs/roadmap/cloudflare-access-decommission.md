@@ -4,7 +4,7 @@ type: roadmap
 permalink: home-ops/docs/roadmap/cloudflare-access-decommission
 topic: Retire Cloudflare Access — Pocket ID (gateway-oidc or native OIDC) becomes
   the only identity gate on every public host
-status: proposed
+status: implemented — Access destroyed 2026-12-04; manual follow-ups open
 priority: medium
 scope: 'Remove all Cloudflare Access applications, policies, groups, the Google IdP
   and the mobile service token from provision/cloudflare/access.tf, plus the 1Password
@@ -34,7 +34,7 @@ related_areas:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Retire Cloudflare Access — Pocket ID becomes the only identity gate on every public host
-- [status] proposed
+- [status] implemented — Access destroyed 2026-12-04; manual follow-ups open
 - [priority] medium
 - [researched_at] 2026-11-16
 - [effort] S–M
@@ -115,16 +115,48 @@ Live probes from a HU mobile network plus a source read of each pinned app versi
 - [decision] Envoy OIDC session length: defaultRefreshTokenTTL 12h (c68657c90). Pocket ID 2.19 refresh tokens are opaque and rotate on every refresh (30-day server lifespan, also renewed), so this is a 12h inactivity cap, not an absolute session limit.
 - After deploy, verify from outside the LAN at a slow pace (CrowdSec counts route 403s): POST fin /registration, POST recipes /api/auth/token, books /kosync/users/auth all 403.
 
-## Decisions needed
+## Decisions
 
-- **D1 — Second factor**: retire Access everywhere (RECOMMENDED: the passkey-only IdP is phishing-resistant, and two logins per app are friction for little gain), or keep Access on docs / fin / fenykepek as a deliberate second identity system (keeps the session-hardening design for the most sensitive data).
-- **D2 — Order versus towonel**: do this first, independently (RECOMMENDED: small and reversible, and it removes a towonel blocker for the mobile apps), or fold it into the towonel cutover.
+- [decision] **D1 — Second factor** (decided 2026-12-04): retire Access everywhere. The passkey-only Pocket ID is phishing-resistant; two logins per app were friction for little gain.
+- [decision] **D2 — Order versus towonel** (decided 2026-12-04): Access goes first, independently of the towonel cutover.
+- [decision] HSTS preload (decided 2026-12-04): not submitted. The apex (served outside Cloudflare) still sends `preload`, which keeps the domain eligible for a third-party submission; dropping the token there is the open, out-of-repo follow-up.
 
 ## Risks & mitigations
 
 - **A host silently relied on Access** → Phase 0 makes the guard a precondition; Phase 3 tests every public host from outside.
 - **A pre-auth app endpoint has an exploitable bug** → the same exposure the bypass hosts (books, share, idm) already have. Keep apps patched (Renovate), and keep CrowdSec AppSec and the geo gate in front.
 - **Rollback**: `git revert` of the Terraform change + `just cloudflare apply` restores Access in minutes. Re-issued service-token values must then be re-entered in the mobile apps.
+
+## Execution (2026-12-04)
+
+- [fact] Phase 2 done: access.tf and the four CF_ACCESS_* variables removed (variables.tf, .env). The saved plan destroyed 19 resources in one apply. The UnrestrictedUsers group failed with `group_in_use`: a hand-made "Warp Login App" (WARP device enrollment, not in Terraform, policy MyDevices) still referenced it. WARP is not in use, so the app was deleted via API and a second apply removed the group. `just cloudflare plan` now reports no changes, and the account lists no Access app, policy, group, IdP or service token.
+- [fact] Phase 3, from a HU mobile network right after the apply: docs, fin and books show their own SSO login; dash, echo and fenykepek 302 to idm/authorize; recipes, share and idm serve their app; flux-webhook 403 at the WAF. Route denies all 403: recipes /api/auth/token, /api/users/register, /api/users/forgot-password; fin /registration (GET+POST), POST /sessions, /password_reset, /api; docs POST /api/token/, Basic auth, headless login.
+- [fact] Phase 1 falls away for Mealie (no mobile app in use). Swift Paperless still sends the dead service-token headers; harmless, remove when convenient.
+
+### Acceptance status
+- AC1 met (plan clean, apply done). AC2 met. AC4: path 403s met; geo 403 from abroad and the GitHub webhook redelivery not yet re-checked.
+- AC3: Swift Paperless OIDC login not re-checked after the change; Mealie app n/a.
+- AC5 met: repo guides (root, provision/cloudflare, networking, selfhosted, pocket-id CLAUDE.md), README.md, the cloudflare-terraform, security-review, networking-platform and k8s-workloads skill references, BM cloudflare/networking/iam/k8s-workloads, and the towonel note (Phase 5b and every Access assumption trimmed) updated.
+- AC6 n/a: the provider still uses the Global API Key; cloudflare-api-token-migration will simply omit the Access permissions.
+
+### Manual follow-ups
+- [x] 1Password: CF-Access-Client-Id/Secret and access_unrestricted_users/access_restricted_users dropped from the cloudflare item (done by the operator, 2026-12-04).
+- [x] Google Cloud: the OAuth client behind HomeOps/google revoked and the item removed (done by the operator, 2026-12-04).
+- [x] Sure onboarding = closed in the DB (verified live 2026-12-04, see Security review).
+- [ ] At home: Mealie local accounts and private group/household, Paperless share links, Pocket ID group membership vs the former Access lists.
+
+## Security review (2026-12-04)
+
+Two independent static reviews (public auth surface; docs vs repo) plus non-destructive live probes after the Access removal.
+
+- [fact] No way found for an anonymous client to log in or reach data. Mealie, Paperless, Calibre, Pocket ID and gateway-oidc held; Envoy Gateway 1.10 normalizes paths by default (percent-encoding, dot segments, double slashes all 403 live).
+- [risk] Fixed: Sure denies were bypassable through the Rails `(.:format)` suffix and trailing slash (live: `/registration.json`, `/sessions.json`, `/sessions/`, `/register.json`, `/mcp.json` reached the app). `/mcp` takes the static `MCP_API_TOKEN` with write tools — now LAN-only by decision. Denies rewritten as RegularExpression (EG ranks regex above PathPrefix). Sure signups verified closed in the DB.
+- [risk] Fixed: Pingvin denies bypassable by case (Express); now a `(?i)` regex. The backend refused anyway.
+- [decision] Guard R8 made framework-aware (`framework`, method-scoped entries, Envoy match semantics); it reproduces both bypasses on the old routes. Tests 52/52.
+- [fact] Unauthenticated API docs denied: paperless `/api/schema` (was 200, 342 KB), mealie `/docs`, `/openapi.json`, `/redoc`. Paperless Basic-auth deny held (lowercase, TAB; VT/FF/duplicate headers 400 upstream).
+- [decision] Accepted risk: paperless public client with the `x-paperless://` callback.
+- [gap] Paperless allauth key collapses to the tunnel peer externally; needs a live XFF measurement.
+- [fact] Docs corrected: iam (inventory, R8, sessions, rate limits), k8s-workloads, networking, cloudflare BM notes; pocket-id, selfhosted, root CLAUDE.md; README; k8s-workloads and networking-platform skill references (publication default is now `envoy-internal`).
 
 ## Acceptance criteria
 

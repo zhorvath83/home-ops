@@ -8,7 +8,8 @@ confidence: high
 verified_at: '2026-08-03'
 summary: Pocket ID is the cluster OIDC Identity Provider; its clients and groups are
   Terraform-managed in provision/pocket-id, and workloads that do not speak OIDC are
-  gated by the shared gateway-oidc Envoy-native OIDC component.
+  gated by the shared gateway-oidc Envoy-native OIDC component. Since 2026-12-04 Pocket
+  ID is the only identity gate on public hosts (Cloudflare Access retired).
 verified_against:
 - kubernetes/apps/security/pocket-id/app/helmrelease.yaml
 - kubernetes/apps/security/pocket-id/app/httproute.yaml
@@ -48,6 +49,7 @@ verified_against:
 - **Flow**: Envoy redirects to the IdP, exchanges the authorization code, sets the id-token/access-token cookies, then forwards the authenticated request to the backend.
 - **Cookies**: `${APP}-id-token` / `${APP}-access-token`, `sameSite: Strict` (safe because `idm.*` and `app.*` share the registrable domain), tokens encrypted by default.
 - **No authorization block**: group access is decided at the IdP, not in the policy.
+- **Session**: `defaultRefreshTokenTTL: 12h`. Pocket ID refresh tokens are opaque and rotate on every refresh, so the 12h refresh cookie is renewed each time — a 12h inactivity cap, not an absolute session limit (the EG default was 7 days).
 
 ## 2. Trust chain
 
@@ -90,23 +92,40 @@ verified_against:
 
 ## 6. Group taxonomy
 
+Derived from `provision/pocket-id/clients.yaml` (2026-12-04). Every client is group-restricted; a group grants exactly the clients listed.
+
 | Group | Grants |
 |---|---|
-| `media_users` | the nine gateway-gated clients (eight downloads apps + suggestarr, which lives in the `media` namespace) |
-| `infra_admins` | hubble-ui, echo-server, crowdsec-web-ui, and Grafana's Admin role |
-| `calibre-web-automated_users` / `_admins` | Calibre-Web Automated |
-| `pingvin-share-x_admins` | Pingvin Share admin access |
+| `media_users` | bazarr, sonarr, radarr, prowlarr, qbittorrent, subsyncarr, maintainerr, seerr (gateway-gated) and crosswatch (native) |
+| `infra_admins` | hubble-ui, echo-server, homepage, backrest, paperless-gpt, kopia, victoria-logs (gateway-gated); grafana (Admin role), crowdsec-web-ui, actual, wallos, open-webui (native) |
+| `home-gallery_users` | home-gallery |
+| `calibre-web-automated_users` / `_admins` | calibre-web-automated |
+| `pingvin-share-x_admins` | pingvin-share-x |
+| `paperless_admins` / `_users` / `_coparents` | paperless |
+| `mealie_admins` / `_users` | mealie |
+| `sure_admins` / `_users` | sure |
 
 ## 7. Client inventory
 
-**Gateway-gated** (`components/gateway-oidc`, callback `/oauth2/callback`): bazarr (subs), sonarr (shows), radarr (movies), prowlarr (indexers), qbittorrent (bt), subsyncarr (subsync), maintainerr, seerr (reqs) and suggestarr — all `media_users`; hubble-ui (hubble) and echo-server (echo) — `infra_admins`. That is 11 gateway-gated clients. NOTE: `suggestarr` is declared in Terraform AHEAD of a deployed workload — its `ks.yaml` wires the gateway-oidc component but the app is commented out of `kubernetes/apps/media/kustomization.yaml`.
+Derived from `provision/pocket-id/clients.yaml` (2026-12-04): 16 gateway-gated + 11 native clients. Public = the host is on `envoy-external`; everything else is LAN-only (`envoy-internal`).
 
-**Native OIDC**:
+**Gateway-gated** (`components/gateway-oidc`, callback `/oauth2/callback`): bazarr (subs), sonarr (shows), radarr (movies), prowlarr (indexers), qbittorrent (bt), subsyncarr (subsync), maintainerr, seerr (reqs), hubble-ui (hubble), echo-server (echo, public), homepage (dash, public), backrest (backup), home-gallery (fenykepek, public), paperless-gpt, kopia (pvbackup), victoria-logs (logs).
 
-- [observation] [client] **crowdsec-web-ui** — a 4th native OIDC client (`gate: native`, subdomain `crowdsec`, callback `/api/auth/oidc/callback`, `pkce_enabled: false`, group `infra_admins`) declared in provision/pocket-id/clients.yaml with its app at kubernetes/apps/crowdsec/crowdsec-web-ui/. PKCE is off, unlike grafana.
-- [observation] [client] **grafana** — `auth.generic_oauth` on the grafana-operator instance. Endpoints are the public issuer; `use_pkce: true`; `scopes: openid email profile groups`. `role_attribute_path` maps `infra_admins` -> Admin and everything else -> None, with `role_attribute_strict: true`. The local login form is hidden (`disable_login_form`); the retained admin credential is the grafana-operator's provisioning credential for the in-cluster API, not a human login path.
-- [observation] [client] **pingvin-share-x** — discovery-only client; `oidc-discoveryUri` points at `/.well-known/openid-configuration`, `oidc-rolePath: groups`, `oidc-roleAdminAccess: pingvin-share-x_admins`, password login disabled.
-- [observation] [client] **calibre-web-automated** — callback `/login/generic/authorized`. `pkce_enabled: false` because Calibre-Web's flask-dance generic OAuth exposes no PKCE toggle and sends no `code_challenge`; it is a confidential client, so the secret still guards the token exchange.
+**Native OIDC** — public ones carry `framework` + `local_auth_deny` (guard rule R8, see Update 2026-12-04):
+
+| Client | Host | Public | Framework | Notes |
+|---|---|---|---|---|
+| paperless | docs | yes | django | `is_public: true` (Swift Paperless, `x-paperless://` callback; accepted risk 2026-12-04); regular login disabled, password/token/headless/schema paths denied |
+| mealie | recipes | yes | fastapi | password login hidden in the UI only — `/api/auth/token`, register, forgot/reset, reverse-proxy and API docs denied at the route |
+| sure | fin | yes | rails | local login/passkey off by env; signup, password reset, `POST /sessions`, `/api`, `/mcp` (LAN-only), OAuth surface denied by RegularExpression (format suffix) |
+| pingvin-share-x | share | yes | express | `oauth.disablePassword`; signIn/signUp/resetPassword denied case-insensitively; `pkce_enabled: false` |
+| calibre-web-automated | books | yes | flask | standard login disabled in its DB; POST /login, register, OPDS, Kobo, KOSync, remote login denied; `pkce_enabled: false` (flask-dance sends no challenge) |
+| grafana | grafana | no | — | `role_attribute_path` maps `infra_admins` → Admin, strict; login form hidden |
+| crowdsec-web-ui | crowdsec | no | — | `pkce_enabled: false` |
+| actual | pfm | no | — | |
+| wallos | subscriptions | no | — | `pkce_enabled: false`, empty callback path |
+| open-webui | chat | no | — | |
+| crosswatch | crosswatch | no | — | OIDC configured in its UI; the local login stays as recovery (LAN-only) |
 
 ## 8. Operational notes
 
@@ -114,7 +133,7 @@ verified_against:
 - [observation] [debt] Calibre-Web Automated's OIDC settings are entered in its admin UI, so its client secret lives in the app database rather than arriving through External Secrets. VolSync backs it up, but it is not reproducible from git — the one workload outside the uniform secret-delivery model.
 - [observation] [resolved] **SecurityPolicy discovery-fetch fragility — closed 2026-10-31 by pinning endpoints.** Envoy Gateway only fetches the discovery document when `authorizationEndpoint` or `tokenEndpoint` is missing, and never retries a failed fetch. `components/gateway-oidc/securitypolicy.yaml` now pins `authorizationEndpoint`, `tokenEndpoint` and `endSessionEndpoint` (commit 278d6c06a), so policy translation no longer depends on the IdP being reachable. A boot-time IdP outage now only fails individual logins until Pocket ID is up; it can no longer leave the policies `Invalid`. Trade-off: if a Pocket ID upgrade moves these paths, gated logins break with no `EnvoyGatewayPolicyNotAccepted` signal. Re-check the paths against `/.well-known/openid-configuration` on a Pocket ID major upgrade.
 - [observation] [limitation] There is no auth-audit tooling for the IdP. Pocket ID runs with `LOG_JSON=true`, so a VictoriaLogs-backed audit trail is buildable, but none exists today.
-- [observation] [ratelimit] The external gateway carries a Local `BackendTrafficPolicy` rate limit of **3000 requests/minute PER CLIENT** — `clientSelectors.sourceCIDR` with `type: Distinct` on both `0.0.0.0/0` and `::/0`, so each source address gets its own bucket and IPv6 clients are not silently unlimited. This replaced an earlier shared 600/min limit after a single gallery visitor exhausted it and 429-ed everyone else on that route (rationale recorded in the manifest comment). Local type = no rate-limit backend deployed. Cloudflare WAF provides edge rate limiting ahead of it; behavioural abuse detection is CrowdSec's job, this is only a volumetric backstop (kubernetes/apps/networking/envoy-gateway/config/gateway-policies.yaml:26-43).
+- [observation] [ratelimit] The `envoy` BackendTrafficPolicy carries Local per-client rate limits tiered by exact `:authority`: 600/min default, books 1200/min, fenykepek 3000/min, each with IPv4 and IPv6 `Distinct` selectors, plus a 30000/min per-route bucket (kubernetes/apps/networking/envoy-gateway/config/gateway-policies.yaml). Volumetric backstop only; behavioural abuse is CrowdSec's job. Cloudflare provides no identity layer in front any more.
 
 ## Relations
 
@@ -277,3 +296,15 @@ Pocket ID v2.19.3 audits no admin action, exposes no security metric and sends n
 - [fix] The four device-login routes are in both admin rules' exclusion lists; the decision route is owned by the new `PocketIDDeviceLoginApproved` (warning, `stats by (ip)`), because an approval grants another device a session without its own passkey (device-code phishing).
 - [verified] Queries run against VictoriaLogs over the incident window: old admin exprs returned the 4 device-login routes, new ones are empty, `PocketIDDeviceLoginApproved` returns the approving IP.
 - [observation] [verify-status] verified_at deliberately NOT bumped; only the alerting claims were verified 2026-11-25.
+
+## Update — 2026-12-04: Cloudflare Access retired, R8 framework-aware, 12h sessions
+
+- [decision] Cloudflare Access is gone ([[cloudflare-access-decommission]]). Public hosts: gateway-oidc (dash, echo, fenykepek), native OIDC with route denies (docs, recipes, fin, share, books), exempt idm and flux-webhook. §1, §6, §7 and §8 were re-derived from the repo on this date; `verified_at` is not bumped because the other sections were not re-read.
+- [decision] Guard rule R8: a public `gate: native` client declares `framework` (rails, express, django, fastapi, flask) and `local_auth_deny` (`{path, method}` for method-only denies). The lint probes every spelling the framework routes to each path — trailing slash, `.json` for rails, case variants for express — against the route deny matches with Envoy Gateway semantics (Exact = equality, PathPrefix segment-wise, RegularExpression full match). See provision/pocket-id/CLAUDE.md.
+- [evidence] Why: a live probe (2026-12-04) reached Sure through `POST /registration.json`, `/sessions.json`, `/sessions/`, `/register.json` and `/mcp.json` past the plain PathPrefix/Exact denies (Rails `(.:format)`), and Pingvin through `/api/auth/SIGNIN` (Express is case-insensitive). Envoy Gateway 1.10 ranks RegularExpression above every PathPrefix (internal/gatewayapi/sort.go), so regex denies are the fix.
+- [fact] Sure signups are closed in the database: an empty authenticated `POST /registration.json` was redirected with "Signups are currently closed." (2026-12-04), so the bypass was not exploitable. `ONBOARDING_STATE=closed` is only the default; the DB value wins.
+- [correction] The 2026-11-17 entry saying sure has no password path was wrong: `/registration` creates a local account and opens a session independently of `AUTH_LOCAL_LOGIN_ENABLED`.
+- [correction] The 2026-11-16 calibre deny list (`/opds`, `/kobo`, `/kobo_auth`) is extended: `POST /login`, `/register`, `/kosync`, `/remote/login`, `/verify`, `/ajax/verify_token`.
+- [fact] Unauthenticated API docs are denied at the route: paperless `/api/schema` (OpenAPI + Swagger, measured 200 before), mealie `/docs`, `/openapi.json`, `/redoc`. The paperless Basic-auth deny held against lowercase and TAB variants; VT/FF and duplicate `Authorization` headers are rejected with 400 before the app.
+- [risk] Accepted: paperless is a public client with the `x-paperless://` custom-scheme callback, so a malicious app claiming that scheme on a device with a live Pocket ID session could complete its own PKCE flow.
+- [gap] paperless `ALLAUTH_TRUSTED_PROXY_COUNT=1` collapses the external allauth rate-limit/audit key onto the tunnel peer (2 XFF entries externally, 1 on the LAN); a fix needs a live XFF measurement from both paths.
