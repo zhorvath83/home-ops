@@ -70,7 +70,7 @@ spec:
               # GeoLite2 mmdb is auto-refreshed on startup + by a cron job; keep it
               # out of the backed-up PVC.
               GEOLITE_DB_PATH: "/app/geolite/GeoLite2-City.mmdb"
-              TRUST_PROXY: "10.244.0.0/16"
+              TRUST_PROXY: "${POD_CIDR}"
               ALLOW_INSECURE_CALLBACK_URLS: "false"
               ANALYTICS_DISABLED: "true"
               VERSION_CHECK_DISABLED: "true"

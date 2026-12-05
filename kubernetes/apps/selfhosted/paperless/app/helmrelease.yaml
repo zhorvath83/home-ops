@@ -46,7 +46,9 @@ spec:
               PAPERLESS_URL: "https://docs.${PUBLIC_DOMAIN}"
               PAPERLESS_PORT: "8000"
               PAPERLESS_ENABLE_COMPRESSION: "false"
-              PAPERLESS_TRUSTED_PROXIES: "${POD_CIDR},${LAN_SUBNET}"
+              # Only the failed-login log reads this, via python-ipware positional string prefixes:
+              # a CIDR never matches, so it logs no IP rather than a client-chosen one (intended).
+              PAPERLESS_TRUSTED_PROXIES: "${POD_CIDR}"
               # ALLAUTH_TRUSTED_PROXY_COUNT is a hop COUNT, not a CIDR list: paperless defaults it
               # to len(PAPERLESS_TRUSTED_PROXIES)=2, but the LAN path carries 1 XFF entry -> login 500.
               # count=1 fixes LAN (true client IP); external (2 entries) still logs in, but its allauth
