@@ -40,7 +40,7 @@ related_areas:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Public ingress migration — Cloudflare Tunnel (proxied) to managed towonel (TLS passthrough)
-- [status] proposed — Phase 0 started 2026-12-02 (managed tunnel created in the console)
+- [status] in progress — Phase 0 todo done 2026-12-05 (`*.${PUBLIC_DOMAIN}` claimed, invite expiry never, 1Password item `towonel`); Phase 1 applied 2026-12-05 (re-issuance check open)
 - [priority] medium
 - [researched_at] 2026-11-14
 - [reviewed_at] 2026-12-04
@@ -135,6 +135,7 @@ CT monitoring (dropped 2026-12-01) stays dropped: it alerts on every routine sho
 4. Verify (DoH only — the LAN router intercepts port 53): `type=CAA` at the apex shows our 2 records + the injected set; forced re-issuance (cert-manager `Issuing=True ManuallyTriggered`) of the gateway wildcard certificate and `security/pocket-id-tls` succeeds with no CAA error; a second `just cloudflare plan` is empty.
 5. Rollback: remove the two resources and apply (TTL auto → minutes).
 Exit: AC6 met.
+Status 2026-12-05: applied (cc7ad81ac). DoH shows `issue` + `issuewild letsencrypt.org` plus the injected set (comodoca.com, digicert.com, pki.goog, ssl.com); second plan "No changes". SMTP2GO `link.msg` is unaffected: its CNAME target `track.smtp2go.net` publishes its own `issue "letsencrypt.org"`. OPEN: forced re-issuance of the gateway wildcard and `security/pocket-id-tls` (needs the cluster, LAN).
 
 ### Phase 2 — Agent workload (no traffic)
 1. 1Password item `towonel` (vault HomeOps), field TOWONEL_INVITE_TOKEN; ExternalSecret → Secret `towonel-agent-secret` (template copies the field).
@@ -362,7 +363,7 @@ L — Phase 0 depends on the operator; Phases 2–3 ~1.5 days; Phase 4 ~2–3h w
 
 ### Managed tunnel (created 2026-12-02 08:41 in the console)
 - [fact] Region EU, failover regions CA + SG; DNS target `edge-eu.towonel.dev` (the console also shows an edge IPv4 as an alternative target — keep the CNAME; D6 decided against the IP on 2026-12-02). Docs list per-region targets: EU `edge-eu.towonel.dev`, CA `edge-na.towonel.dev`, SG `edge-apac.towonel.dev`.
-- [todo] Before anything else in Phase 0: claim `*.${PUBLIC_DOMAIN}` on the invite (hostnames are first-come, see #1); make sure the invite token never expires (finite expiries are capped at 30 days → the tunnel would stop); store the token in 1Password (item `towonel`).
+- [done] 2026-12-05 (owner): wildcard claimed, invite expiry set to never, token + tenant/tunnel IDs in 1Password item `towonel` (vault HomeOps; fields TOWONEL_INVITE_TOKEN, TOWONEL_TENANT_ID, TOWONEL_TUNNEL_ID, hostname). Original todo: claim `*.${PUBLIC_DOMAIN}` on the invite (hostnames are first-come, see #1); make sure the invite token never expires (finite expiries are capped at 30 days → the tunnel would stop); store the token in 1Password (item `towonel`).
 - [done] 2026-12-02: TOTP 2FA and a passkey enabled on the console account (it can add/remove hostnames and delete the tenant).
 
 ### Phase 0 answers from the docs (22 pages) and the OpenAPI specs (user + operator, v1.16.0)
