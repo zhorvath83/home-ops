@@ -102,7 +102,7 @@ related_areas:
 - [state] Terraform: tunnel.tf (tunnel + external CNAME proxied), firewall_rules.tf (since a5fb33272 only the GitHub-CIDR rule on flux-webhook; the country rule is gone), zone_settings.tf; no CAA records. Apex A/AAAA at the external web host, unproxied. access.tf is gone since 2026-12-04 ([[cloudflare-access-decommission]]).
 - [state] GeoGateFalsePositive parallel-run alert removed (61639a775).
 - [state] cert-manager ClusterIssuer: ACME DNS-01 via Cloudflare (issuers/clusterissuer.yaml:15-16).
-- [state] Public routes on envoy-external (14 consumers): flux-webhook, sure, pingvin-share-x, homepage, paperless, pocket-id (idm), mealie, home-gallery, echo-server, crowdsec-web-ui, grafana, cilium (hubble), crosswatch, calibre-web-automated.
+- [state] Public routes on envoy-external (10 consumers; repo grep 2026-12-05 — corrected from 14: grafana, crowdsec-web-ui, crosswatch and hubble-ui are LAN-only): flux-webhook, sure, pingvin-share-x, homepage, paperless, pocket-id (idm), mealie, home-gallery, echo-server, calibre-web-automated.
 - [state] Renovate (since 1b5edf29b, 2026-12-03): patch + digest updates auto-merge for every package, minor auto-merges except the platform list in .renovate/autoMerge.json5 (`/cloudflared/` is on it), major stays manual; merges run only 23:00-07:00 Europe/Budapest, 3-day delay (minimumReleaseAge where the registry has timestamps, the release-age-gate PR-age status elsewhere).
 
 ## Design decisions
@@ -135,7 +135,7 @@ CT monitoring (dropped 2026-12-01) stays dropped: it alerts on every routine sho
 4. Verify (DoH only — the LAN router intercepts port 53): `type=CAA` at the apex shows our 2 records + the injected set; forced re-issuance (cert-manager `Issuing=True ManuallyTriggered`) of the gateway wildcard certificate and `security/pocket-id-tls` succeeds with no CAA error; a second `just cloudflare plan` is empty.
 5. Rollback: remove the two resources and apply (TTL auto → minutes).
 Exit: AC6 met.
-Status 2026-12-05: applied (cc7ad81ac). DoH shows `issue` + `issuewild letsencrypt.org` plus the injected set (comodoca.com, digicert.com, pki.goog, ssl.com); second plan "No changes". SMTP2GO `link.msg` is unaffected: its CNAME target `track.smtp2go.net` publishes its own `issue "letsencrypt.org"`. OPEN: forced re-issuance of the gateway wildcard and `security/pocket-id-tls` (needs the cluster, LAN).
+Status 2026-12-05: applied (6547358b2). DoH shows `issue` + `issuewild letsencrypt.org` plus the injected set (comodoca.com, digicert.com, pki.goog, ssl.com); second plan "No changes". SMTP2GO `link.msg` is unaffected: its CNAME target `track.smtp2go.net` publishes its own `issue "letsencrypt.org"`. OPEN: forced re-issuance of the gateway wildcard and `security/pocket-id-tls` (needs the cluster, LAN).
 
 ### Phase 2 — Agent workload (no traffic)
 1. 1Password item `towonel` (vault HomeOps), field TOWONEL_INVITE_TOKEN; ExternalSecret → Secret `towonel-agent-secret` (template copies the field).
@@ -165,13 +165,13 @@ Inventory (repo grep, 2026-12-04):
 | 2 | Envoy geoip, RBAC, github-webhook clientCIDRs, BTP local rate limit | follow the CTP detection | correct once the CTP is | P3, P4, P6, webhook test |
 | 3 | CNP/envoy-external | cloudflared pod only | towonel-agent pods only, 10080 + 10443 | cutover PR; test: non-agent pod → DROPPED |
 | 4 | CrowdSec bouncer (ext_authz) | trustedProxies [POD_CIDR], right-to-left | rightmost entry = real client → no change | P5 + forged XFF carrying a banned IP |
-| 5 | CrowdSec agent log parser (collection yanis-kouidri/envoy) | source field NOT verified: detected `downstream_remote_address` or the `x-forwarded-for` column? | if it takes the leftmost XFF entry, a client picks the IP that scenarios count and ban (today and after) | read the parser; fix if it reads XFF |
+| 5 | CrowdSec agent log parser (collection yanis-kouidri/envoy) | source field NOT verified: detected `downstream_remote_address` or the `x-forwarded-for` column? | RESOLVED 2026-12-05 (hub source parsers/s01-parse/yanis-kouidri/envoy-logs.yaml): our JSON log takes the JSON node → `remote_addr` = `downstream_remote_address` (the detected client); only the grok node (Envoy default text format, unused here) reads the leftmost XFF entry | none; P12 confirms the alert source |
 | 6 | Envoy access log | detected + direct address + XFF | detected = client, direct = agent pod | P2 |
-| 7 | paperless | TRUSTED_PROXIES POD_CIDR,LAN_SUBNET; ALLAUTH_TRUSTED_PROXY_COUNT 1 | count 1 becomes correct on the external path too (rightmost = client): the "collapses to the tunnel peer" comment is resolved by the cutover; LAN_SUBNET in the trusted list has no evident peer (envoy-internal peers are pods) | measure; drop LAN_SUBNET if unused (pre-window); rewrite the comment (cutover PR) |
-| 8 | pocket-id | TRUST_PROXY literal "10.244.0.0/16" | semantics correct | literal → `${POD_CIDR}` (no behaviour change); audit-log IP in P7 |
-| 9 | pingvin-share-x | TRUST_PROXY "true" | under Express semantics `true` takes the LEFTMOST XFF entry — client-chosen, spoofable today and after | confirm the app's semantics; switch to a hop count or CIDR form |
+| 7 | paperless | TRUSTED_PROXIES POD_CIDR,LAN_SUBNET; ALLAUTH_TRUSTED_PROXY_COUNT 1 | count 1 becomes correct on the external path too (rightmost = client): the "collapses to the tunnel peer" comment is resolved by the cutover; LAN_SUBNET in the trusted list has no evident peer (envoy-internal peers are pods) | FINDING 2026-12-05 (paperless v3.5.1 source): PAPERLESS_TRUSTED_PROXIES has one consumer, the failed-login log line (`paperless/signals.py`, python-ipware 3.0.0 `IpWare(proxy_list=…)`). ipware matches proxy_list as POSITIONAL STRING PREFIXES against the rightmost XFF entries (`str(ip).startswith(…)`), not CIDRs: `10.244.0.0/16` matches no IP, so the log always says "Unable to determine IP address" (never a client-chosen IP). Regular login is disabled and denied at Envoy, so the line fires only on API basic-auth failures. allauth uses only the explicit count (rightmost entry). | pre-window: drop `${LAN_SUBNET}` (no peer, positional semantics make it meaningless) and add a one-line comment that the value is deliberately non-matching; cutover PR: rewrite the count comment |
+| 8 | pocket-id | TRUST_PROXY literal "10.244.0.0/16" | semantics correct | CONFIRMED 2026-12-05 (v2.19.3 source): TRUST_PROXY parses bool or an IP/CIDR list into gin SetTrustedProxies (right-to-left walk). CLOUDFLARE_LOCATION_HEADERS is off (GeoLite), so losing CF-IPCountry changes nothing. | literal → `${POD_CIDR}` (pre-window); audit-log IP in P7 |
+| 9 | pingvin-share-x | TRUST_PROXY "true" | under Express semantics `true` takes the LEFTMOST XFF entry — client-chosen, spoofable today and after | CONFIRMED 2026-12-05 (v2.2.0 and main, backend/src/main.ts:56): `app.set("trust proxy", TRUST_PROXY === "true")`, only a boolean, no count/CIDR form. req.ip = leftmost XFF entry, the key for ThrottlerGuard (global 100/min; share-password `POST /api/share/:id/token` 20 per 5 min; reverse-share token 20/min) and the OIDC sign-in log. Password login is off and denied at Envoy. Impact: a forged XFF bypasses the app throttles (the Envoy local rate limit of 3000/min per real client still applies). `false` is worse (every client shares the envoy pod bucket). | DECIDED 2026-12-05 (owner): accept (B) — the Envoy local rate limit (3000/min per real client) and CrowdSec stay the controls; no upstream change. Keep share passwords long. Revisit if the app gains a count/CIDR TRUST_PROXY. |
 | 10 | echo-server | ECHO_TRUSTED_PROXIES POD_CIDR | correct | none (P2/P3 test tool) |
-| 11 | No setting: homepage, mealie, home-gallery, grafana, calibre-web-automated, crosswatch, crowdsec-web-ui, hubble-ui, sure, flux-webhook | they see the envoy pod IP | unchanged | configure only where the app uses the IP (login throttling, audit log, allow-list); otherwise record "not used" |
+| 11 | No setting (public apps only) | — | — | AUDITED 2026-12-05 from source, no change needed: homepage, home-gallery (gate=envoy, no IP use), flux-webhook (Envoy clientCIDRs only). mealie v3.32.0: only the password-login log line reads the raw leftmost XFF; `/api/auth/token` password login is denied at Envoy (local_auth_deny) and lockout is per user → not used. calibre-web-automated v4.0.8: werkzeug ProxyFix x_for=1 (default TRUSTED_PROXY_COUNT) = rightmost entry; today it collapses to the cloudflared pod, after the cutover it is the real client; the IP-keyed limiters (/register, /kobo) are denied at Envoy → becomes correct by the cutover. sure 0.7.7: Rack 3.2.8 `request.ip` walks XFF right to left skipping private ranges → real client in both models (Rack::Attack logins/oauth/admin throttles). LAN-only, out of scope (no envoy-external parent): grafana, crowdsec-web-ui, crosswatch, hubble-ui. |
 
 Steps:
 1. Close the open rows (5, 7, 9, 11) and record each answer in the table.
@@ -179,6 +179,7 @@ Steps:
 3. Model-dependent fixes join the cutover PR (rows 1, 3 and the paperless comment).
 4. After the cutover: P12 (Phase 4) proves every row.
 Exit: every row has a recorded decision; the pre-window PR is merged and verified.
+Status 2026-12-05: every row decided. Pre-window change committed as 02c61fc3c (paperless LAN_SUBNET dropped + comment, pocket-id `${POD_CIDR}`); live check open (cluster off-LAN): both HelmReleases Ready, pocket-id login works.
 
 ### Phase 3 — Smoke test (no change to envoy-external policies)
 Proves tunnel, SNI routing, certificate and agent → envoy-external networking before the window, without weakening any control.
@@ -205,7 +206,7 @@ Pre-flight: Phase 3 exit met; cloudflared still running; announce the window; no
 2. No DNS change in the window (D7): `edge` already exists from Phase 3 and `external` stays on the Cloudflare tunnel for rollback. Delete the tw-smoke record afterwards.
 3. Expected disruption: up to ~5 min (resolver caches of the proxied answers, 300s).
 4. Post-cutover tests (off-LAN = mobile data; abroad = check-host.net for IPv4, Globalping for IPv6/custom headers):
-   - P1 TLS: every host in the 14-route list presents our cert (`openssl s_client -servername <host>`).
+   - P1 TLS: every host in the 10-route list presents our cert (`openssl s_client -servername <host>`).
    - P2 IP: echo shows the real client IP; Envoy access log downstream_remote_address = client, direct = agent pod.
    - P3 Spoof: `curl -H 'X-Forwarded-For: 1.2.3.4'` from HU → still real IP; from abroad with a forged HU XFF → still 403.
    - P4 Geo: non-HU → 403 rbac_access_denied with geo_country logged.
