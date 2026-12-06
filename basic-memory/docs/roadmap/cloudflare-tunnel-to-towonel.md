@@ -102,7 +102,7 @@ related_areas:
 - [state] Terraform: tunnel.tf (tunnel + external CNAME proxied), firewall_rules.tf (since a5fb33272 only the GitHub-CIDR rule on flux-webhook; the country rule is gone), zone_settings.tf; no CAA records. Apex A/AAAA at the external web host, unproxied. access.tf is gone since 2026-12-04 ([[cloudflare-access-decommission]]).
 - [state] GeoGateFalsePositive parallel-run alert removed (61639a775).
 - [state] cert-manager ClusterIssuer: ACME DNS-01 via Cloudflare (issuers/clusterissuer.yaml:15-16).
-- [state] Public routes on envoy-external (10 consumers; repo grep 2026-12-05 — corrected from 14: grafana, crowdsec-web-ui, crosswatch and hubble-ui are LAN-only): flux-webhook, sure, pingvin-share-x, homepage, paperless, pocket-id (idm), mealie, home-gallery, echo-server, calibre-web-automated.
+- [state] Public routes on envoy-external (11 consumers; repo grep 2026-12-05 — corrected from 14: crowdsec-web-ui, crosswatch and hubble-ui are LAN-only; grafana added 2026-12-06): flux-webhook, sure, pingvin-share-x, homepage, paperless, pocket-id (idm), mealie, home-gallery, echo-server, calibre-web-automated, grafana.
 - [state] Renovate (since 1b5edf29b, 2026-12-03): patch + digest updates auto-merge for every package, minor auto-merges except the platform list in .renovate/autoMerge.json5 (`/cloudflared/` is on it), major stays manual; merges run only 23:00-07:00 Europe/Budapest, 3-day delay (minimumReleaseAge where the registry has timestamps, the release-age-gate PR-age status elsewhere).
 
 ## Design decisions
@@ -422,3 +422,12 @@ L — Phase 0 depends on the operator; Phases 2–3 ~1.5 days; Phase 4 ~2–3h w
 - [done] 2026-12-06 D3 probe (fe46f3ee6): blackbox module `http_towonel_edge` (edge-eu.towonel.dev, SNI + Host idm, fail_if_not_ssl, 200 only, no redirects), Probe `towonel-edge` (job towonel_edge_probe, 60s) and a CNP toFQDNs rule to edge-eu.towonel.dev:443. Alerting reuses `BlackboxProbeFailed` (probe_success == 0 for 2m, critical → Pushover); no new rule. A probe-shaped request from outside returned 200 with a valid certificate. Open: `probe_success{job="towonel_edge_probe"} == 1` live (cluster). A regional failover must update the probe target and the CNP FQDN together with the `edge` record.
 
 - [follow-up] 2026-12-06: the client-IP mechanism on envoy-external is a workaround (early-header stamp + customHeader); the long-term replacement and the envoy-internal fix are tracked in [[envoy-client-ip-detection]].
+
+## Update — 2026-12-06: Grafana published on envoy-external
+
+- [decision] Grafana is published on envoy-external next to envoy-internal (owner request 2026-12-06). This overrides the earlier "LAN-only permanently (D6 override)" route comment. CrowdSec web UI stays LAN-only: it can delete decisions and allowlists (it can switch off the protection plane), it has a broad local-auth surface (setup, password + TOTP, passkeys, user management) in Hono, which R8 does not model, and Grafana already shows the CrowdSec dashboards.
+- [fact] Gate stays native (Grafana generic_oauth with Pocket ID, infra_admins → Admin, otherwise role None, role_attribute_strict). Behind it: HU-only geo gate + CrowdSec extAuth/AppSec on envoy-external-edge, default rate limit tier.
+- [fact] Route deny filter (grafana-deny-403): any Basic auth header; POST `/login/?`; `/api/user/(signup|invite/complete|password/(send-reset-email|reset))(/.*)?`; `/metrics` (unauthenticated; the ServiceMonitor scrapes the Service). The provisioning admin is a local password account, so POST /login and Basic auth must never reach Grafana from outside.
+- [fact] Route auth guard: clients.yaml grafana declares framework go + local_auth_deny; lint.sh R8 gained framework `go` (path + trailing slash: Grafana's router in pkg/web/tree.go trims the trailing slash and is case-sensitive), with fixture tests.
+- [fact] Hardening in grafana.ini: public_dashboards.enabled false, snapshots.enabled false (both serve data without a login), security.cookie_secure true. Pod label ingress.home.arpa/allow-gateway-external added (CCNP ingress-from-gateway-external).
+- [todo] After deploy: external test from a non-LAN HU client (mobile data) — login page + OIDC flow, the deny paths return 403, /metrics 403, Basic auth 403, foreign IP 403 (geo).
