@@ -28,9 +28,8 @@ spec:
     config:
       server:
         logLevel: info
-      # Walk XFF right-to-left past pod IPs: Envoy appends its direct peer (cloudflared externally,
-      # the LAN client internally). The former X-Envoy-External-Address source resolved public
-      # requests to the cloudflared pod IP, so exemptIPs skipped all of them (self-ban test 2026-11-14).
+      # Walk XFF right-to-left past pod IPs: envoy-external overwrites XFF with the PROXY v2 client,
+      # envoy-internal appends the LAN client.
       trustedProxies:
         - "${POD_CIDR}"
       # Cluster-internal callers only (pod + service CIDR): in-cluster probes and OIDC

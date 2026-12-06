@@ -203,7 +203,8 @@ spec:
       - http/1.1
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.envoyproxy.io/clienttrafficpolicy_v1alpha1.json
-# LAN-direct (no proxy in front): numTrustedHops=0 rejects client-supplied XFF.
+# Known gap: on EG 1.10 numTrustedHops 0 still trusts the rightmost client-sent XFF entry (see envoy-external);
+# a LAN client can choose its CrowdSec/rate-limit IP until the towonel roadmap's client-IP item lands.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: ClientTrafficPolicy
 metadata:
