@@ -1,0 +1,20 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  // Custom datasource: Grafana preinstalls plugins from the grafana.com catalog, which
+  // lags the GitHub releases; a github-releases bump can name a version Grafana cannot install.
+  customDatasources: {
+    "grafana-plugins": {
+      defaultRegistryUrlTemplate: "https://grafana.com/api/plugins/{{packageName}}/versions",
+      format: "json",
+      transformTemplates: ['{"releases": [$.items.{"version": version, "releaseTimestamp": createdAt}]}'],
+    },
+  },
+  packageRules: [
+    {
+      description: "Changelog source for Grafana catalog plugins",
+      matchDatasources: ["custom.grafana-plugins"],
+      matchPackageNames: ["victoriametrics-logs-datasource"],
+      sourceUrl: "https://github.com/VictoriaMetrics/victorialogs-datasource",
+    },
+  ],
+}
