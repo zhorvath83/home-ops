@@ -41,6 +41,17 @@ priority: medium
 3. The upgrade regression test is written down and run once.
 4. networking CLAUDE.md guardrail updated to the final mechanism.
 
+
+## Update — 2026-12-06: cause found, candidate A prepared
+
+- [cause] The Fix-1 geo 403 was a config rejection, not a wrong IP. EG v1.10.0 `validateAuthorizationGeoIP` (internal/gatewayapi/securitypolicy.go:3582) errors when `clientIPDetection` is nil ("authorization clientIPGeoLocations requires ClientTrafficPolicy.spec.clientIPDetection to be configured"); the listener gets no GeoIPProvider, `geoip.patchHCM` skips the filter, and the per-route RBAC (header matcher `x-eg-internal-geoip-country` exact HU, else DENY) denies everyone.
+- [evidence] VictoriaLogs, envoy-external 05:55–05:56Z (Fix-1 live): every RBAC 403 has an empty `geo_country`, the owner's HU IP included; before (05:50Z) and after (06:03Z+) local replies carry DE/AT/HU. Prometheus `envoy_http_geoip_total{https-10443}` vanishes 05:57–06:04Z and returns reset (13 at 06:05Z) while `envoy_http_rbac_denied` keeps climbing — the geoip filter was absent.
+- [fact] EG v1.10.0: `directSourceIP` is a valid single mode (modeCount 1). listener.go gives it `use_remote_address: true` and no original-IP-detection extension; geoip.go leaves both xff_config and custom_header_config unset, so Envoy 1.40.2 geoip_filter.cc falls back to `downstreamAddressProvider().remoteAddress()` = the PROXY v2 source. The CRD documents the field (kubectl explain).
+- [fact] Live config dump before the change: HCM use_remote_address false + custom_header extension; geoip `custom_header_config: x-home-ops-client-ip`; RBAC per-route header matcher as above.
+- [fact] envoy-internal LoadBalancer is `externalTrafficPolicy: Local` → TCP source = real LAN client.
+- [state] Prepared (local, not pushed): both ClientTrafficPolicies `clientIPDetection.directSourceIP: {}`; earlyRequestHeaders `remove` X-Forwarded-For + X-Real-IP (Envoy appends only the real address → single-entry XFF); the `x-home-ops-client-ip` stamp and `%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%` set are gone. Server-side dry-run with field manager kustomize-controller: accepted, one mode each.
+- [todo] After push: policies Accepted/no Overridden; config dump (use_remote_address true, no extension, geoip without ip source config); P3 from abroad (plain / forged XFF / forged X-Real-IP / forged x-home-ops-client-ip → 403), HU 200; P5 CrowdSec ban with forged XFF; access log single-entry XFF; LAN: forged XFF does not change the logged client on envoy-internal; GeoGateInactive quiet.
+
 ## Relations
 
 - relates_to [[cloudflare-tunnel-to-towonel]]
