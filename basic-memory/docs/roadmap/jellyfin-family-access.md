@@ -97,6 +97,7 @@ related_areas:
 - Confirm on the relatives' TV that the Jellyfin app is in the Samsung store (2021+/Tizen 6+ only, gaps reported in several EU countries; Hungary unverified). Fallback: sideload (Developer Mode; some sets refuse it).
 
 ### Phase 1 — Pocket ID client + SSO plugin (LAN-only first)
+- Hostname rename first (D5): route `hostnames` to `media.${PUBLIC_DOMAIN}`, homepage link follows; done before any client or callback is configured, so no family device is set up on the old name.
 - `provision/pocket-id/clients.yaml`: replace the jellyfin `exempt` entry with a native-OIDC client (callback per the chosen plugin, e.g. `/sso/OID/redirect/<provider>`), PKCE on, groups e.g. `jellyfin_users` (+ admins), gateways envoy-external + envoy-internal; `just pocket-id apply`, `just pocket-id lint`.
 - Install the plugin from its repository (manual UI step, like Introskipper). Settings: provider pinned to the Pocket ID issuer, role claim `groups`, links keyed on `sub`, username adoption disabled, SSO-only enforcement on, validation-weakening options (`disableHttps`, `doNotValidateEndpoints`, `doNotValidateIssuerName`) off.
 - One local admin keeps a strong password, exempt from SSO-only, remote access disabled (break-glass, LAN only).
@@ -148,6 +149,7 @@ related_areas:
 - [decision] D2 Video over the managed towonel edge: ACCEPTED (owner, 2026-12-02) — family traffic is occasional and light, not "heavy or sustained" in the sense of the towonel community guidelines (which ask heavy users to self-host an edge and may rate-limit persistent over-use). No self-hosted edge for this item. Revisit only if the edge rate-limits us or the usage pattern changes; supporting the operator via Open Collective `ow-ops` is the courtesy for the shared capacity.
 - [open] D3 Plugin client-secret delivery (manual UI entry vs ESO-rendered config).
 - [open] D4 Path denies on a separate external-only route vs shared rules.
+- [decision] D5 Hostname: rename `jellyfin.${PUBLIC_DOMAIN}` to the generic `media.${PUBLIC_DOMAIN}` on both gateways; the old name is dropped, not kept as an alias (owner, 2026-12-06). Reason: function-named like the other hosts (`books`, `docs`, `share`), not tied to the software, not a `jellyfin.*` CT-log target.
 
 ## Research findings (2026-12-01, verified items marked)
 
