@@ -40,7 +40,7 @@ related_areas:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Public ingress migration — Cloudflare Tunnel (proxied) to managed towonel (TLS passthrough)
-- [status] in progress — CUTOVER LIVE since 2026-12-06 (envoy-external on towonel, client-IP redesigned after the P3 incident, see the 2026-12-06 update; at-home checks open). Earlier: Phase 0 todo done 2026-12-05 (`*.${PUBLIC_DOMAIN}` claimed, invite expiry never, 1Password item `towonel`); Phase 1 applied 2026-12-05 (re-issuance check open)
+- [status] in progress — CUTOVER LIVE since 2026-12-06 (envoy-external on towonel, client-IP redesigned after the P3 incident, see the 2026-12-06 update; at-home checks done 2026-12-06 afternoon except the owner-side P7/P8/P11/P12-app items; D5 rollback window until 2027-01-03). Earlier: Phase 0 todo done 2026-12-05 (`*.${PUBLIC_DOMAIN}` claimed, invite expiry never, 1Password item `towonel`); Phase 1 applied 2026-12-05 (re-issuance check open)
 - [priority] medium
 - [researched_at] 2026-11-14
 - [reviewed_at] 2026-12-04
@@ -277,7 +277,7 @@ Goal: no unused manifest, config or stale documentation detail left behind by th
      - [x] ExternalDNS `ingress` source (no Ingress object in the repo) — 20b105edc
      - [x] ExternalDNS `--cloudflare-proxied` (Phase 4 PR, de901bd29)
      - [x] ExternalDNS `logLevel: debug` → `info` — 20b105edc
-     - [ ] envoy-external `http` listener, the `https-redirect` parentRef to envoy-external, CNP port 10080 — only if P10 showed no plain-HTTP stream reaching :80 (D10); otherwise keep them and drop this item
+     - [x] envoy-external `http` listener, the `https-redirect` parentRef to envoy-external, CNP port 10080 — DROPPED 2026-12-06: P10 showed plain HTTP reaching :80 (301 from the redirect route), so they stay (D10)
      - [x] envoy.yaml: two commented-out `# imageRepository:` lines — 20b105edc
      - [x] CNP/envoy-external stale "plus generic cluster pods" comment (Phase 4 CNP change, de901bd29)
      - [x] ClientTrafficPolicy/envoy-external comments naming cloudflared (trust anchor, "cloudflared does not relay QUIC") — de901bd29, deb23aa45, 1b42dc28b
@@ -432,3 +432,20 @@ L — Phase 0 depends on the operator; Phases 2–3 ~1.5 days; Phase 4 ~2–3h w
 - [fact] Hardening in grafana.ini: public_dashboards.enabled false, snapshots.enabled false (both serve data without a login), security.cookie_secure true. Pod label ingress.home.arpa/allow-gateway-external added (CCNP ingress-from-gateway-external).
 - [verified] 2026-12-06, live (a3e862037), from mobile data and from home via the edge (--resolve to edge-eu; Grafana logged the home public IP, so PROXY v2 works): GET /login 200; /login/generic_oauth 302 to idm (PKCE S256, Secure HttpOnly cookies); unauthenticated API 401; POST /login, /login/, //login, ?x=1 → 403 (route filter); POST /login%2F → 307 to /login/ → 403; POST /LOGIN, /Login → Grafana handler=notfound, 302 to /login (no auth path); Basic auth (any case) 403; signup, signup/step2, invite/complete, password reset 403; /metrics 403; /api/snapshots/x "Dashboard Snapshots are disabled"; route Accepted on both gateways; envoy-external-edge Accepted+Merged (allow-hu, default Deny), no route-level SecurityPolicy on grafana. No CrowdSec decision against the test IPs. Foreign-IP geo deny verified the same day with check-host.net (12 nodes): NL, IT, AT, PT, UA x2, IR, AZ, BR, SG → 403 rbac_access_denied_matched_policy[DENY] with the matching geo_country in the envoy-external access log (RO node timed out on its side). The HU node (45.9.168.235) passed geo and got 403 ext_authz_denied: its 45.9.168.0/24 hosting range is on the CrowdSec blocklist-import ban list — expected.
 - [fact] CrowdSec web UI stays LAN-only; its password login is now pinned off in config (CONFIG_AUTH_PASSWORD_LOGIN_ENABLED "false", 363a9335c). It was already off through the UI setting in the database. Live: /api/auth/status passwordLoginDisabled true, POST /api/auth/login → 403 "Password login is disabled", OIDC login 302.
+
+## Update — 2026-12-06 (afternoon): at-home live checks
+
+- [verified] Agent: 1 pod, `towonel_agent_edge_session_state` 1 on three edges (EU + the CA/SG failover sessions), `edge_path` = direct on all three (iroh hole punching; relay unused → D2 settled, no port-forward), streams_active 0, one forward_error since start. OCIRepository towonel-agent `SourceVerified=True` (D8). `probe_success{job="towonel_edge_probe"}` 1 and min over 6h 1 (D3). No Towonel* alert fired.
+- [verified] Todo (1) access log, 400 envoy-external lines: `downstream_direct_remote_address` = agent pod on every line, `x-forwarded-for` a single entry equal to the detected client on 398/400 (the 2 others: `path_normalization_failed` local replies, before the early header stamp). The PROXY source renders as plain IPv4, so the IPv4-mapped hypothesis for the Fix-1 geo 403 is falsified; the real cause stays open in [[envoy-client-ip-detection]]. Side note: `geo_country` is null on proxied requests (the internal header is gone at log time), set only on local replies — pre-existing, not a migration issue.
+- [verified] P1: all 11 envoy-external hosts (live HTTPRoute list) present our Let's Encrypt certificate via 54.36.18.175 with the expected app status.
+- [verified] P5: `cscli decisions add --ip <home IP> --duration 5m` → 403 `ext_authz_denied` plain AND with forged `X-Forwarded-For: 1.2.3.4` + `X-Real-IP: 1.2.3.4`; the log shows the real IP in a single-entry XFF; decision deleted → 302 again.
+- [verified] P6: 800 requests to recipes (default tier 600/min) → 633×200, 167×429 `local_rate_limited` keyed on the real client IP. [observation] on OIDC-gated hosts (echo) 3300 requests in 4 s gave 3300×302 and no 429: the oauth2 filter answers the unauthenticated redirect before the local rate limit. Cheap local reply, no backend reached — recorded, no action.
+- [verified] P10 / D10: plain `http://` via the edge → 301 to https from the envoy-external https-redirect route (log: direct_response, real client IP). The agent forwards plain HTTP to :80 → the http listener, the https-redirect parentRef and CNP port 10080 STAY; the Phase 6 removal item is dropped.
+- [verified] P12 network row: a busybox pod in networking (no agent label) → envoy-external 10443 and 10080: Hubble `DROPPED … INGRESS POLICY_DENIED` (18 each); pod deleted. Bouncer row covered by P5; Envoy row by todo (1).
+- [verified] D12: the LAN resolver returns only 192.168.1.18 for A/HTTPS of grafana and docs (no AAAA); the public CNAME chain does not leak.
+- [verified] P11 (partial): envoy-internal responses carry no `alt-svc`. The phone home→cellular test is open (owner).
+- [verified] Todo (6): GitHub webhook deliveries after the cutover → 200 via_upstream from GitHub source IPs.
+- [verified] Grafana external (from the home IP via the edge): /metrics, /api/user/password/send-reset-email, POST /login and Basic auth → 403; GET /login → 200.
+- [verified] Phase 1 / AC6: forced re-issuance (cmctl-equivalent Issuing condition) of horvathzoltan-me and pocket-id-tls succeeded under the CAA allow-list (rev 44→45, 29→30, notBefore 2026-12-06 13:25 UTC, issuer YE2); the edge serves the new certificate.
+- [verified] P7 (part): Pocket ID passkey login via the public path works (owner, 2026-12-06). Note: the P6 burst raised EnvoyRateLimited once (expected, test-induced).
+- [open] Owner-side: P7 gateway-oidc login (echo), P8 (WebSocket, >100 MB upload, idle >10 min), P11 phone test, P12 app audit rows (paperless/pocket-id/sure), Grafana OIDC + foreign-IP 403 from mobile data; todo (9) envoy-internal XFF → [[envoy-client-ip-detection]]. Then the D5 window (4 weeks from 2026-12-06) gates Phase 5a/5b.
