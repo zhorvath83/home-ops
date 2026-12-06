@@ -118,3 +118,92 @@ tests:
               description: |-
                 Policy-denied drop (egress) media/emby-abc [10.0.0.5] -> networking/envoy-x [10.2.0.1] (proto: TCP).
                 Investigate: hubble observe --from-pod media/emby-abc --verdict DROPPED --print-policy-names --last 200
+  # === unless exclusion — towonel-agent UDP egress to a non-local address is deliberately silenced ===
+  # (7) The agent's iroh probes to the edge's private candidates (live labels of 2026-12-06: no
+  # destination namespace/pod) emit NO recording sample and NO alert.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-7d8b8cb69f-v8qsh",source_ip="10.244.0.151",destination_ip="10.244.0.63",traffic_direction="egress",protocol="UDP"}'
+        values: '0x6 1x5'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts: []
+  # (8) COUNTER-CASE: the same UDP egress towards a real local pod MUST still page.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-7d8b8cb69f-v8qsh",source_ip="10.244.0.151",destination_namespace="selfhosted",destination_pod="paperless-0",destination_ip="10.244.0.63",traffic_direction="egress",protocol="UDP"}'
+        values: '0x6 1x5'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts:
+          - exp_labels:
+              alertname: HubblePolicyDeny
+              severity: critical
+              source_namespace: networking
+              source_pod: towonel-agent-7d8b8cb69f-v8qsh
+              source_ip: 10.244.0.151
+              destination_namespace: selfhosted
+              destination_pod: paperless-0
+              destination_ip: 10.244.0.63
+              traffic_direction: egress
+              protocol: UDP
+              reason: POLICY_DENIED
+            exp_annotations:
+              summary: Cilium policy denied a packet (Hubble)
+              description: |-
+                Policy-denied drop (egress) networking/towonel-agent-7d8b8cb69f-v8qsh [10.244.0.151] -> selfhosted/paperless-0 [10.244.0.63] (proto: UDP).
+                Investigate: hubble observe --from-pod networking/towonel-agent-7d8b8cb69f-v8qsh --verdict DROPPED --print-policy-names --last 200
+  # (9) COUNTER-CASE: TCP egress to a non-local address MUST still page (the exclusion is UDP-only).
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-7d8b8cb69f-v8qsh",source_ip="10.244.0.151",destination_ip="10.244.0.63",traffic_direction="egress",protocol="TCP"}'
+        values: '0x6 1x5'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts:
+          - exp_labels:
+              alertname: HubblePolicyDeny
+              severity: critical
+              source_namespace: networking
+              source_pod: towonel-agent-7d8b8cb69f-v8qsh
+              source_ip: 10.244.0.151
+              destination_ip: 10.244.0.63
+              traffic_direction: egress
+              protocol: TCP
+              reason: POLICY_DENIED
+            exp_annotations:
+              summary: Cilium policy denied a packet (Hubble)
+              description: |-
+                Policy-denied drop (egress) networking/towonel-agent-7d8b8cb69f-v8qsh [10.244.0.151] -> / [10.244.0.63] (proto: TCP).
+                Investigate: hubble observe --from-pod networking/towonel-agent-7d8b8cb69f-v8qsh --verdict DROPPED --print-policy-names --last 200
+  # (10) COUNTER-CASE: UDP egress to a public IPv6 address (allow-world is IPv4-only) MUST still page.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-7d8b8cb69f-v8qsh",source_ip="10.244.0.151",destination_ip="2001:db8::1",traffic_direction="egress",protocol="UDP"}'
+        values: '0x6 1x5'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts:
+          - exp_labels:
+              alertname: HubblePolicyDeny
+              severity: critical
+              source_namespace: networking
+              source_pod: towonel-agent-7d8b8cb69f-v8qsh
+              source_ip: 10.244.0.151
+              destination_ip: 2001:db8::1
+              traffic_direction: egress
+              protocol: UDP
+              reason: POLICY_DENIED
+            exp_annotations:
+              summary: Cilium policy denied a packet (Hubble)
+              description: |-
+                Policy-denied drop (egress) networking/towonel-agent-7d8b8cb69f-v8qsh [10.244.0.151] -> / [2001:db8::1] (proto: UDP).
+                Investigate: hubble observe --from-pod networking/towonel-agent-7d8b8cb69f-v8qsh --verdict DROPPED --print-policy-names --last 200
