@@ -105,6 +105,8 @@ check native-rails-suffix-bypass l1 1 '\[R8\].*native.*/login\.json' "yq -i '.cl
 check native-rails-regex-covers l1 0 'agree' "yq -i '.clients.native.framework = \"rails\"' clients.yaml && yq -i '.spec.rules[1].matches[0].path = {\"type\": \"RegularExpression\", \"value\": \"/login([./].*)?\"}' ${native_rt}"
 check native-express-case-bypass l1 1 '\[R8\].*native.*/LOGIN' "yq -i '.clients.native.framework = \"express\"' clients.yaml"
 check native-express-ci-regex-covers l1 0 'agree' "yq -i '.clients.native.framework = \"express\"' clients.yaml && yq -i '.spec.rules[1].matches[0].path = {\"type\": \"RegularExpression\", \"value\": \"(?i)/login(/.*)?\"}' ${native_rt}"
+check native-go-prefix-covers l1 0 'agree' "yq -i '.clients.native.framework = \"go\"' clients.yaml"
+check native-go-exact-misses-slash l1 1 '\[R8\].*native.*/login/' "yq -i '.clients.native.framework = \"go\"' clients.yaml && yq -i '.spec.rules[1].matches[0].path.type = \"Exact\"' ${native_rt}"
 check native-internal-needs-no-list l1 0 'agree' "yq -i 'del(.clients.native.local_auth_deny) | del(.clients.native.framework)' clients.yaml && yq -i 'del(.spec.parentRefs[0])' ${native_rt}"
 check top-level-list-doc l1 0 'agree' "printf -- '---\\n- op: add\\n  path: /x\\n' > kubernetes/apps/web/native/app/patch.yaml"
 check parse-error l1 1 '\[PARSE\]' "printf 'a: [\\n' > kubernetes/apps/web/native/app/broken.yaml"

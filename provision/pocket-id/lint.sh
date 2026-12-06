@@ -62,7 +62,7 @@ def subst($s):
   | gsub("\u0001"; "${PUBLIC_DOMAIN}");
 def oidc: (.components // []) | any(test("components/gateway-oidc/?$"));
 # R8: each framework also routes these spellings of a path to the same handler.
-def frameworks: ["rails", "express", "django", "fastapi", "flask"];
+def frameworks: ["rails", "express", "django", "fastapi", "flask", "go"];
 def probes($fw):
   [., . + "/"]
   + (if $fw == "rails" then [. + ".json"] else [] end)
