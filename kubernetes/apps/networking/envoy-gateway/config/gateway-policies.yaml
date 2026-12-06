@@ -124,9 +124,8 @@ spec:
       name: envoy-external
   # Required, not optional: a connection without the header is refused.
   proxyProtocol: {}
-  clientIPDetection:
-    xForwardedFor:
-      numTrustedHops: 0
+  # No clientIPDetection: any xForwardedFor setting (numTrustedHops 0 included) makes EG 1.10 trust the
+  # rightmost client-sent XFF entry for routing and geoip; without it both use the PROXY source address.
   connection:
     bufferLimit: 8Mi
     # EG deliberately defaults this to 1; the explicit 0 (unlimited) had no recorded reason.
