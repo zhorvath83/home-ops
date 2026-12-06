@@ -25,6 +25,24 @@ spec:
               - "HTTP/2.0"
             follow_redirects: true
             preferred_ip_protocol: "ip4"
+        # Public path end to end: home IP -> towonel edge -> agent -> envoy-external (geo sees the HU home IP).
+        # In-cluster DNS sends our names to envoy-internal, so the target is the edge host with idm as SNI + Host.
+        http_towonel_edge:
+          prober: http
+          timeout: 10s
+          http:
+            valid_http_versions:
+              - "HTTP/1.1"
+              - "HTTP/2.0"
+            valid_status_codes:
+              - 200
+            follow_redirects: false
+            fail_if_not_ssl: true
+            preferred_ip_protocol: "ip4"
+            headers:
+              Host: "idm.${PUBLIC_DOMAIN}"
+            tls_config:
+              server_name: "idm.${PUBLIC_DOMAIN}"
         # ICMP reachability of nas.lan — needs NET_RAW (see securityContext below).
         icmp:
           prober: icmp

@@ -5,6 +5,7 @@
 # The http_2xx module is the exception: its egress to envoy-internal is granted by the
 # allow-gateways pod label (cluster CCNP allow-gateways-egress), not this CNP.
 # allow-world does NOT cover 192.168/16 (RFC1918 is excepted), so a CIDR rule is required.
+# http_towonel_edge leaves the cluster to the towonel edge only (FQDN rule via the DNS L7 proxy).
 # Prometheus scrape ingress (:9115) is handled by the cluster CCNP, not here.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -29,4 +30,11 @@ spec:
       toPorts:
         - ports:
             - port: "2049"
+              protocol: TCP
+    # towonel edge (http_towonel_edge module, D3 public-path probe).
+    - toFQDNs:
+        - matchName: "edge-eu.towonel.dev"
+      toPorts:
+        - ports:
+            - port: "443"
               protocol: TCP

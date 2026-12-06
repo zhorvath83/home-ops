@@ -46,3 +46,20 @@ spec:
     staticConfig:
       static:
         - https://idm.${PUBLIC_DOMAIN}
+---
+# D3 external check through the towonel edge (BlackboxProbeFailed pages on it). A regional failover
+# (edge-na / edge-apac) changes this target and the CNP FQDN together with the `edge` record.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: towonel-edge
+spec:
+  jobName: towonel_edge_probe
+  interval: 60s
+  module: http_towonel_edge
+  prober:
+    url: prometheus-blackbox-exporter.observability.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      static:
+        - https://edge-eu.towonel.dev/.well-known/openid-configuration
