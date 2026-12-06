@@ -1,0 +1,48 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/helm.toolkit.fluxcd.io/helmrelease_v2.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: towonel-agent
+spec:
+  interval: 30m
+  chartRef:
+    kind: OCIRepository
+    name: towonel-agent
+  values:
+    agent:
+      logLevel: info
+      services: []
+      inviteTokenSecret:
+        name: towonel-agent-secret
+    defaultPodOptions:
+      labels:
+        egress.home.arpa/custom-egress: "true"
+        egress.home.arpa/allow-world: "true"
+        ingress.home.arpa/allow-prometheus: "true"
+    controllers:
+      main:
+        replicas: 2
+        annotations:
+          secret.reloader.stakater.com/reload: towonel-agent-secret
+        containers:
+          main:
+            image:
+              # Codeberg serves the same signed index as git.ow-ops.eu, without its Anubis front.
+              repository: codeberg.org/towonel/towonel-agent
+              tag: 1.16.0@sha256:66b82df2a9453df42c256eacda5b9633977fcd2237191da447e9deffb4a7a07c
+              digest: ""
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+              limits:
+                # Chart default 256Mi has an OOM history on the stream-driven path.
+                memory: 512Mi
+    serviceMonitor:
+      main:
+        enabled: true
+    monitoring:
+      # Dashboard JSON only; the GrafanaDashboard and the PrometheusRule are repo-owned (folderRef, promtool tests).
+      dashboards:
+        enabled: true

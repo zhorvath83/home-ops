@@ -1,0 +1,149 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/prometheus.rules.test.json
+# promtool unit tests for app/prometheusrule.yaml. Each alert: fire, no-fire, and the boundary of its
+# comparison (== 0 gauge, > 200, > 0.2/s; Stalled's > 30 floor only below it); fire cases eval past their for windows.
+# Run via `just k8s test-prom-rules` (recipe copies this test + .extracted_prometheus_rules.yaml into a temp dir).
+rule_files:
+  - ./.extracted_prometheus_rules.yaml
+evaluation_interval: 1m
+tests:
+  # === TowonelAgentEdgeLinkDown ===
+  # (a) Fire: one replica's session is down for longer than 5m; the healthy replica stays silent.
+  - interval: 1m
+    input_series:
+      - series: 'towonel_agent_edge_session_state{job="towonel-agent",pod="towonel-agent-a"}'
+        values: '0x10'
+      - series: 'towonel_agent_edge_session_state{job="towonel-agent",pod="towonel-agent-b"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: TowonelAgentEdgeLinkDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              pod: towonel-agent-a
+            exp_annotations:
+              summary: Towonel agent towonel-agent-a has no live edge session.
+              description: The pod is up but its tunnel to the towonel edge is down, so every public hostname it serves is unreachable through it.
+  # (b) No-fire: down for only 4m, still inside the for window.
+  - interval: 1m
+    input_series:
+      - series: 'towonel_agent_edge_session_state{job="towonel-agent",pod="towonel-agent-a"}'
+        values: '1x5 0x4'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: TowonelAgentEdgeLinkDown
+        exp_alerts: []
+  # (c) No-fire: session up on every replica.
+  - interval: 1m
+    input_series:
+      - series: 'towonel_agent_edge_session_state{job="towonel-agent",pod="towonel-agent-a"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: TowonelAgentEdgeLinkDown
+        exp_alerts: []
+
+  # === TowonelAgentStreamsNearCap ===
+  # (a) Fire: 201 active streams (just above the threshold) for longer than 15m.
+  - interval: 1m
+    input_series:
+      - series: 'towonel_agent_streams_active{job="towonel-agent",pod="towonel-agent-a"}'
+        values: '201x20'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: TowonelAgentStreamsNearCap
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: towonel-agent
+              pod: towonel-agent-a
+            exp_annotations:
+              summary: Towonel agent towonel-agent-a holds 201 active streams, near the 256 cap.
+              description: One stream per client TCP connection. Raise the replica count or the memory limit, or shed load.
+  # (b) No-fire: exactly 200 — the comparison is strict.
+  - interval: 1m
+    input_series:
+      - series: 'towonel_agent_streams_active{job="towonel-agent",pod="towonel-agent-a"}'
+        values: '200x20'
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: TowonelAgentStreamsNearCap
+        exp_alerts: []
+
+  # === TowonelAgentReconnectStorm ===
+  # (a) Fire: 15 reconnects per minute = 0.25/s, sustained.
+  - interval: 1m
+    input_series:
+      - series: 'towonel_agent_edge_session_reconnects_total{job="towonel-agent",pod="towonel-agent-a"}'
+        values: '0+15x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: TowonelAgentReconnectStorm
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              pod: towonel-agent-a
+            exp_annotations:
+              summary: Towonel agent towonel-agent-a reconnects to the edge 250m times/s.
+              description: The hub/edge link is flapping; check the agent log and the towonel status.
+  # (b) No-fire: 12 per minute = exactly 0.2/s — the comparison is strict.
+  - interval: 1m
+    input_series:
+      - series: 'towonel_agent_edge_session_reconnects_total{job="towonel-agent",pod="towonel-agent-a"}'
+        values: '0+12x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: TowonelAgentReconnectStorm
+        exp_alerts: []
+
+  # === TowonelAgentStalled ===
+  # (a) Fire: replica a holds a live session but accepts nothing while b takes 40 streams per 30m.
+  - interval: 1m
+    input_series:
+      - series: 'towonel_agent_streams_accepted_total{namespace="networking",job="towonel-agent",pod="towonel-agent-a"}'
+        values: '5x60'
+      - series: 'towonel_agent_streams_accepted_total{namespace="networking",job="towonel-agent",pod="towonel-agent-b"}'
+        values: '0+2x60'
+      - series: 'towonel_agent_edge_session_state{namespace="networking",job="towonel-agent",pod="towonel-agent-a"}'
+        values: '1x60'
+      - series: 'towonel_agent_edge_session_state{namespace="networking",job="towonel-agent",pod="towonel-agent-b"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: TowonelAgentStalled
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: networking
+              job: towonel-agent
+              pod: towonel-agent-a
+            exp_annotations:
+              summary: Towonel agent towonel-agent-a accepts no streams while other replicas receive traffic.
+              description: The replica holds a live edge session but the edge routes nothing to it; restart the pod.
+  # (b) No-fire: total traffic ~27 per 30m, below the 30 floor (increase() extrapolates, so no exact-30 case).
+  - interval: 1m
+    input_series:
+      - series: 'towonel_agent_streams_accepted_total{namespace="networking",job="towonel-agent",pod="towonel-agent-a"}'
+        values: '5x60'
+      - series: 'towonel_agent_streams_accepted_total{namespace="networking",job="towonel-agent",pod="towonel-agent-b"}'
+        values: '0+0.9x60'
+      - series: 'towonel_agent_edge_session_state{namespace="networking",job="towonel-agent",pod="towonel-agent-a"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: TowonelAgentStalled
+        exp_alerts: []
+  # (c) No-fire: the idle replica has no live session — EdgeLinkDown owns that case.
+  - interval: 1m
+    input_series:
+      - series: 'towonel_agent_streams_accepted_total{namespace="networking",job="towonel-agent",pod="towonel-agent-a"}'
+        values: '5x60'
+      - series: 'towonel_agent_streams_accepted_total{namespace="networking",job="towonel-agent",pod="towonel-agent-b"}'
+        values: '0+2x60'
+      - series: 'towonel_agent_edge_session_state{namespace="networking",job="towonel-agent",pod="towonel-agent-a"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: TowonelAgentStalled
+        exp_alerts: []

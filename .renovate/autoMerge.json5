@@ -52,6 +52,12 @@
       automerge: true,
     },
     {
+      // Public entry point from a single-maintainer alpha: read the release notes and cosign-verify the image digest first.
+      description: "towonel: every update stays manual",
+      matchPackageNames: ["/towonel/"],
+      automerge: false,
+    },
+    {
       // These registries publish no release timestamp, so minimumReleaseAge cannot hold them;
       // the release-age-gate workflow enforces the 3 days from PR creation instead.
       description: "Registries without release timestamps: raise the update, gate it by PR age",
@@ -62,6 +68,7 @@
         "/^registry\\.k8s\\.io\\//",
         "/^public\\.ecr\\.aws\\//",
         "/^[^/]+\\.azurecr\\.io\\//",
+        "/^codeberg\\.org\\//",
       ],
       minimumReleaseAgeBehaviour: "timestamp-optional",
       addLabels: ["renovate/release-age-gate"],

@@ -1,0 +1,50 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
+# Upstream towonel-agent 1.16.0 chart rules, repo-owned for the promtool bar; keep in step on chart bumps.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: towonel-agent
+spec:
+  groups:
+    - name: towonel-agent.rules
+      rules:
+        - alert: TowonelAgentEdgeLinkDown
+          annotations:
+            summary: Towonel agent {{ $labels.pod }} has no live edge session.
+            description: The pod is up but its tunnel to the towonel edge is down, so every public hostname it serves is unreachable through it.
+          expr: |
+            max by (pod) (towonel_agent_edge_session_state{job="towonel-agent"}) == 0
+          for: 5m
+          labels:
+            severity: critical
+        # 256 streams per agent is the hard cap; the stream-driven path OOMKilled it before.
+        - alert: TowonelAgentStreamsNearCap
+          annotations:
+            summary: Towonel agent {{ $labels.pod }} holds {{ $value }} active streams, near the 256 cap.
+            description: One stream per client TCP connection. Raise the replica count or the memory limit, or shed load.
+          expr: |
+            towonel_agent_streams_active{job="towonel-agent"} > 200
+          for: 15m
+          labels:
+            severity: warning
+        - alert: TowonelAgentReconnectStorm
+          annotations:
+            summary: Towonel agent {{ $labels.pod }} reconnects to the edge {{ $value | humanize }} times/s.
+            description: The hub/edge link is flapping; check the agent log and the towonel status.
+          expr: |
+            sum by (pod) (rate(towonel_agent_edge_session_reconnects_total{job="towonel-agent"}[15m])) > 0.2
+          for: 15m
+          labels:
+            severity: warning
+        - alert: TowonelAgentStalled
+          annotations:
+            summary: Towonel agent {{ $labels.pod }} accepts no streams while other replicas receive traffic.
+            description: The replica holds a live edge session but the edge routes nothing to it; restart the pod.
+          expr: |
+            sum by (namespace, job, pod) (increase(towonel_agent_streams_accepted_total{job="towonel-agent"}[30m])) == 0
+              and on (namespace, job) sum by (namespace, job) (increase(towonel_agent_streams_accepted_total{job="towonel-agent"}[30m])) > 30
+              and on (namespace, job, pod) max by (namespace, job, pod) (towonel_agent_edge_session_state{job="towonel-agent"}) == 1
+          for: 15m
+          labels:
+            severity: critical
