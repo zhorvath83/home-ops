@@ -12,7 +12,7 @@ spec:
   values:
     # Chart defaults: seccompProfile=RuntimeDefault, runAsNonRoot, readOnlyRootFS, drop ALL.
     interval: 2m
-    logLevel: debug
+    logLevel: info
     provider:
       name: cloudflare
     env:
@@ -25,7 +25,6 @@ spec:
       - --gateway-name=envoy-external
     policy: sync
     sources:
-      - ingress
       - gateway-httproute
     txtPrefix: k8s.
     txtOwnerId: default
