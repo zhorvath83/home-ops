@@ -120,8 +120,8 @@ Derived from `provision/pocket-id/clients.yaml` (2026-12-04): 16 gateway-gated +
 | sure | fin | yes | rails | local login/passkey off by env; signup, password reset, `POST /sessions`, `/api`, `/mcp` (LAN-only), OAuth surface denied by RegularExpression (format suffix) |
 | pingvin-share-x | share | yes | express | `oauth.disablePassword`; signIn/signUp/resetPassword denied case-insensitively; `pkce_enabled: false` |
 | calibre-web-automated | books | yes | flask | standard login disabled in its DB; POST /login, register, OPDS, Kobo, KOSync, remote login denied; `pkce_enabled: false` (flask-dance sends no challenge) |
-| grafana | grafana | no | — | `role_attribute_path` maps `infra_admins` → Admin, strict; login form hidden |
-| crowdsec-web-ui | crowdsec | no | — | `pkce_enabled: false` |
+| grafana | grafana | yes | go | `role_attribute_path` maps `infra_admins` → Admin, strict; login form hidden; Basic auth, `POST /login`, signup, invite-complete, password reset and `/metrics` denied at the route; public dashboards and snapshots off (2026-12-06) |
+| crowdsec-web-ui | crowdsec | no | — | `pkce_enabled: false`; password login pinned off by `CONFIG_AUTH_PASSWORD_LOGIN_ENABLED: "false"` (2026-12-06) |
 | actual | pfm | no | — | |
 | wallos | subscriptions | no | — | `pkce_enabled: false`, empty callback path |
 | open-webui | chat | no | — | |
@@ -308,3 +308,13 @@ Pocket ID v2.19.3 audits no admin action, exposes no security metric and sends n
 - [fact] Unauthenticated API docs are denied at the route: paperless `/api/schema` (OpenAPI + Swagger, measured 200 before), mealie `/docs`, `/openapi.json`, `/redoc`. The paperless Basic-auth deny held against lowercase and TAB variants; VT/FF and duplicate `Authorization` headers are rejected with 400 before the app.
 - [risk] Accepted: paperless is a public client with the `x-paperless://` custom-scheme callback, so a malicious app claiming that scheme on a device with a live Pocket ID session could complete its own PKCE flow.
 - [gap] paperless `ALLAUTH_TRUSTED_PROXY_COUNT=1` collapses the external allauth rate-limit/audit key onto the tunnel peer (2 XFF entries externally, 1 on the LAN); a fix needs a live XFF measurement from both paths.
+
+## Update — 2026-12-06: grafana public, R8 framework go, crowdsec-web-ui password login pinned
+
+- [decision] grafana is published on envoy-external next to envoy-internal (owner request; overrides the earlier "LAN-only permanently" route comment). The gate stays native: Grafana generic_oauth against Pocket ID, `infra_admins` → Admin, everyone else role None (`role_attribute_strict`). Details: [[cloudflare-tunnel-to-towonel]] (Update 2026-12-06).
+- [security] The provisioning admin is a local password account used by grafana-operator through the Service. `HTTPRouteFilter/grafana-deny-403` therefore answers 403 for any `Authorization: Basic` header (any case), `POST /login/?`, `/api/user/(signup|invite/complete|password/(send-reset-email|reset))(/.*)?` and `/metrics` (unauthenticated). grafana.ini: `public_dashboards.enabled` and `snapshots.enabled` false (both serve data without a login), `security.cookie_secure` true.
+- [decision] Guard rule R8 accepts `framework: go` (commit 54c7e1a0a): probes are the path and its trailing slash. Evidence: Grafana pkg/web/tree.go trims the trailing slash and matches case-sensitively. grafana's `local_auth_deny` in clients.yaml: `{path: /login, method: POST}`, /api/user/signup, /api/user/invite/complete, /api/user/password/send-reset-email, /api/user/password/reset.
+- [decision] crowdsec-web-ui stays LAN-only. It can delete decisions and allowlists, and it has a broad local-auth surface (setup, password + TOTP, passkeys, user management; Hono, which R8 does not model).
+- [security] crowdsec-web-ui password login is pinned off in config: `CONFIG_AUTH_PASSWORD_LOGIN_ENABLED: "false"` (363a9335c). Before that only the UI toggle in the app database disabled it. The app keeps password login only as a lockout fallback when OIDC is off and no admin passkey exists (server/app-auth.ts isPasswordLoginConfigFallbackActive).
+- [verified] 2026-12-06, live. grafana from outside: /login 200; /login/generic_oauth 302 to idm with PKCE S256; deny paths and Basic auth 403; `/LOGIN` reaches Grafana as handler=notfound and redirects to /login, so there is no auth path. crowdsec-web-ui on the LAN: /api/auth/status passwordLoginDisabled true; POST /api/auth/login 403 "Password login is disabled"; OIDC login 302.
+- [observation] [verify-status] verified_at deliberately NOT bumped; only the claims above were verified 2026-12-06.
