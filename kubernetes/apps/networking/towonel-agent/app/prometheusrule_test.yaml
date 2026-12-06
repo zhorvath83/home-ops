@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/prometheus.rules.test.json
 # promtool unit tests for app/prometheusrule.yaml. Each alert: fire, no-fire, and the boundary of its
-# comparison (== 0 gauge, > 200, > 0.2/s; Stalled's > 30 floor only below it); fire cases eval past their for windows.
+# comparison (== 0 gauge, > 200, > 0.2/s); fire cases eval past their for windows.
 # Run via `just k8s test-prom-rules` (recipe copies this test + .extracted_prometheus_rules.yaml into a temp dir).
 rule_files:
   - ./.extracted_prometheus_rules.yaml
@@ -95,55 +95,4 @@ tests:
     alert_rule_test:
       - eval_time: 35m
         alertname: TowonelAgentReconnectStorm
-        exp_alerts: []
-
-  # === TowonelAgentStalled ===
-  # (a) Fire: replica a holds a live session but accepts nothing while b takes 40 streams per 30m.
-  - interval: 1m
-    input_series:
-      - series: 'towonel_agent_streams_accepted_total{namespace="networking",job="towonel-agent",pod="towonel-agent-a"}'
-        values: '5x60'
-      - series: 'towonel_agent_streams_accepted_total{namespace="networking",job="towonel-agent",pod="towonel-agent-b"}'
-        values: '0+2x60'
-      - series: 'towonel_agent_edge_session_state{namespace="networking",job="towonel-agent",pod="towonel-agent-a"}'
-        values: '1x60'
-      - series: 'towonel_agent_edge_session_state{namespace="networking",job="towonel-agent",pod="towonel-agent-b"}'
-        values: '1x60'
-    alert_rule_test:
-      - eval_time: 50m
-        alertname: TowonelAgentStalled
-        exp_alerts:
-          - exp_labels:
-              severity: critical
-              namespace: networking
-              job: towonel-agent
-              pod: towonel-agent-a
-            exp_annotations:
-              summary: Towonel agent towonel-agent-a accepts no streams while other replicas receive traffic.
-              description: The replica holds a live edge session but the edge routes nothing to it; restart the pod.
-  # (b) No-fire: total traffic ~27 per 30m, below the 30 floor (increase() extrapolates, so no exact-30 case).
-  - interval: 1m
-    input_series:
-      - series: 'towonel_agent_streams_accepted_total{namespace="networking",job="towonel-agent",pod="towonel-agent-a"}'
-        values: '5x60'
-      - series: 'towonel_agent_streams_accepted_total{namespace="networking",job="towonel-agent",pod="towonel-agent-b"}'
-        values: '0+0.9x60'
-      - series: 'towonel_agent_edge_session_state{namespace="networking",job="towonel-agent",pod="towonel-agent-a"}'
-        values: '1x60'
-    alert_rule_test:
-      - eval_time: 50m
-        alertname: TowonelAgentStalled
-        exp_alerts: []
-  # (c) No-fire: the idle replica has no live session — EdgeLinkDown owns that case.
-  - interval: 1m
-    input_series:
-      - series: 'towonel_agent_streams_accepted_total{namespace="networking",job="towonel-agent",pod="towonel-agent-a"}'
-        values: '5x60'
-      - series: 'towonel_agent_streams_accepted_total{namespace="networking",job="towonel-agent",pod="towonel-agent-b"}'
-        values: '0+2x60'
-      - series: 'towonel_agent_edge_session_state{namespace="networking",job="towonel-agent",pod="towonel-agent-a"}'
-        values: '0x60'
-    alert_rule_test:
-      - eval_time: 50m
-        alertname: TowonelAgentStalled
         exp_alerts: []

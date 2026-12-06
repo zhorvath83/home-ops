@@ -1,6 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
 # Upstream towonel-agent 1.16.0 chart rules, repo-owned for the promtool bar; keep in step on chart bumps.
+# TowonelAgentStalled is left out: it compares replicas, and this agent runs one.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -37,14 +38,3 @@ spec:
           for: 15m
           labels:
             severity: warning
-        - alert: TowonelAgentStalled
-          annotations:
-            summary: Towonel agent {{ $labels.pod }} accepts no streams while other replicas receive traffic.
-            description: The replica holds a live edge session but the edge routes nothing to it; restart the pod.
-          expr: |
-            sum by (namespace, job, pod) (increase(towonel_agent_streams_accepted_total{job="towonel-agent"}[30m])) == 0
-              and on (namespace, job) sum by (namespace, job) (increase(towonel_agent_streams_accepted_total{job="towonel-agent"}[30m])) > 30
-              and on (namespace, job, pod) max by (namespace, job, pod) (towonel_agent_edge_session_state{job="towonel-agent"}) == 1
-          for: 15m
-          labels:
-            severity: critical

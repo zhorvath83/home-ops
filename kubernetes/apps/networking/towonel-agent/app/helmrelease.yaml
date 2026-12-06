@@ -22,7 +22,7 @@ spec:
         ingress.home.arpa/allow-prometheus: "true"
     controllers:
       main:
-        replicas: 2
+        replicas: 1
         annotations:
           secret.reloader.stakater.com/reload: towonel-agent-secret
         containers:
