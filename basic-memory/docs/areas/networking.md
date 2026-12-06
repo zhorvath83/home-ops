@@ -5,66 +5,44 @@ permalink: home-ops/docs/areas/networking
 area: networking
 status: current
 confidence: high
-verified_at: '2026-08-15'
-summary: Gateway API with Envoy Gateway provides cluster ingress, split across two
-  shared entrypoints (envoy-external for Cloudflare Tunnel public traffic, envoy-internal
-  for LAN traffic on a Cilium L2-announced VIP). Single HTTPS listener per Gateway
-  (named `https`), SNI-restricted to `*.${PUBLIC_DOMAIN}` — the apex stays at an
-  external provider and never enters the cluster. cloudflared ingress mirrors that
-  scope (only the wildcard rule plus a 404 catch-all). ClientTrafficPolicy is
-  per-gateway — both use directSourceIP (external = PROXY v2 source, towonel-agent-only CNP as trust anchor;
-  internal = LB Local TCP source) and drop client-sent XFF/X-Real-IP early. HTTP/3 enabled internal-only
-  (CF Tunnel cannot relay QUIC to origin). Baseline security response headers
-  (HSTS, nosniff, Referrer-Policy) set natively via lateResponseHeaders. Per-EnvoyProxy access
-  logs to stdout. Split DNS by k8s-gateway (LAN) and ExternalDNS (public).
+verified_at: '2026-12-06'
+summary: Gateway API with Envoy Gateway v1.10.0 provides cluster ingress, split across
+  envoy-external (public; ClusterIP, reached only through the towonel agent with PROXY
+  v2 since 2026-12-06) and envoy-internal (LAN; Cilium L2 LoadBalancer VIP, externalTrafficPolicy
+  Local, RFC1918-only). Single HTTPS listener per Gateway named https, SNI-restricted
+  to the single-label wildcard of PUBLIC_DOMAIN. Both ClientTrafficPolicies use directSourceIP
+  and drop client-sent XFF and X-Real-IP early. No HTTP/3 on either gateway. HU-only
+  geo gate plus CrowdSec extAuth on external, RFC1918 plus CrowdSec on internal. Split
+  DNS by k8s-gateway (LAN) and ExternalDNS (DNS-only CNAMEs to the edge record). Cloudflare
+  Tunnel scaled to 0 pending decommission.
 verified_against:
 - kubernetes/apps/networking/envoy-gateway/config/gateway-internal.yaml
 - kubernetes/apps/networking/envoy-gateway/config/gateway-external.yaml
 - kubernetes/apps/networking/envoy-gateway/config/gateway-policies.yaml
-- kubernetes/apps/networking/envoy-gateway/config/validatingadmissionpolicy.yaml
-- kubernetes/flux/cluster/ks.yaml
 - kubernetes/apps/networking/envoy-gateway/config/envoy.yaml
+- kubernetes/apps/networking/envoy-gateway/config/validatingadmissionpolicy.yaml
 - kubernetes/apps/networking/envoy-gateway/config/ciliumnetworkpolicy-external.yaml
 - kubernetes/apps/networking/envoy-gateway/config/ciliumnetworkpolicy-internal.yaml
-- kubernetes/apps/networking/k8s-gateway/app/helmrelease.yaml
+- kubernetes/apps/networking/envoy-gateway/ks.yaml
+- kubernetes/apps/networking/towonel-agent/app/helmrelease.yaml
+- kubernetes/apps/networking/towonel-agent/app/ocirepository.yaml
+- kubernetes/apps/networking/towonel-agent/app/ciliumnetworkpolicy.yaml
+- kubernetes/apps/networking/towonel-agent/app/prometheusrule.yaml
 - kubernetes/apps/networking/cloudflare-tunnel/app/helmrelease.yaml
-- kubernetes/apps/networking/cloudflare-tunnel/app/ciliumnetworkpolicy.yaml
-- kubernetes/apps/networking/cloudflare-tunnel/app/ciliumcidrgroup.yaml
-- kubernetes/apps/networking/external-dns/app/ciliumnetworkpolicy.yaml
+- kubernetes/apps/networking/external-dns/app/helmrelease.yaml
+- kubernetes/apps/networking/k8s-gateway/app/helmrelease.yaml
 - kubernetes/apps/kube-system/cilium/config/pool.yaml
 - kubernetes/apps/kube-system/cilium/netpols/
-- kubernetes/apps/networking/CLAUDE.md
-- kubernetes/apps/networking/envoy-gateway/ks.yaml
-- kubernetes/apps/networking/envoy-gateway/app/helmrelease.yaml
-- kubernetes/apps/networking/envoy-gateway/app/ocirepository.yaml
-- kubernetes/apps/networking/envoy-gateway/certificate/certificate.yaml
-- kubernetes/apps/networking/envoy-gateway/config/kustomization.yaml
-- kubernetes/apps/networking/envoy-gateway/config/observability.yaml
-- kubernetes/apps/networking/envoy-gateway/config/prometheusrule.yaml
-- kubernetes/apps/networking/envoy-gateway/config/prometheusrule_test.yaml
-- kubernetes/apps/networking/external-dns/app/helmrelease.yaml
-- kubernetes/apps/kube-system/cilium/config/l2-announcement-policy.yaml
-- kubernetes/apps/kube-system/cilium/netpols/kustomization.yaml
-- kubernetes/components/common/vars/cluster-settings.yaml
-- kubernetes/components/gateway-oidc/securitypolicy.yaml
 - kubernetes/apps/crowdsec/crowdsec-bouncer/app/helmrelease.yaml
-drift_risk: 'HSTS includeSubDomains with 2-year max-age is a one-way commitment —
-  any future HTTP-only subdomain under PUBLIC_DOMAIN would be blocked from cached
-  browsers; preload deliberately omitted. The listener hostname filter is
-  `*.${PUBLIC_DOMAIN}` (single-label wildcard), which matches every current
-  HTTPRoute hostname — adding a route with a multi-label hostname (e.g.
-  foo.bar.${PUBLIC_DOMAIN}) or the bare apex would fail with NoMatchingParent
-  until either the listener pattern is extended or the route hostname adjusted.
-  Apex `${PUBLIC_DOMAIN}` DNS points straight at the external website provider
-  (Hetzner A/AAAA, proxied=false) — moving the apex into the cluster would
-  require DNS rewrite, an apex HTTPRoute, and either widening or splitting the
-  listener hostname filter. The local rate limit lives in BackendTrafficPolicy/envoy
-  and is enabled on both gateways: per-client tiers by Host (600/min default, books 1200,
-  fenykepek 3000) plus a 30000/min per-route bucket.
-  The envoy v1.39.0 image tag is hardcoded in
-  EnvoyProxy spec, not chart-managed. EnvoyPatchPolicy listener naming uses the
-  EG IR format gateway-namespace/gateway-name/listener-name (single `https`,
-  plus `https-quic` on internal).'
+- kubernetes/apps/networking/CLAUDE.md
+- kubernetes/components/common/vars/cluster-settings.yaml
+drift_risk: Client IP depends on EG 1.10 behaviour (xForwardedFor trusts client XFF;
+  no clientIPDetection drops the geoip filter) - run the regression checklist in envoy-client-ip-detection
+  on every EG or Envoy upgrade. The PROXY v2 trust anchor is CiliumNetworkPolicy/envoy-external;
+  never widen it. No HTTP/3 with proxyProtocol (xDS NACK). HSTS includeSubDomains
+  2y is one-way. Single-label listener wildcard. Envoy image tag hardcoded in EnvoyProxy.
+  Single replicas on the public path. Legacy cloudflare-tunnel tree stays until Phase
+  5b.
 ---
 
 # networking — current state
@@ -74,113 +52,103 @@ drift_risk: 'HSTS includeSubDomains with 2-year max-age is a one-way commitment 
 - [area] networking
 - [status] current
 - [confidence] high
-- [verified_at] 2026-08-15
+- [verified_at] 2026-12-06
 
 ## Summary
 
-Gateway API with Envoy Gateway provides cluster ingress, split across two shared entrypoints:
-`envoy-external` for Cloudflare Tunnel public traffic (ClusterIP-only Service) and
-`envoy-internal` for LAN traffic (Cilium L2-announced LoadBalancer VIP, RFC1918-restricted).
-Each Gateway exposes a single HTTP/80 listener (Same-namespace routes only, serving
-the shared https-redirect) and a single HTTPS/443 listener named `https`
-(All-namespace routes, SNI-restricted to `*.${PUBLIC_DOMAIN}`). The wildcard
-filter keeps the listener name stable (HTTPRoutes attach via `sectionName: https`
-unchanged) while binding route attachment and TLS SNI to the cert SAN list —
-HTTPRoutes with a hostname outside the wildcard pattern (apex, multi-label,
-unrelated domain) are rejected with `NoMatchingParent`. The apex
-`${PUBLIC_DOMAIN}` is served by an external provider and intentionally never
-reaches the cluster; cloudflared's ingress mirrors that, forwarding only
-`*.${PUBLIC_DOMAIN}` to envoy-external and falling through to a 404 catch-all
-otherwise.
-Per-gateway `ClientTrafficPolicy` (since 2026-12-06, deb793a60): both use
-`clientIPDetection.directSourceIP: {}` and remove the client's `X-Forwarded-For` / `X-Real-IP` in
-`earlyRequestHeaders`, so Envoy (use_remote_address) appends only the real address. External: the
-PROXY v2 source (CiliumNetworkPolicy/envoy-external, which admits only the towonel-agent pod, is the
-trust anchor). Internal: the TCP source, preserved by the LoadBalancer's `externalTrafficPolicy: Local`. HTTP/3 is enabled internally only:
-cloudflared cannot relay QUIC to the origin, and public clients still get HTTP/3 via
-Cloudflare's edge. Gateway-level SecurityPolicies: `envoy-external-edge` (HU-only geo
-authorization + CrowdSec extAuth, since 2026-11-14) and `envoy-internal-rfc1918` (RFC1918
-authorization + CrowdSec extAuth). Baseline security response headers are set natively by both
-ClientTrafficPolicies (`headers.lateResponseHeaders`; the former Lua EnvoyExtensionPolicy is gone).
-The shared `envoy` BTP carries no `responseOverride`: the 403 page (2026-11-14) and the 401 OIDC-failure page (2026-11-15) were both removed because of an Envoy use-after-free (see Updates 2026-11-14 and 2026-11-15). Split DNS by `k8s-gateway`
-(LAN) and ExternalDNS (public Cloudflare). LAN clients reach the same public
-hostnames without hairpinning through Cloudflare.
-Cluster-wide substitution variables (`${PUBLIC_DOMAIN}`,
-`${ENVOY_INTERNAL_IP}`, `${K8S_GATEWAY_IP}`, `${NAS_IP}`, etc.) are defined in the
-`cluster-settings` ConfigMap (`kubernetes/components/common/vars/cluster-settings.yaml`)
-and injected into every child Kustomization via Flux `postBuild.substituteFrom`.
+Gateway API with Envoy Gateway v1.10.0 (Envoy v1.40.2) provides cluster ingress, split across two shared entrypoints:
+`envoy-external` for public traffic (ClusterIP-only Service, reached only through the towonel agent with PROXY v2) and
+`envoy-internal` for LAN traffic (Cilium L2-announced LoadBalancer VIP, `externalTrafficPolicy: Local`, RFC1918-restricted).
+Public path since 2026-12-06: client → towonel managed edge (TLS passthrough, reads only SNI) → `towonel-agent` pod
+(outbound session, forwards `*.${PUBLIC_DOMAIN}` to envoy-external:443 with PROXY v2) → envoy-external. Certificates and
+plaintext never leave the cluster. The former Cloudflare Tunnel is scaled to 0 and awaits decommission
+([[cloudflare-tunnel-to-towonel]], D5 rollback window until 2027-01-03).
+Each Gateway exposes a single HTTP/80 listener (Same-namespace routes only, serving the shared https-redirect) and a
+single HTTPS/443 listener named `https` (All-namespace routes, SNI-restricted to `*.${PUBLIC_DOMAIN}`). Routes outside
+the wildcard pattern (apex, multi-label, unrelated domain) are rejected with `NoMatchingParent`; the apex stays at an
+external provider and never reaches the cluster. Neither gateway serves HTTP/3: the edge forwards TCP only, and a
+cached alt-svc would send phones QUIC on cellular.
+Client IP on both gateways is the TCP source via `clientIPDetection.directSourceIP` (envoy-external: the PROXY v2
+address; envoy-internal: the LB Local source); client-sent `X-Forwarded-For` / `X-Real-IP` are removed early, so Envoy
+appends only the real address ([[envoy-client-ip-detection]]). Gateway-level SecurityPolicies: `envoy-external-edge`
+(HU-only geo authorization + CrowdSec extAuth) and `envoy-internal-rfc1918` (RFC1918 authorization + CrowdSec extAuth).
+Baseline security response headers are set natively in both ClientTrafficPolicies (`headers.lateResponseHeaders`).
+The shared `envoy` BTP carries host-tiered per-client rate limits and no `responseOverride` (Envoy use-after-free,
+see Updates 2026-11-14/15). Split DNS: `k8s-gateway` answers LAN clients with the internal VIP; ExternalDNS publishes
+every envoy-external route as a DNS-only CNAME to `edge.${PUBLIC_DOMAIN}` in Cloudflare.
+Cluster-wide substitution variables (`${PUBLIC_DOMAIN}`, `${ENVOY_INTERNAL_IP}`, `${K8S_GATEWAY_IP}`, `${POD_CIDR}`, etc.)
+come from the `cluster-settings` ConfigMap (`kubernetes/components/common/vars/cluster-settings.yaml`) via Flux
+`postBuild.substituteFrom`.
 
 ## Components
 
-- [component] Envoy Gateway controller — GatewayClasses `envoy-external` and `envoy-internal` (kubernetes/apps/networking/envoy-gateway/app/)
-- [component] EnvoyProxy/envoy-external — ClusterIP Service, replicas=1, envoy v1.39.0, JSON access log to stdout (envoy.yaml first doc)
-- [component] EnvoyProxy/envoy-internal — LoadBalancer Service with externalTrafficPolicy: Local, JSON access log to stdout (envoy.yaml second doc)
-- [component] Gateway/envoy-external — HTTP/80 (Same-ns, redirect only) + HTTPS/443 named `https` with hostname filter `*.${PUBLIC_DOMAIN}` (All-ns routes, single-label subdomains only), ExternalDNS target external.${PUBLIC_DOMAIN} (gateway-external.yaml)
-- [component] Gateway/envoy-internal — same listener layout as external, LAN VIP pinned to ${ENVOY_INTERNAL_IP} (gateway-internal.yaml)
-- [component] BackendTrafficPolicy/envoy — shared compression (Zstd/Brotli/Gzip), retry on reset, circuitBreaker (maxConnections/maxPendingRequests/maxParallelRequests=2048, maxParallelRetries=128), tcpKeepalive, PLUS `rateLimit` (Local, per-client tiers by exact `:authority`: 600/min default, books 1200, fenykepek 3000; v4+v6 Distinct sourceCIDR each; 30000/min per-route bucket) and `timeout.http.requestTimeout: 30m` (no `responseOverride` since 2026-11-15) — EG allows only ONE BTP per Gateway, so everything lands here (gateway-policies.yaml:26-78)
-- [component] ClientTrafficPolicy/envoy-external — client IP = PROXY v2 source via `clientIPDetection.directSourceIP` since 2026-12-06 (deb793a60; history: trustedCIDRs → numTrustedHops 1 → 0 → header stamp, see [[envoy-client-ip-detection]]). Client-sent `X-Forwarded-For` / `X-Real-IP` removed early. The trust anchor is CiliumNetworkPolicy/envoy-external (only the towonel-agent pod may reach 10080/10443). Also strips client-sent `x-eg-internal-geoip-*` headers early (geo-spoof guard). Plus `lateResponseHeaders` security headers, `stripTrailingHostDot`, HTTP/2 hardening, TLS 1.3 floor, `requestHeadersReceivedTimeout: 10s` + `tlsHandshakeTimeout: 10s`, no HTTP/3 (gateway-policies.yaml)
-- [component] ClientTrafficPolicy/envoy-internal — `directSourceIP` since 2026-12-06 (LB Local TCP source; client-sent XFF / X-Real-IP removed early — `numTrustedHops: 0` had trusted the rightmost client-sent XFF entry on EG 1.10), `lateResponseHeaders` security headers, `stripTrailingHostDot`, HTTP/3 enabled, the same two pre-request timeouts, TLS **1.3** floor since EG v1.9.0 — the 1.2 floor existed only because Envoy's upstream TLS client capped at 1.2, which broke the `SecurityPolicy.oidc` token-exchange hairpin onto this listener; v1.9.0 fixed that cap (gateway-policies.yaml)
-- [component] Security response headers — set natively in BOTH ClientTrafficPolicies via `headers.lateResponseHeaders`: HSTS + `x-content-type-options` through `set` (gateway-authoritative), `referrer-policy` through `addIfAbsent` (an app may supply a stricter value). There is NO EnvoyExtensionPolicy any more — the Lua one was removed at the EG v1.9.0 upgrade, together with the bot-user-agent blocklist (gateway-policies.yaml)
-- [component] EnvoyPatchPolicy/envoy-external — zstd compressor fine-tuning on networking/envoy-external/https (no -quic, HTTP/3 disabled here) (gateway-policies.yaml)
-- [component] EnvoyPatchPolicy/envoy-internal — zstd compressor fine-tuning on networking/envoy-internal/{https,https-quic} (gateway-policies.yaml)
-- [component] SecurityPolicy/envoy-internal-rfc1918 — TWO features: (1) `authorization` with defaultAction Deny and allow 10.0.0.0/8 + 172.16.0.0/12 + 192.168.0.0/16, (2) `extAuth` to the CrowdSec gRPC bouncer with `failOpen: false` and `statusOnError: 503` (gateway-policies.yaml:257-266)
-- [component] SecurityPolicy/envoy-external-edge — Gateway-level on envoy-external: `authorization` defaultAction Deny + rule `allow-hu` (clientIPGeoLocations HU) and the CrowdSec `extAuth` (failOpen false, statusOnError 503). Route-level exception: flux-system/github-webhook (GitHub hooks CIDRs). (gateway-policies.yaml)
-- [component] EnvoyProxy/envoy-external geo wiring — MaxMind GeoLite2-Country from the read-only PVC `geoip` at /geoip; `filterOrder` geoip + rbac before ext_authz/oauth2 (envoy.yaml)
-- [component] geoipupdate — Flux stage `envoy-gateway-geoip` (wait: true; envoy-gateway-config depends on it); app-template Deployment running a shell loop around `geoipupdate` (daily; a failed update is logged, the pod stays Ready while the mmdb exists); PVC `geoip` 64Mi; ExternalSecret from 1Password `maxmind` (envoy-gateway/geoip/)
-- [component] BackendTrafficPolicy/envoy `responseOverride` — removed: the 403 page reverted 2026-11-14 (f3f1f4989), the 401 OIDC-failure page removed 2026-11-15 (64beaed28); both hit the Envoy use-after-free (envoyproxy/envoy#46600). OIDC failures return Envoy's plain "OAuth flow failed." 401.
-- [component] HTTPRoute/https-redirect — shared HTTP→HTTPS 301 redirect, attached to both Gateways at sectionName=http (gateway-policies.yaml)
-- [component] CiliumNetworkPolicy/envoy-external — ingress allowed only from cloudflare-tunnel pod (10080/10443 TCP) + prometheus + kubelet probe (ciliumnetworkpolicy-external.yaml)
-- [component] CiliumNetworkPolicy/envoy-internal — ingress restricted to RFC1918 fromCIDR + cluster/host/remote-node entities on data ports, prometheus + kubelet separately (ciliumnetworkpolicy-internal.yaml)
-- [component] cloudflare-tunnel — single ingress rule forwarding `*.${PUBLIC_DOMAIN}` (originServerName=external.${PUBLIC_DOMAIN}) to envoy-external, plus a `http_status:404` catch-all. Apex is intentionally not handled — its DNS points at the external website provider. (kubernetes/apps/networking/cloudflare-tunnel/)
-- [component] external-dns — manages public Cloudflare DNS records from Gateway/HTTPRoute sources (kubernetes/apps/networking/external-dns/)
-- [component] k8s-gateway — LAN split-DNS for ${PUBLIC_DOMAIN}, watches HTTPRoutes filtered to GatewayClass envoy-internal, LAN VIP ${K8S_GATEWAY_IP} (k8s-gateway/app/helmrelease.yaml)
-- [component] CiliumLoadBalancerIPPool/default — LAN VIP allocation range ${LB_IP_POOL_START}–${LB_IP_POOL_STOP} (kube-system/cilium/config/pool.yaml)
-- [component] CiliumL2AnnouncementPolicy — L2 announcement for the pool (kube-system/cilium/config/l2-announcement-policy.yaml)
-- [component] CiliumClusterwideNetworkPolicy baseline (AD-023 two-tier model; V3 flip landed in commit 953626966) — **8 CCNPs** in kube-system/cilium/netpols/: allow-cluster-egress (flipped — toEndpoints {} + toEntities: cluster + toEntities: kube-apiserver; public internet no longer in baseline), allow-dns-egress (L7 DNS proxy), allow-gateways-egress (NEW — lets `custom-egress` pods reach cluster services through their PUBLIC hostnames, canonically the OIDC token-exchange hairpin), allow-world-egress (toCIDRSet 0.0.0.0/0 except RFC1918/100.64/10 — gated by the `egress.home.arpa/allow-world` label AND, in a second spec, granted namespace-wide to `flux-system` + `cert-manager` via matchExpressions, because their vendored controller pods are not naturally labelable), ingress-from-gateway-external, ingress-from-gateway-internal (the former single `ingress-from-gateways` SPLIT into one CCNP per gateway), ingress-from-prometheus, ingress-none. **7-label dictionary**: egress.home.arpa/{custom-egress,allow-world,allow-gateways} + ingress.home.arpa/{allow-gateway-external,allow-gateway-internal,allow-prometheus,none}. Per-app CNPs cover app-unique needs the flipped baseline does not grant — e.g. kube-prometheus-stack-prometheus LAN 192.168.1.1/32:9100 (kubernetes/apps/observability/kube-prometheus-stack/app/ciliumnetworkpolicy.yaml) plus AD-023 V5 narrow-world CNPs (external-dns, tuppr, victoria-logs, grafana, paperless-gpt). NOTE: the former coredns world:53 CNP was REMOVED 2026-07-11 (inert — the baseline covers the host-DNS forward; see the 2026-07-11 Update).
+- [component] Envoy Gateway controller v1.10.0 — GatewayClasses `envoy-external` and `envoy-internal` (envoy-gateway/app/)
+- [component] EnvoyProxy/envoy-external — ClusterIP Service (80/443 TCP), replicas=1, envoy v1.40.2 (image hardcoded in the spec), MaxMind GeoLite2-Country from the read-only PVC `geoip`, `filterOrder` geoip + rbac before ext_authz, JSON access log to stdout incl. `downstream_remote_address`, `downstream_direct_remote_address`, `x-forwarded-for`, `geo_country` (envoy.yaml first doc)
+- [component] EnvoyProxy/envoy-internal — LoadBalancer Service (80/443 TCP only) with externalTrafficPolicy: Local, replicas=1, envoy v1.40.2, JSON access log to stdout (envoy.yaml second doc)
+- [component] Gateway/envoy-external — HTTP/80 (Same-ns, redirect only) + HTTPS/443 `https` with hostname filter `*.${PUBLIC_DOMAIN}`; ExternalDNS target annotation `edge.${PUBLIC_DOMAIN}` (gateway-external.yaml)
+- [component] Gateway/envoy-internal — same listener layout, LAN VIP pinned to ${ENVOY_INTERNAL_IP} via `lbipam.cilium.io/ips` (gateway-internal.yaml)
+- [component] towonel-agent — app-template, replicas=1, image codeberg.org/towonel/towonel-agent 1.16.0 (digest-pinned), chart from an OCIRepository with cosign `verify` (`towonel-cosign-pub`); one service `*.${PUBLIC_DOMAIN}` → envoy-external.networking.svc.cluster.local:443, `proxy_protocol: v2`; invite token from ExternalSecret (1Password `towonel`); custom-egress CNP: envoy-external 10080/10443 + world (edge); alerts TowonelAgentEdgeLinkDown / StreamsNearCap / ReconnectStorm (towonel-agent/app/)
+- [component] BackendTrafficPolicy/envoy — compression, retry on reset, circuitBreaker (2048 connections/pending/parallel, 128 retries), tcpKeepalive, Local `rateLimit` per client by exact `:authority` (fenykepek 3000/min, books 1200/min, default 600/min; IPv4 and IPv6 Distinct sourceCIDR each) plus a 30000/min per-route bucket, `timeout.http.requestTimeout: 30m`; one BTP per Gateway, so everything lands here (gateway-policies.yaml:1-112)
+- [component] ClientTrafficPolicy/envoy-external — `proxyProtocol: {}` (required), `clientIPDetection.directSourceIP`, earlyRequestHeaders remove Remote-* identity headers, X-Forwarded-For, X-Real-IP and `x-eg-internal-geoip-*`; lateResponseHeaders, stripTrailingHostDot, HTTP/2 hardening, TLS 1.3, 10s header/handshake timeouts, no HTTP/3 (gateway-policies.yaml:117-200)
+- [component] ClientTrafficPolicy/envoy-internal — `clientIPDetection.directSourceIP`, connectionLimit 1024, earlyRequestHeaders remove Remote-*, X-Forwarded-For, X-Real-IP; same headers/timeouts/TLS 1.3; no HTTP/3 since 2026-12-06 (D9) (gateway-policies.yaml:201-272)
+- [component] EnvoyPatchPolicy/envoy-external and /envoy-internal — zstd compressor fine-tuning on networking/<gateway>/https only (gateway-policies.yaml:273-331)
+- [component] SecurityPolicy/envoy-internal-rfc1918 — `authorization` defaultAction Deny + clientCIDRs 10/8, 172.16/12, 192.168/16, and CrowdSec `extAuth` (failOpen false, statusOnError 503) (gateway-policies.yaml:332-371)
+- [component] SecurityPolicy/envoy-external-edge — `authorization` defaultAction Deny + rule `allow-hu` (clientIPGeoLocations country HU; needs a clientIPDetection mode or EG drops the geoip filter) and the CrowdSec `extAuth` (failOpen false, statusOnError 503). Route-level exception: flux-system/github-webhook (GitHub hooks CIDRs) (gateway-policies.yaml:372-401)
+- [component] HTTPRoute/https-redirect — shared HTTP→HTTPS 301, attached to both Gateways at sectionName=http (gateway-policies.yaml:402+)
+- [component] ValidatingAdmissionPolicy (native CEL) — idm.${PUBLIC_DOMAIN} reserved for the security namespace, no wildcard route hostnames, routes outside security may only attach to the two known gateways, and a route-level SecurityPolicy must set `mergeType: StrategicMerge` (validatingadmissionpolicy.yaml)
+- [component] geoipupdate — Flux stage `envoy-gateway-geoip` (envoy-gateway-config depends on it); daily update into PVC `geoip` (64Mi); ExternalSecret from 1Password `maxmind` (envoy-gateway/geoip/)
+- [component] CiliumNetworkPolicy/envoy-external — ingress only from the towonel-agent pod (10080/10443 TCP, the PROXY v2 trust anchor), Prometheus 19001, host/remote-node 19003 probe (ciliumnetworkpolicy-external.yaml)
+- [component] CiliumNetworkPolicy/envoy-internal — data ports 10080/10443 TCP from RFC1918 fromCIDR + cluster/host/remote-node entities; Prometheus 19001; probe 19003 (ciliumnetworkpolicy-internal.yaml)
+- [component] external-dns v0.24.0 — Cloudflare provider, source `gateway-httproute` with `--gateway-name=envoy-external`, policy sync, domainFilter ${PUBLIC_DOMAIN}, TXT prefix `k8s.`; records are DNS-only (external-dns/app/helmrelease.yaml)
+- [component] k8s-gateway 1.7.0 — LAN split-DNS for ${PUBLIC_DOMAIN}, watches HTTPRoutes of GatewayClass envoy-internal, VIP ${K8S_GATEWAY_IP} (k8s-gateway/app/helmrelease.yaml)
+- [component] echo-server — OIDC-gated test target (gateway-oidc) used by the edge and auth checks (echo-server/app/)
+- [component] cloudflare-tunnel — legacy, replicas 0 since the 2026-12-06 cutover; removed in Phase 5b of [[cloudflare-tunnel-to-towonel]] (cloudflare-tunnel/)
+- [component] CiliumLoadBalancerIPPool/default (${LB_IP_POOL_START}–${LB_IP_POOL_STOP}) + CiliumL2AnnouncementPolicy (kube-system/cilium/config/)
+- [component] CiliumClusterwideNetworkPolicy baseline (AD-023) — 8 CCNPs in kube-system/cilium/netpols/ (allow-cluster-egress, allow-dns-egress, allow-gateways-egress, allow-world-egress, ingress-from-gateway-external, ingress-from-gateway-internal, ingress-from-prometheus, ingress-none) with the 7-label egress.home.arpa / ingress.home.arpa dictionary; per-app CNPs cover app-unique needs (details: Update 2026-07-11 and 2026-08-03)
 
 ## Claims (verified against repo)
-- [claim] "The wildcard HTTPS listener's All-namespace attachment (allowedRoutes.from: All) is mitigated by a ValidatingAdmissionPolicy (native kube-apiserver CEL, no Kyverno) in envoy-gateway/config/validatingadmissionpolicy.yaml: only the security namespace may claim idm.${PUBLIC_DOMAIN}, and non-security namespaces may not claim a wildcard hostname (a *.${PUBLIC_DOMAIN} claim would cover idm and every other app). Hostname-scoped guard against route-collision / WebAuthn-origin-binding hijack of the IdP plane — closes the gap that the shared wildcard cert would otherwise present the same browser origin as Kanidm." (evidence: repo, ref: validatingadmissionpolicy.yaml, verified: 2026-07-20)
-
-- [claim] "envoy-internal Gateway is pinned to LAN VIP ${ENVOY_INTERNAL_IP} via lbipam.cilium.io/ips annotation" (evidence: repo, ref: gateway-internal.yaml, verified: 2026-06-14)
-- [claim] "k8s-gateway Service is pinned to LAN VIP ${K8S_GATEWAY_IP} via loadBalancerIP chart value" (evidence: repo, ref: k8s-gateway/app/helmrelease.yaml:32, verified: 2026-05-19)
-- [claim] "LAN VIPs allocated from CiliumLoadBalancerIPPool/default with range ${LB_IP_POOL_START}–${LB_IP_POOL_STOP} inclusive" (evidence: repo, ref: cilium/config/pool.yaml:7-11, verified: 2026-05-19)
-- [claim] "envoy-internal Service is type LoadBalancer with externalTrafficPolicy: Local" (evidence: repo, ref: envoy.yaml, verified: 2026-06-14)
-- [claim] "envoy-external Service is type ClusterIP — public reach is via Cloudflare Tunnel only" (evidence: repo, ref: envoy.yaml, verified: 2026-06-14)
-- [claim] "envoy-internal is protected by SecurityPolicy/envoy-internal-rfc1918 with defaultAction=Deny and clientCIDRs allowlist of all three RFC1918 ranges" (evidence: repo, ref: gateway-policies.yaml, verified: 2026-06-14)
-- [claim] "Shared HTTPRoute/https-redirect issues a 301 HTTP→HTTPS redirect and attaches via parentRefs to both Gateways at sectionName: http" (evidence: repo, ref: gateway-policies.yaml, verified: 2026-06-14)
-- [claim] "Each Gateway exposes a single HTTPS/443 listener named `https` with hostname filter `*.${PUBLIC_DOMAIN}` (All-namespace route attach, single-label subdomains only) plus a HTTP/80 listener restricted to local-namespace routes that only attaches the shared https-redirect. HTTPRoutes outside the wildcard pattern are rejected with NoMatchingParent at attach time." (evidence: repo, ref: gateway-external.yaml + gateway-internal.yaml, verified: 2026-06-14)
-- [claim] "cloudflared ingress contains a single rule forwarding `*.${PUBLIC_DOMAIN}` (originServerName=external.${PUBLIC_DOMAIN}) to envoy-external, plus a final http_status:404 catch-all — the apex is served entirely by an external provider (Hetzner A/AAAA, proxied=false) and never enters the tunnel." (evidence: repo, ref: cloudflare-tunnel/app/helmrelease.yaml + provision/cloudflare/dns_records.tf, verified: 2026-06-14)
-- [claim] "cloudflare-tunnel runs a dedicated custom-egress CiliumNetworkPolicy (AD-023 opt-out) as its sole egress source: CoreDNS 53/UDP, envoy-external 10080/10443 TCP, Cloudflare edge (CIDRGroup `cloudflare`) 80/443/7844 TCP+UDP, plus ICMP echo+unreachable to the Cloudflare edge (cloudflared ICMP-proxy + QUIC control path) and unrestricted egress to the Cloudflare public resolvers 1.1.1.1/1.0.0.1 for the remote connectivity diagnostic (traceroute). The ICMP + resolver grants are not tunnel-function-critical (QUIC/H2 prechecks pass without them) — they exist solely to clear recurring HubblePolicyDeny drops." (evidence: repo, ref: cloudflare-tunnel/app/ciliumnetworkpolicy.yaml + ciliumcidrgroup.yaml, verified: 2026-07-10)
-- [superseded 2026-12-06: both gateways use directSourceIP] [claim] "ClientTrafficPolicy is per-gateway: envoy-external uses xForwardedFor.numTrustedHops=1 (rightmost XFF hop, appended by cloudflared; CNP/envoy-external is the trust anchor), envoy-internal uses numTrustedHops=0 and enables HTTP/3" (evidence: repo + live cluster, ref: gateway-policies.yaml:88-101 (external), 171-227 (internal: numTrustedHops :183, http3 :227), verified: 2026-11-14)
-- [claim] "Both EnvoyProxy resources emit JSON access logs to /dev/stdout, picked up by the cluster log pipeline" (evidence: repo, ref: envoy.yaml, verified: 2026-06-14)
-- [claim] "BackendTrafficPolicy/envoy declares circuitBreaker thresholds (2048 for connections/pending/parallel, 128 for retries) so a misbehaving backend cannot exhaust envoy worker capacity" (evidence: repo, ref: gateway-policies.yaml, verified: 2026-06-14)
-- [claim] "EnvoyExtensionPolicy/security-response-headers injects HSTS + X-Content-Type-Options (replace) and Referrer-Policy (add-if-absent) on every response via inline Lua, targets both Gateways" (evidence: repo, ref: security-headers.yaml, verified: 2026-06-14)
-- [claim] "CiliumNetworkPolicy/envoy-internal restricts ingress on data ports to RFC1918 fromCIDR plus cluster/host/remote-node entities — defense-in-depth behind SecurityPolicy/envoy-internal-rfc1918" (evidence: repo, ref: ciliumnetworkpolicy-internal.yaml, verified: 2026-06-14)
-- [claim] "k8s-gateway watches HTTPRoute resources filtered to GatewayClass envoy-internal" (evidence: repo, ref: k8s-gateway/app/helmrelease.yaml:23-27, verified: 2026-05-19)
-- [claim] "Public domain managed by this stack is ${PUBLIC_DOMAIN} (from cluster-settings ConfigMap); ExternalDNS target on Gateway/envoy-external is external.${PUBLIC_DOMAIN}" (evidence: repo, ref: gateway-external.yaml + k8s-gateway/app/helmrelease.yaml:13, verified: 2026-06-14)
-- [claim] "Cilium baseline (AD-023 V3+) is 8 CCNPs in kube-system/cilium/netpols/: allow-cluster-egress (flipped — toEndpoints {} + cluster + kube-apiserver, no toEntities: world), allow-dns-egress (L7 DNS proxy), allow-gateways-egress (custom-egress pods reaching cluster services via public hostnames), allow-world-egress (toCIDRSet 0.0.0.0/0 except RFC1918/100.64/10, gated by egress.home.arpa/allow-world plus a namespace-wide spec for flux-system + cert-manager), ingress-from-gateway-external, ingress-from-gateway-internal, ingress-from-prometheus, ingress-none. The label dictionary is 7, not 5" (evidence: repo, ref: kube-system/cilium/netpols/kustomization.yaml:5-13 + the individual files, verified: 2026-08-03)
-- [claim] "envoy-gateway is split into three Kustomizations: certificate, app (controller), config" (evidence: repo, ref: kubernetes/apps/networking/envoy-gateway/{certificate,app,config}/, verified: 2026-05-19)
+- [claim] "Public ingress is towonel: the agent forwards `*.${PUBLIC_DOMAIN}` to envoy-external:443 with proxy_protocol v2, and CiliumNetworkPolicy/envoy-external admits data ports only from the towonel-agent pod" (evidence: repo + live, ref: towonel-agent/app/helmrelease.yaml:16-19, ciliumnetworkpolicy-external.yaml; live Hubble DROP for a non-agent pod, verified: 2026-12-06)
+- [claim] "Both ClientTrafficPolicies use clientIPDetection.directSourceIP and remove client-sent X-Forwarded-For / X-Real-IP early; envoy-external requires proxyProtocol" (evidence: repo + live config dump use_remote_address true, no original_ip_detection extension, ref: gateway-policies.yaml:126-146, 210-227, verified: 2026-12-06)
+- [claim] "Forged X-Forwarded-For / X-Real-IP / x-home-ops-client-ip from abroad get 403, HU gets 200, a CrowdSec ban holds with forged headers, and envoy-internal logs the real LAN client despite a forged XFF" (evidence: live Globalping DE + home + LAN tests, ref: [[envoy-client-ip-detection]], verified: 2026-12-06)
+- [claim] "Neither gateway serves HTTP/3; envoy-internal's Service exposes 80/443 TCP only" (evidence: live svc, ref: gateway-policies.yaml, verified: 2026-12-06)
+- [claim] "envoy-external Service is ClusterIP; envoy-internal is LoadBalancer with externalTrafficPolicy Local pinned to ${ENVOY_INTERNAL_IP}" (evidence: repo + live, ref: envoy.yaml:64-65, 148-150; gateway-internal.yaml, verified: 2026-12-06)
+- [claim] "Gateway/envoy-external carries external-dns target edge.${PUBLIC_DOMAIN}; ExternalDNS syncs gateway-httproute sources of envoy-external only" (evidence: repo, ref: gateway-external.yaml, external-dns/app/helmrelease.yaml:24-32, verified: 2026-12-06)
+- [claim] "Each Gateway has an HTTP/80 Same-namespace listener for the shared redirect and one HTTPS/443 listener `https` filtered to `*.${PUBLIC_DOMAIN}`" (evidence: repo, ref: gateway-external.yaml, gateway-internal.yaml, verified: 2026-12-06)
+- [claim] "envoy-external-edge allows only clientIPGeoLocations HU (defaultAction Deny) and carries the CrowdSec extAuth; envoy-internal-rfc1918 allows the three RFC1918 ranges and carries the same extAuth" (evidence: repo + live Accepted, ref: gateway-policies.yaml:332-401, verified: 2026-12-06)
+- [claim] "The envoy BTP rate-limits per client by :authority (fenykepek 3000, books 1200, default 600 per minute, v4+v6) with a 30000/min per-route bucket" (evidence: repo, ref: gateway-policies.yaml:26-97, verified: 2026-12-06; live 429 on P6, 2026-12-06)
+- [claim] "The towonel-agent chart is cosign-verified (OCIRepository verify) and the image is digest-pinned" (evidence: repo + live SourceVerified=True, ref: towonel-agent/app/ocirepository.yaml:16-19, helmrelease.yaml:36-37, verified: 2026-12-06)
+- [claim] "The ValidatingAdmissionPolicy reserves idm for the security namespace, forbids wildcard route hostnames, limits route attachment to the two gateways, and rejects a route-level SecurityPolicy without mergeType StrategicMerge" (evidence: repo, ref: validatingadmissionpolicy.yaml:36-49, 85-90, since 3f0b1f884, verified: 2026-12-06)
+- [claim] "k8s-gateway watches HTTPRoutes of GatewayClass envoy-internal on VIP ${K8S_GATEWAY_IP}" (evidence: repo, ref: k8s-gateway/app/helmrelease.yaml:13, 26-27, 32, verified: 2026-12-06)
+- [claim] "LAN VIPs come from CiliumLoadBalancerIPPool/default ${LB_IP_POOL_START}–${LB_IP_POOL_STOP}" (evidence: repo, ref: kube-system/cilium/config/pool.yaml:10-11, verified: 2026-12-06)
+- [claim] "cloudflare-tunnel is scaled to 0 and carries no traffic" (evidence: repo + live deploy replicas 0, ref: cloudflare-tunnel/app/helmrelease.yaml:39, verified: 2026-12-06)
+- [claim] "envoy-gateway is split into Kustomizations certificate, app, geoip, config" (evidence: repo, ref: envoy-gateway/{certificate,app,geoip,config}/, verified: 2026-12-06)
 
 ## Drift Risk
 
-- [drift] HSTS includeSubDomains with 2-year max-age is a one-way commitment — once a browser caches it, any future HTTP-only subdomain under ${PUBLIC_DOMAIN} (IoT, legacy tool, dev instance) is unreachable from that browser until the entry expires. `preload` was intentionally omitted to keep this revocable (preload registers the domain with browser vendors and is far harder to unwind). (ref: security-headers.yaml)
-- [drift] Listener hostname filter is `*.${PUBLIC_DOMAIN}` (single-label wildcard). Adding a multi-label hostname HTTPRoute (e.g. `foo.bar.${PUBLIC_DOMAIN}`) or an apex route would fail NoMatchingParent — either widen the listener pattern (split apex+wildcard with HTTPRoute parentRef migration) or adjust the route hostname. The hostname split was attempted in commit 6e890d8f7 and reverted because every HTTPRoute pinned `sectionName: https`; the current setup avoids that by keeping the listener name `https` and only adding the hostname filter. (ref: gateway-external.yaml, gateway-internal.yaml)
-- [drift] EnvoyPatchPolicy is a workaround for missing native Zstd compressor fine-tuning options on EnvoyProxy/BackendTrafficPolicy — drop both EnvoyPatchPolicy/envoy-external and envoy-internal when the EnvoyProxy CRD exposes `choose_first` and `remove_accept_encoding_header` on the compressor field. (ref: gateway-policies.yaml)
-- [resolved] The former "rate-limit-external BTP disabled (envoyproxy/gateway#8798)" drift is closed: the Local rateLimit lives in BackendTrafficPolicy/envoy and is enabled on both gateways — host-tiered per-client limits (600/min default, books 1200, fenykepek 3000) plus a 30000/min bucket that is per route, not per gateway (see Update 2026-11-23; live: BTP/envoy Accepted=True on both gateways, verified: 2026-11-23).
-- [drift] envoy container image tag (v1.39.0) is hardcoded in EnvoyProxy spec rather than chart-managed — track manually via inline `# renovate:` annotation. (ref: envoy.yaml:17)
-- [drift] cloudflare-tunnel ICMP egress is scoped to the Cloudflare edge CIDRGroup + 1.1.1.1/1.0.0.1, but cloudflared's ICMP-proxy forwards pings to arbitrary WARP-requested targets — a ping through the tunnel to a non-Cloudflare address would drop and re-trigger HubblePolicyDeny. If that recurs, extend the grant point-wise or disable the ICMP-proxy rather than widening egress broadly. (ref: cloudflare-tunnel/app/ciliumnetworkpolicy.yaml)
+- [drift] HSTS includeSubDomains with a 2-year max-age is a one-way commitment for every subdomain of ${PUBLIC_DOMAIN}; preload deliberately omitted. (ref: gateway-policies.yaml lateResponseHeaders)
+- [drift] Listener hostname filter `*.${PUBLIC_DOMAIN}` is single-label: a multi-label or apex route fails NoMatchingParent; the earlier listener split (6e890d8f7) was reverted because every route pins `sectionName: https`. (ref: gateway-external.yaml, gateway-internal.yaml)
+- [drift] Client IP rests on EG 1.10 behaviour: any `xForwardedFor` trusts the rightmost client XFF entry, and no `clientIPDetection` drops the geoip filter (all 403). Run the upgrade regression checklist in [[envoy-client-ip-detection]] on every EG/Envoy upgrade. (ref: gateway-policies.yaml)
+- [drift] The PROXY v2 trust anchor is CiliumNetworkPolicy/envoy-external: any peer reaching 10080/10443 can claim any client IP. Never widen its ingress. (ref: ciliumnetworkpolicy-external.yaml)
+- [drift] Never enable HTTP/3 on envoy-external while proxyProtocol is on: the listener filter is TCP-only and EG NACKs the whole xDS update. (ref: gateway-policies.yaml:115)
+- [drift] EnvoyPatchPolicy exists only for zstd tuning missing from the native API; drop both when EnvoyProxy/BTP expose `choose_first` and `remove_accept_encoding_header`. (ref: gateway-policies.yaml:273-331)
+- [drift] The envoy image tag (v1.40.2) is hardcoded in both EnvoyProxy specs, not chart-managed. (ref: envoy.yaml)
+- [drift] Single replicas everywhere on the public path (towonel-agent, envoy-external, CrowdSec bouncer with failOpen false): each is a SPOF for public ingress, covered by alerts rather than redundancy.
+- [drift] The legacy cloudflare-tunnel tree, its CNP/CIDRGroup and the Cloudflare tunnel Terraform stay until Phase 5b; do not build on them.
 
 ## Open Questions / Gaps
 
-- [gap] HTTP/3 client experience on the public path: clients negotiate H/3 with Cloudflare's edge, but the edge→cloudflared→origin leg is HTTP/1.1 or HTTP/2 over TCP. The user-visible H/3 metric (e.g. browser-side QUIC negotiation rate) is not surfaced by repo telemetry — it would live on Cloudflare's side.
-- [gap] Router-side requirements (conditional forward ${PUBLIC_DOMAIN} → ${K8S_GATEWAY_IP}, DNS rebind allowance) live outside repo — operationally documented in source readme but not reproducible from manifests alone; intent-class claim.
-- [gap] Live cluster verification: claims marked 2026-06-14 are based on repo state plus a server-side dry-run of the kustomize build; the CTP split, EEP/security-response-headers, accessLog, circuitBreaker, and RFC1918 CNP tighten are reconciled and active. The access-log pipeline ingestion end-to-end is not yet asserted here.
+- [gap] Router-side requirements (conditional forward ${PUBLIC_DOMAIN} → ${K8S_GATEWAY_IP}, DNS rebind allowance) live in the private OpenWRT repo, not in manifests (see LAN Split-DNS section).
+- [gap] Unrouted requests are not rate limited; the geo gate and CrowdSec are the controls there (Update 2026-11-23).
+- [gap] `xds_nack_total` exists only after the first NACK, so EnvoyGatewayXDSRejected cannot be smoke-tested without a deliberate rejection (Update 2026-08-15).
+- [gap] `geo_country` in the access log is set only on local replies; proxied requests log null because the router strips the internal header.
 
 ## Relations
 
 - depends_on [[cilium-lb-ipam]]
 - depends_on [[cloudflare]]
 - relates_to [[external-secrets]]
+- relates_to [[cloudflare-tunnel-to-towonel]]
+- relates_to [[envoy-client-ip-detection]]
 - part_of [[home-ops-platform]]
 - supersedes [[networking-readme]]
 
@@ -188,7 +156,7 @@ and injected into every child Kustomization via Flux `postBuild.substituteFrom`.
 
 The LAN path to public hostnames depends on router-side configuration that lives outside the cluster (managed in the private OpenWRT provisioning repo). Durable requirements:
 
-- [claim] "The router DNS must conditionally forward ${PUBLIC_DOMAIN} to the k8s-gateway VIP ${K8S_GATEWAY_IP}, so LAN clients resolve the internal Envoy VIP instead of hairpinning through Cloudflare" (evidence: behavior, ref: migrated from kubernetes/apps/networking/README.md, verified: 2026-06-20)
+- [claim] "The router DNS must conditionally forward ${PUBLIC_DOMAIN} to the k8s-gateway VIP ${K8S_GATEWAY_IP}, so LAN clients resolve the internal Envoy VIP instead of hairpinning through the public edge" (evidence: behavior, ref: migrated from kubernetes/apps/networking/README.md, verified: 2026-06-20)
 - [claim] "The router must allow DNS rebinding for ${PUBLIC_DOMAIN}; otherwise RFC1918 answers (e.g. ${ENVOY_INTERNAL_IP}) returned by k8s-gateway may be dropped or rewritten" (evidence: behavior, ref: migrated from networking/README.md, verified: 2026-06-20)
 - [claim] "An app is reachable directly from the LAN only if its HTTPRoute attaches to envoy-internal; dual attachment is the default, while envoy-external-only routes (e.g. flux-webhook) are intentionally internet-only" (evidence: repo, ref: networking route model, verified: 2026-06-20)
 
@@ -540,3 +508,9 @@ Executed from [[onprem-geoip-country-filter]] (roadmap), phases 0–5, directly 
 - [route-filter] `grafana-deny-403` now also matches `POST /login/?` (RegularExpression), the signup/invite/password-reset API paths and `/metrics`, in addition to any Basic auth header. Prometheus still scrapes the Service.
 - [verified] Live, 2026-12-06: the route is Accepted on both gateways; envoy-external-edge is Accepted+Merged (allow-hu, default Deny). From the home WAN IP via the towonel edge, Grafana logged the real client IP (PROXY v2 chain).
 - [verified] check-host.net HTTP check against grafana /login from 12 nodes. Ten foreign nodes (NL x2, IT, AT, PT, UA x2, IR, AZ, BR) plus SG got 403 `rbac_access_denied_matched_policy[DENY]`, with the matching `geo_country` in the access log. RO timed out on its side. The HU node (45.9.168.235) passed the geo gate and got 403 `ext_authz_denied`: its 45.9.168.0/24 hosting range is on the CrowdSec blocklist-import ban list. A HU hosting-range probe is therefore no positive control; use a residential or mobile HU client.
+
+## Update — 2026-12-06: area refresh after the towonel cutover
+
+- [observation] Head sections (frontmatter, Summary, Components, Claims, Drift Risk, Gaps, Relations) rewritten to the post-cutover state: towonel public path, directSourceIP on both gateways, no HTTP/3 anywhere, envoy v1.40.2 / EG v1.10.0, ExternalDNS target edge.${PUBLIC_DOMAIN}, cloudflare-tunnel at 0 replicas, the extended ValidatingAdmissionPolicy (gateway attachment + mergeType, 3f0b1f884). Dated updates above are history and keep their original wording.
+- [resolved] The 2026-07-28 gap "a VAP could reject a route-level SecurityPolicy without mergeType" is closed by 3f0b1f884.
+- [observation] Live on 2026-12-06: all networking deployments Ready at 1/1 except cloudflare-tunnel (0); envoy-internal Service exposes 80/443 TCP only; both Gateways Programmed.
