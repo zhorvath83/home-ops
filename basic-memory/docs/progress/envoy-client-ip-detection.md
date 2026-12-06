@@ -1,6 +1,6 @@
 ---
 title: envoy-client-ip-detection
-type: roadmap
+type: progress
 permalink: docs/roadmap/envoy-client-ip-detection
 topic: Replace the envoy-external client-IP workaround with a first-class mechanism
   and fix the same XFF trust flaw on envoy-internal
@@ -13,7 +13,7 @@ priority: medium
 ## Metadata (observation-form, schema validation)
 
 - [topic] Replace the envoy-external client-IP workaround with a first-class mechanism and fix the same XFF trust flaw on envoy-internal
-- [status] done — candidate A (directSourceIP on both gateways) live and verified 2026-12-06 (deb793a60); AC1, AC3, AC4 met, AC2 met except the post-switch P5 re-run
+- [status] done — candidate A (directSourceIP on both gateways) live and verified 2026-12-06 (deb793a60); all four acceptance criteria met (P5 re-run included)
 - [priority] medium
 - [created] 2026-12-06
 
@@ -61,7 +61,8 @@ priority: medium
 - [verified] Globalping DE (Hetzner): plain, forged X-Forwarded-For / X-Real-IP / x-home-ops-client-ip carrying the home HU IP → 403 each.
 - [verified] envoy-internal from the LAN: plain, forged X-Forwarded-For / X-Real-IP 8.8.8.8 → 200; log client 192.168.1.100, XFF single entry = 192.168.1.100.
 - [verified] envoy-external, 10 min of live traffic after the switch: only 200 via_upstream and geo RBAC 403s (country set), 23/23 XFF single-entry, no ext_authz errors; Alertmanager has only Watchdog and the unrelated recyclarr KubeJobFailed.
-- [fact] CrowdSec: the bouncer walks XFF with trustedProxies [POD_CIDR]; it now receives the same single-entry real-client XFF the workaround produced (P5 passed on that input, 2026-12-06), so the ban path input is unchanged. P5 not re-run after the switch.
+- [fact] CrowdSec: the bouncer walks XFF with trustedProxies [POD_CIDR]; it now receives the same single-entry real-client XFF the workaround produced (P5 passed on that input, 2026-12-06), so the ban path input is unchanged.
+- [verified] P5 re-run after the switch (owner-approved): `cscli decisions add --ip <home IP> --duration 5m` → via the edge plain, forged X-Forwarded-For 1.2.3.4, forged X-Real-IP 1.2.3.4 → 403 `ext_authz_denied` each, log client = home IP with single-entry XFF; decision deleted → 200.
 - [fact] Also repaired kubernetes/apps/networking/CLAUDE.md, which 4703d9e12 had mangled (split RFC1918 rule, orphan fragment), and rewrote the client-IP guardrail to the final mechanism (AC4). docs/areas/networking client-IP lines updated.
 
 ## Upgrade regression test (run on every Envoy Gateway / Envoy upgrade)
@@ -72,7 +73,7 @@ priority: medium
 4. From HU via the edge: 200, access log XFF single entry = real client.
 5. LAN on envoy-internal: forged X-Forwarded-For does not change the logged client.
 6. CrowdSec: `cscli decisions add --ip <own IP> --duration 5m` → 403 ext_authz_denied, also with a forged XFF; delete the decision.
-Manual checklist (no automated probe); last run 2026-12-06 (steps 1–5).
+Manual checklist (no automated probe); last run 2026-12-06 (all six steps).
 
 ## Relations
 
