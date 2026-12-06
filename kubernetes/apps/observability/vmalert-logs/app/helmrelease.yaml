@@ -31,6 +31,8 @@ spec:
       # restart, and a failed reload keeps the old rules (VMAlertLogsConfigReloadFailed).
       configMap: vmalert-logs-rules
       extraArgs:
+        # one rules file per source in the ConfigMap; replaces the chart's single alert-rules.yaml path
+        rule: /config/*.yaml
         rule.defaultRuleType: vlogs
         configCheckInterval: 1m
         external.label: source=vmalert-logs

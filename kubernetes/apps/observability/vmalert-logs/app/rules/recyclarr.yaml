@@ -1,0 +1,18 @@
+---
+# vmalert (vlogs) rules over the recyclarr CronJob log. recyclarr v9 exits 0 on a partial sync (one
+# instance or profile failed), so KubeJobFailed misses it; every sync error is still logged as ERR.
+groups:
+  - name: recyclarr
+    type: vlogs
+    interval: 1m
+    rules:
+      - alert: RecyclarrSyncError
+        expr: '_time:10m {kubernetes.pod_namespace="downloads"} "kubernetes.pod_labels.app.kubernetes.io/name":=recyclarr _msg:~"^\\[[^]]+ ERR\\] " | rename kubernetes.pod_name as pod | stats by (pod) count() as errors'
+        labels:
+          severity: warning
+        annotations:
+          summary: "recyclarr sync logged errors in {{ $labels.pod }}"
+          description: |-
+            {{ $value }} ERR line(s) in the last 10m from {{ $labels.pod }}. Sonarr/Radarr
+            profiles or custom formats may be partially unsynced even if the Job succeeded. Read the
+            pod log in VictoriaLogs for the failing instance and diagnostic.

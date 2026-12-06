@@ -11,6 +11,7 @@ configMapGenerator:
   - name: vmalert-logs-rules
     files:
       - alert-rules.yaml=./rules/pocket-id.yaml
+      - recyclarr.yaml=./rules/recyclarr.yaml
 generatorOptions:
   disableNameSuffixHash: true
   annotations:

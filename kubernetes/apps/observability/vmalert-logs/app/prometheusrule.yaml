@@ -18,8 +18,8 @@ spec:
           annotations:
             summary: vmalert-logs is down
             description: |-
-              vmalert-logs has no scrapeable target, so no log-based alert (Pocket ID identity
-              events) is evaluated. A rules file it cannot parse also crash-loops it. Check the
+              vmalert-logs has no scrapeable target, so no log-based alert (Pocket ID identity,
+              recyclarr sync) is evaluated. A rules file it cannot parse also crash-loops it. Check the
               vmalert-logs pod logs in observability.
         - alert: VMAlertLogsRuleErrors
           expr: sum by (alertname) (increase(vmalert_alerting_rules_errors_total{job="vmalert-logs", namespace="observability"}[15m])) > 0
@@ -50,4 +50,4 @@ spec:
             summary: vmalert-logs rejected its rules file
             description: |-
               The last rules reload failed, so vmalert-logs still runs the previous rules and the latest
-              change to rules/pocket-id.yaml is not in effect. Check the vmalert-logs logs for the parse error.
+              change under rules/ is not in effect. Check the vmalert-logs logs for the parse error.

@@ -20,8 +20,8 @@ tests:
             exp_annotations:
               summary: vmalert-logs is down
               description: |-
-                vmalert-logs has no scrapeable target, so no log-based alert (Pocket ID identity
-                events) is evaluated. A rules file it cannot parse also crash-loops it. Check the
+                vmalert-logs has no scrapeable target, so no log-based alert (Pocket ID identity,
+                recyclarr sync) is evaluated. A rules file it cannot parse also crash-loops it. Check the
                 vmalert-logs pod logs in observability.
   # (b) FIRE: target present but up == 0 for 6m.
   - interval: 1m
@@ -40,8 +40,8 @@ tests:
             exp_annotations:
               summary: vmalert-logs is down
               description: |-
-                vmalert-logs has no scrapeable target, so no log-based alert (Pocket ID identity
-                events) is evaluated. A rules file it cannot parse also crash-loops it. Check the
+                vmalert-logs has no scrapeable target, so no log-based alert (Pocket ID identity,
+                recyclarr sync) is evaluated. A rules file it cannot parse also crash-loops it. Check the
                 vmalert-logs pod logs in observability.
   # (c) NO-FIRE: healthy target.
   - interval: 1m
@@ -132,7 +132,7 @@ tests:
               summary: vmalert-logs rejected its rules file
               description: |-
                 The last rules reload failed, so vmalert-logs still runs the previous rules and the latest
-                change to rules/pocket-id.yaml is not in effect. Check the vmalert-logs logs for the parse error.
+                change under rules/ is not in effect. Check the vmalert-logs logs for the parse error.
   # (j) NO-FIRE boundary: failed for 4m, then a good reload.
   - interval: 1m
     input_series:
