@@ -10,6 +10,8 @@ spec:
     kind: OCIRepository
     name: grafana-operator
   values:
+    # Grafana is stateless (emptyDir): a pod restart wipes every CR-managed object until the next resync.
+    defaultResyncPeriod: 1m
     serviceMonitor:
       enabled: true
     # AD-023 vocabulary: scraped by Prometheus (cluster CCNP) + custom-egress (apiserver watch,
