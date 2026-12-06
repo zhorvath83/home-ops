@@ -197,7 +197,7 @@ spec:
     tcp:
       tlsHandshakeTimeout: 10s
   tls:
-    # Passthrough: real clients negotiate with this listener (Cloudflare accepted 1.2), see D11.
+    # Real clients negotiate here (passthrough). D11: Cloudflare's last 30 days were 0.8% TLS 1.2, nearly all non-HU bots.
     minVersion: "1.3"
     alpnProtocols:
       - h2
