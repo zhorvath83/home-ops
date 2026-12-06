@@ -124,11 +124,10 @@ spec:
       name: envoy-external
   # Required, not optional: a connection without the header is refused.
   proxyProtocol: {}
-  # Client IP = PROXY v2 source. xForwardedFor (numTrustedHops 0 included) would trust the rightmost
-  # client-sent XFF entry, and no clientIPDetection broke geo; earlyRequestHeaders stamps this header first.
+  # Client IP = PROXY v2 source. xForwardedFor (numTrustedHops 0 included) trusts the rightmost client-sent
+  # XFF entry; omitting clientIPDetection invalidates the geo authorization (EG validateAuthorizationGeoIP).
   clientIPDetection:
-    customHeader:
-      name: x-home-ops-client-ip
+    directSourceIP: {}
   connection:
     bufferLimit: 8Mi
     # EG deliberately defaults this to 1; the explicit 0 (unlimited) had no recorded reason.
@@ -137,19 +136,14 @@ spec:
     # Strip client-supplied identity headers before route matching and auth,
     # so only the auth layer can set them (header-injection spoofing guard).
     earlyRequestHeaders:
-      # Runs before IP detection: overwrite any client copy with the PROXY v2 source, so detection, geo,
-      # CrowdSec and the apps all see the real client and a single-entry XFF.
-      set:
-        - name: x-home-ops-client-ip
-          value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
-        - name: X-Forwarded-For
-          value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
       remove:
         - Remote-User
         - Remote-Email
         - Remote-Groups
         - Remote-Name
         - Remote-Sub
+        # Envoy then appends only the PROXY v2 source, so CrowdSec and the apps see a single-entry XFF.
+        - X-Forwarded-For
         # The bouncer falls back to X-Real-IP when XFF is empty.
         - X-Real-IP
         # The geoip filter sets these only on a lookup hit; a client-sent copy would match RBAC on a miss.
@@ -203,8 +197,6 @@ spec:
       - http/1.1
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.envoyproxy.io/clienttrafficpolicy_v1alpha1.json
-# Known gap: on EG 1.10 numTrustedHops 0 still trusts the rightmost client-sent XFF entry (see envoy-external);
-# a LAN client can choose its CrowdSec/rate-limit IP until the towonel roadmap's client-IP item lands.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: ClientTrafficPolicy
 metadata:
@@ -214,9 +206,9 @@ spec:
     - group: gateway.networking.k8s.io
       kind: Gateway
       name: envoy-internal
+  # Client IP = TCP source (LoadBalancer externalTrafficPolicy Local); a client-sent XFF is never trusted.
   clientIPDetection:
-    xForwardedFor:
-      numTrustedHops: 0
+    directSourceIP: {}
   connection:
     bufferLimit: 8Mi
     # EG deliberately defaults this to 1; the explicit 0 (unlimited) had no recorded reason.
@@ -232,6 +224,8 @@ spec:
         - Remote-Groups
         - Remote-Name
         - Remote-Sub
+        - X-Forwarded-For
+        - X-Real-IP
     host:
       stripTrailingHostDot: true
     lateResponseHeaders:
