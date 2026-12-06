@@ -28,10 +28,12 @@ repo). Re-evaluation gate: a major tag + stable release cadence + declarative Ar
 
 ## Deployment shape
 
-- **CronJob** `kubernetes/apps/downloads/recyclarr/`, Flux-managed, `ghcr.io/recyclarr/recyclarr:8.7.1`
+- **CronJob** `kubernetes/apps/downloads/recyclarr/`, Flux-managed, `ghcr.io/recyclarr/recyclarr:9.0.0`
   digest-pinned, bjw-s app-template. @daily, hardened (UID 10001, readOnlyRootFilesystem, drop ALL,
-  seccomp RuntimeDefault). `RECYCLARR_DATA_DIR: /tmp` emptyDir.
-- **Entrypoint**: `recyclarr sync && bash /config/fix-radarr-language.sh` under the image's own tini.
+  seccomp RuntimeDefault). `RECYCLARR_DATA_DIR: /tmp` emptyDir; state on the PVC at `/config/state`.
+  `activeDeadlineSeconds: 900`, memory request 128Mi / limit 512Mi.
+- **Entrypoint**: single container `/sbin/tini -- recyclarr sync` with `RECYCLARR_SERVER_URL: ""`, so
+  the CLI launches its own ephemeral server for the run (see the 2026-12-06 update).
 - **Egress**: pod label `egress.home.arpa/allow-world: "true"` (AD-023) for the TRaSH-Guides clone.
   In-cluster egress to the *arr FQDNs is not label-gated.
 - **Secrets**: ExternalSecret `recyclarr-secret` from `onepassword-connect` (1PW `radarr`/`sonarr`
@@ -129,10 +131,10 @@ HUN Bluray-720p 26000 still clears the best non-HUN release.
 - [decision] Radarr's SQP-1 `Preferred Language` must be **Any**, not `Original`. A profile language
   is a hard gate that runs before CF scoring and is mutually exclusive with language CFs (TRaSH
   documents this). Three layers independently force `Original` — the TRaSH SQP-1 preset, recyclarr
-  (no `language` property in the v8 schema; it only passes the guide value through), and Radarr's
-  own `GetDefaultProfile`. `config/scripts/fix-radarr-language.sh` is the idempotent post-sync
-  reconciler that sets it back to `Any` and read-back verifies, using bash `/dev/tcp` (no curl/jq
-  in the image). Carries a `debt:` marker — remove when recyclarr ships a language override.
+  (no `language` property until the v9 schema; v8 only passed the guide value through), and Radarr's
+  own `GetDefaultProfile`. Since recyclarr v9 the profile carries `language: Any` in `recyclarr.yml`,
+  applied in the same profile PUT on every sync; the former post-sync reconciler
+  `fix-radarr-language.sh` (and its `alpine/k8s` container) was removed 2026-12-06.
 - [decision] Third-language dubs are blocked by the local CF `home-ops-not-hungarian-or-original`
   at -35000 (mirrors TRaSH's "Not German or English"): negate-Hungarian + negate-Original +
   negate-title-regex, so only Hungarian and the original language pass. This is what makes the
@@ -183,7 +185,7 @@ Caps in MB/min (preferred ≈ 60% of max). Multiply by ~45 for a Sonarr episode,
   allowed quality must be listed or it is effectively uncapped. Not `sqp-streaming` either: its
   85.7 MB/min 720p cap would reject large Hungarian 720p releases, against HUN > size.
 
-## Recyclarr semantics worth knowing (v8.7.1, read from source)
+## Recyclarr semantics worth knowing (v8.7.1, read from source; v9 changes in the 2026-12-06 update)
 
 - [fact] A CF group is auto-synced when it carries `"default": "true"` **and** lists a configured
   profile in `quality_profiles.include` — no `add` entry needed.
@@ -246,6 +248,36 @@ A `recyclarr sync` rewrites live *arr state (profiles, CFs, scores) and is not r
   reaches them — periodic manual pruning is the only route. Radarr 91 -> 80 CFs.
 - [followup] *arr API keys live in 1Password, copied from each app's `/config/config.xml`. Re-sync
   if a key is regenerated in the UI.
+
+
+## Update — 2026-12-06: recyclarr v9 migration
+
+- [incident] Renovate PR #4864 (8.8.1 -> 9.0.0, merged 2026-11-30) broke every nightly sync from
+  2026-12-01: `ERR Unable to reach the Recyclarr server: Connection refused (127.0.0.1:7982)`, exit in
+  ~2s. `KubeJobFailed` fired. Last good run 2026-11-30 (v8.8.1); state untouched by the failures.
+- [fact] v9 makes the CLI a client of a server. The image sets `ENV RECYCLARR_SERVER_URL=http://127.0.0.1:7982`
+  (Dockerfile), so a bare `recyclarr sync` targets a resident server the CronJob never starts.
+  `CliSettingsLoader.cs` only honours a NON-EMPTY value; empty -> `EphemeralServerLauncher` spawns
+  `recyclarr-server --urls=http://127.0.0.1:0 --ephemeral=true` for the command (documented "ephemeral" mode).
+- [decision] Keep the CronJob + ephemeral server rather than a resident Deployment or the official
+  chart: no API key secret, no always-on pod, no probes/CNP for 7982/7983, and a fresh `/tmp` clone
+  makes a bad guide update fail loudly instead of being silently held back. Re-evaluate when the
+  upstream chart ships its alert rules in a release.
+- [fact] Ephemeral server writes only `/tmp` (logs, guide clone, lock) and `/config/state` (lock,
+  mappings); in-memory DB, no management port, no HOME/.NET temp writes — fits readOnlyRootFilesystem.
+- [fact] v8 state layout `state/<svc>/<hash>/*-mappings.json` is unchanged in v9 — no migration.
+- [fact] v9 has no timeout on startup (incl. git fetch) before READY -> `activeDeadlineSeconds: 900`.
+- [fact] v9 `sync` exits 1 only when the whole job FAILED; a partial (one instance/profile) exits 0
+  (`SyncCommandHandler.cs:44`, `SyncResultStatusAggregation.cs:24`). v8 exited 1 on any failed
+  instance. Covered by vmalert-logs `RecyclarrSyncError` over `[<date> <time> ERR]` lines
+  (`ReloadableLogger.cs:23` template).
+- [fact] 9.0.0 with redirected stdout runs the CLI in log mode (no tables, no preview tree); fixed on
+  master (#1073, unreleased). Use `kubectl exec -it` for `--preview`.
+- [followup] First v9 run: confirm no OOM at 512Mi, SQP-1 language = Any, and diff effective scores —
+  v9 fixed a CF-group score precedence bug that may change totals.
+- [followup] Radarr `[Unwanted] Unwanted Formats SQP` auto-adds `No-RlsGroup` (ae9b7c9e…, -10000), not
+  in the -60000 override list, so a group-less HUN release nets positive. Decide whether deliberate.
+- [followup] A 0-byte `/config/fix-radarr-language.sh` subPath stub remains on the PVC; harmless.
 
 ## Related
 

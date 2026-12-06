@@ -366,3 +366,17 @@ Implements [[grafana-victorialogs-datasource]]; supersedes D13 of [[grafana-oper
 - [fact] Hardening in the Grafana CR (grafana.yaml): `public_dashboards.enabled: "false"`, `snapshots.enabled: "false"`, `security.cookie_secure: "true"`; pod label `ingress.home.arpa/allow-gateway-external: "true"`, so the CCNP admits envoy-external ingress.
 - [verified] 2026-12-06 via the edge: `/login` 200; `/login/generic_oauth` 302 to idm (PKCE S256); unauthenticated API 401; POST `/login`, `/login/`, `//login`, `?x=1` all 403; Basic auth 403; signup/invite/reset 403; `/metrics` 403; snapshots disabled. Grafana logs the real client IP (PROXY v2). check-host.net: 11 foreign nodes got 403 `rbac_access_denied_matched_policy[DENY]` (geo gate).
 - [guardrail] The provisioning admin is a local password account the operator uses through the in-cluster Service. It must never become reachable through the route, so keep the Basic/POST-login denies when touching the HTTPRoute. The 2026-11-17 guardrail still holds: no Viewer/Editor role without re-gating logs, which matters more now that the route is public.
+
+## Update — 2026-12-06: vmalert-logs loads one rules file per source + RecyclarrSyncError
+
+- [fact] `extraArgs.rule: /config/*.yaml` replaces the chart's single `--rule=/config/alert-rules.yaml`
+  (chart `vmalert.args` mergeOverwrites extraArgs). The ConfigMap is mounted as a directory (no
+  subPath), so each source keeps its own key: `alert-rules.yaml` (= `rules/pocket-id.yaml`) and
+  `recyclarr.yaml` (= `rules/recyclarr.yaml`). Add a new source as a new key; a duplicate group name
+  across files would fail the reload (`VMAlertLogsConfigReloadFailed`).
+- [alert] `RecyclarrSyncError` (warning): `_time:10m` recyclarr pod lines matching
+  `^\[[^]]+ ERR\] `, `rename kubernetes.pod_name as pod | stats by (pod)`. Reason: recyclarr v9 exits 0
+  on a partial sync, so `KubeJobFailed` misses it. Query verified against the 2026-12-01..05 failures.
+- [pitfall] A dotted field used as a stats group (`kubernetes.pod_name`) cannot be referenced as
+  `{{ $labels.kubernetes.pod_name }}` — Go template parses it as nested access. Rename it first.
+- Detail: [[arr-config-sync]] (2026-12-06 update).
