@@ -103,6 +103,14 @@ clients:
     callback_path: /login/generic_oauth
     groups:
       - infra_admins
+    framework: go
+    local_auth_deny:
+      - path: /login
+        method: POST
+      - /api/user/signup
+      - /api/user/invite/complete
+      - /api/user/password/send-reset-email
+      - /api/user/password/reset
   pingvin-share-x:
     friendly_name: Pingvin Share
     gate: native

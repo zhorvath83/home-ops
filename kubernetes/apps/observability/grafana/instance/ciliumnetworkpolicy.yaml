@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# grafana instance (AD-023): envoy + prometheus ingress via CCNPs; custom-egress → egress comes from
+# grafana instance (AD-023): envoy (external + internal) + prometheus ingress via CCNPs; custom-egress → egress comes from
 # this CNP (gravatar avatars, VictoriaLogs plugin download, in-cluster datasources) plus the
 # allow-gateways label (public-issuer OIDC hairpin via the allow-gateways-egress CCNP).
 apiVersion: cilium.io/v2

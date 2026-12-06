@@ -1,7 +1,5 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.networking.k8s.io/httproute_v1.json
-# LAN-only permanently (decision D6 override): envoy-internal only, never envoy-external.
-# Grafana stays off the public internet regardless of SSO state.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -15,6 +13,9 @@ spec:
   hostnames:
     - "grafana.${PUBLIC_DOMAIN}"
   parentRefs:
+    - name: envoy-external
+      namespace: networking
+      sectionName: https
     - name: envoy-internal
       namespace: networking
       sectionName: https
@@ -28,10 +29,18 @@ spec:
             - name: Authorization
               type: RegularExpression
               value: "(?i)basic\\s.*"
+        # Grafana's router trims a trailing slash, so each deny also matches "<path>/".
         - path:
-            type: Exact
-            value: /login
+            type: RegularExpression
+            value: "/login/?"
           method: POST
+        - path:
+            type: RegularExpression
+            value: "/api/user/(signup|invite/complete|password/(send-reset-email|reset))(/.*)?"
+        # Unauthenticated Prometheus endpoint; the ServiceMonitor scrapes the Service.
+        - path:
+            type: PathPrefix
+            value: /metrics
       filters:
         - type: ExtensionRef
           extensionRef:

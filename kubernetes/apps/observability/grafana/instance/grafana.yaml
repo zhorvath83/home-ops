@@ -42,6 +42,9 @@ spec:
       enabled: "true"
     news:
       news_feed_enabled: "false"
+    # Public dashboards and snapshots serve data without a login; neither is used.
+    public_dashboards:
+      enabled: "false"
     plugins:
       plugin_admin_enabled: "false"
       # Async preinstall: a failed download leaves Grafana up with only the log panels empty.
@@ -52,6 +55,9 @@ spec:
       public_key_retrieval_disabled: "true"
     security:
       allow_embedding: "true"
+      cookie_secure: "true"
+    snapshots:
+      enabled: "false"
     server:
       root_url: "https://grafana.${PUBLIC_DOMAIN}"
       enable_gzip: "true"
@@ -65,6 +71,7 @@ spec:
         metadata:
           labels:
             app.kubernetes.io/name: grafana
+            ingress.home.arpa/allow-gateway-external: "true"
             ingress.home.arpa/allow-gateway-internal: "true"
             ingress.home.arpa/allow-prometheus: "true"
             egress.home.arpa/custom-egress: "true"
