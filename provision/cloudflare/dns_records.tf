@@ -54,21 +54,11 @@ resource "cloudflare_dns_record" "caa_issuewild_le" {
 }
 
 #
-# towonel edge (TLS passthrough): ExternalDNS targets `edge` after the cutover; `external` stays the Cloudflare tunnel until then
+# towonel edge (TLS passthrough): the ExternalDNS target; `external` stays the Cloudflare tunnel for the rollback window
 #
 resource "cloudflare_dns_record" "towonel_edge" {
   zone_id = local.cf_zone_id
   name    = "edge"
-  type    = "CNAME"
-  content = local.towonel_edge
-  proxied = false
-  ttl     = 60
-}
-
-# Pre-cutover smoke test; remove after the cutover
-resource "cloudflare_dns_record" "towonel_smoke" {
-  zone_id = local.cf_zone_id
-  name    = "tw-smoke"
   type    = "CNAME"
   content = local.towonel_edge
   proxied = false
