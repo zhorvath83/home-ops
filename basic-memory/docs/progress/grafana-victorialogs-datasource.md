@@ -149,3 +149,11 @@ Decisions (user, 2026-11-17): option A; both optional tables IN (top sources + C
 - [incident] During verification the provisioning admin password was echoed into the session output by BusyBox wget (unsupported `--password` flag). Rotated by the user in 1Password the same evening; ESO synced and Grafana restarted; operator authenticates with the new value. Lesson: in the Grafana pod pass credentials only as a computed `Authorization` header, never as CLI flags.
 - [open] Acceptance "Renovate tracks the plugin version": not yet observed — check the Renovate Dashboard issue after the next Renovate run.
 - [open] Acceptance "Grafana serves Prometheus dashboards with grafana.com unreachable": verified from source (async path logs and continues), NOT exercised live.
+
+## Follow-up (2026-12-06)
+
+- [incident] Renovate auto-merged plugin 0.35.0 (#4862, github-releases source). The grafana.com catalog did not carry it yet, so the async preinstall failed with `plugin.versionNotFound` and every VictoriaLogs panel was empty from the next Grafana restart on. Prometheus panels kept working, which matches the designed degraded mode.
+- [resolved] Pinned back to 0.34.0 (ba50bc7a8). Renovate now tracks the plugin through a `custom.grafana-plugins` datasource on the grafana.com catalog API (`.renovate/grafanaPlugins.json5`, 66da05549). The github-releases `extractVersion` override was removed.
+- [resolved] Finding "datasources absent after a Grafana restart until the operator resync": operator `defaultResyncPeriod` lowered from 10m to 1m (e6abecbfa). lastResync now advances about every minute; operator at 4m CPU / 59Mi.
+- [gotcha] A dashboard URL saved while the plugin was missing carries an empty `var-vl=`, which keeps the log tables empty after the fix. Reselect VictoriaLogs or open the dashboard without the parameter.
+- [open] Renovate pickup of `custom.grafana-plugins`: check the Renovate Dashboard issue after the next run.
