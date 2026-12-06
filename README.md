@@ -51,7 +51,7 @@ cluster. The root config lives in `.renovaterc.json5`, with topic-scoped fragmen
 ├── 📁 talos        # Talos machine configs, schematic, node value templates
 └── 📁 volsync      # operational helpers for the backup plane
 📁 provision
-├── 📁 cloudflare       # Cloudflare Terraform
+├── 📁 cloudflare       # Cloudflare Terraform (DNS)
 ├── 📁 ovh              # OVH Cloud Project Storage Terraform
 ├── 📁 openmediavault   # OMV recipes (Phase 10 Ansible reserved, post-cutover)
 └── 📁 openwrt          # OpenWrt maintenance recipes
@@ -77,7 +77,7 @@ I use official Helm charts whenever possible for applications. When official cha
 ### Networking & Security
 
 - **[cert-manager](https://github.com/cert-manager/cert-manager)**: SSL certificates for services
-- **[cloudflared](https://github.com/cloudflare/cloudflared)**: Cloudflare Tunnel for public ingress
+- **[towonel](https://towonel.dev/)**: Managed TLS-passthrough tunnel for public ingress; an in-cluster agent dials out to the edge
 - **[Envoy Gateway](https://github.com/envoyproxy/gateway)**: Gateway API ingress (external + internal)
 - **[k8s-gateway](https://github.com/k8s-gateway/k8s_gateway)**: Split-DNS bridge from the LAN into Gateway API routes
 
@@ -85,15 +85,17 @@ I use official Helm charts whenever possible for applications. When official cha
 
 The cluster uses a dual-Gateway Envoy model:
 
-- `envoy-external`: public-facing Gateway API entrypoint behind Cloudflare Tunnel (ClusterIP-only Service inside the cluster)
+- `envoy-external`: public-facing Gateway API entrypoint behind the towonel agent (ClusterIP-only Service inside the cluster)
 - `envoy-internal`: internal Gateway API entrypoint exposed on a Cilium L2-announced VIP for direct LAN access
 
 Public DNS and public traffic stay on the external path:
 
-- Cloudflare Tunnel forwards requests to `envoy-external`
-- ExternalDNS manages public DNS records for externally published routes
+- public hostnames are DNS-only CNAMEs to the towonel edge, managed by ExternalDNS
+- the edge reads only the SNI and forwards the raw TLS stream through the agent to `envoy-external`,
+  so certificates and plaintext never leave the cluster
+- the client IP arrives via PROXY protocol v2
 
-Internal clients use split DNS instead of the tunnel path:
+Internal clients use split DNS instead of the edge path:
 
 - `k8s-gateway` listens on its own Cilium L2-announced LAN VIP and watches HTTPRoutes attached to `envoy-internal`
 - the home router DNS conditionally forwards lookups to `k8s-gateway`
@@ -132,10 +134,11 @@ All Cloudflare resources are managed using Terraform with the Cloudflare provide
 
 ### Cloudflare Resources
 
-- **DNS records**: For both cluster resources and custom domain email settings
-- **Cloudflare Firewall**: Security rules and protection
-- **Cloudflare Tunnel**: Publishes cluster resources securely
-- **Zone Settings**: Domain configuration and optimization
+- **DNS records**: The towonel edge target and custom domain email settings; ExternalDNS adds the per-app records
+- **Zone Settings**: Domain configuration
+
+Cloudflare is DNS-only: it no longer proxies or inspects cluster traffic.
+The former Cloudflare Tunnel and its firewall rules are being decommissioned.
 
 ## 🔐 Secrets Management
 
