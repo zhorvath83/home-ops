@@ -124,9 +124,8 @@ spec:
       name: envoy-external
   # Required, not optional: a connection without the header is refused.
   proxyProtocol: {}
-  # TEMPORARY: experiment while off-LAN — revert or settle after the access-log check.
-  # xForwardedFor (numTrustedHops 0 included) trusts the rightmost client-sent XFF entry. This header is
-  # stripped by earlyRequestHeaders before detection runs, so detection and geoip fall back to the PROXY source.
+  # Client IP = PROXY v2 source. xForwardedFor (numTrustedHops 0 included) would trust the rightmost
+  # client-sent XFF entry, and no clientIPDetection broke geo; earlyRequestHeaders stamps this header first.
   clientIPDetection:
     customHeader:
       name: x-home-ops-client-ip
@@ -138,14 +137,21 @@ spec:
     # Strip client-supplied identity headers before route matching and auth,
     # so only the auth layer can set them (header-injection spoofing guard).
     earlyRequestHeaders:
+      # Runs before IP detection: overwrite any client copy with the PROXY v2 source, so detection, geo,
+      # CrowdSec and the apps all see the real client and a single-entry XFF.
+      set:
+        - name: x-home-ops-client-ip
+          value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+        - name: X-Forwarded-For
+          value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
       remove:
         - Remote-User
         - Remote-Email
         - Remote-Groups
         - Remote-Name
         - Remote-Sub
-        # clientIPDetection.customHeader: never let a client supply it.
-        - x-home-ops-client-ip
+        # The bouncer falls back to X-Real-IP when XFF is empty.
+        - X-Real-IP
         # The geoip filter sets these only on a lookup hit; a client-sent copy would match RBAC on a miss.
         - x-eg-internal-geoip-country
         - x-eg-internal-geoip-region
