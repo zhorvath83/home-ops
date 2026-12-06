@@ -99,7 +99,11 @@ Internal clients use split DNS instead of the tunnel path:
 - the home router DNS conditionally forwards lookups to `k8s-gateway`
 - internal clients therefore resolve app hostnames to the `envoy-internal` VIP and reach services directly on the LAN
 
-Most HTTPRoutes attach only to `envoy-internal`; the few public ones also attach to `envoy-external`, where Pocket ID is the only identity gate.
+Most HTTPRoutes attach only to `envoy-internal`; the few public ones (Grafana among them) also attach to `envoy-external`.
+There, every request passes a Hungary-only geo gate, CrowdSec (bouncer + AppSec WAF) and a per-client rate limit,
+and Pocket ID is the only identity gate. Apps that speak OIDC themselves have their local password, signup and reset
+paths denied at the route; the route auth guard (`provision/pocket-id/lint.sh`) enforces this in pre-commit and CI.
+Admin consoles that can switch off protection, such as the CrowdSec web UI, stay LAN-only.
 
 See [basic-memory/docs/areas/networking.md](basic-memory/docs/areas/networking.md) for the current routing and split-DNS model.
 
