@@ -246,3 +246,11 @@ Full re-verification against the repo at HEAD and the live cluster, closing the 
 - [observation] [auth] `homepage` is now a `gateway-oidc` consumer (`ks.yaml` components + `APP: homepage`, `APP_SUBDOMAIN: dash`, `dependsOn` security/pocket-id), with app auth off. This supersedes the 2026-08-15 "native OIDC client" observation above.
 - [observation] [gotcha] The kubelet probe `Host: localhost:3000` header is still required: host validation (`HOMEPAGE_ALLOWED_HOSTS`) rejects the pod IP even with auth off.
 - relates_to [[homepage-gateway-oidc]]
+
+## Update — 2026-12-06: grafana public (outside this area), R8 framework go
+
+- [observation] [exposure] observability/grafana, which is outside this area's inventory, now attaches to envoy-external as well (c94fb8ff8). The in-area membership above (7 apps with an envoy-external parent) is unchanged. Cluster-wide, envoy-external carries eleven public hosts. Details: [[networking]] and [[iam]] (Update 2026-12-06).
+- [observation] [onboarding] A gate: native app on envoy-external may now declare `framework: go` in provision/pocket-id/clients.yaml (route guard R8, 54c7e1a0a). Probes are the path and its trailing slash, so a `RegularExpression` like `/login/?` or a segment-wise `PathPrefix` covers it. Pick the framework from the app's router source, not its language alone.
+- [observation] [pattern] Grafana's route is a reference for publishing a native-OIDC app that keeps a local service account. Its deny rule answers 403 for any `Authorization: Basic` header (any case), `POST /login/?`, the signup, invite and password-reset APIs, and an unauthenticated `/metrics`. The pod also carries `ingress.home.arpa/allow-gateway-external`, without which the external gateway is dropped by the CCNP model.
+- [observation] crowdsec-web-ui (outside this area) stays LAN-only; its password login is pinned off in config (363a9335c).
+- [observation] [verify-status] verified_at deliberately NOT bumped; only the claims above were verified 2026-12-06.
