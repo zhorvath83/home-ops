@@ -1,6 +1,20 @@
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  // Renovate cannot detect a Forgejo instance from this hostname; without it the towonel release notes are not fetched.
+  hostRules: [
+    {
+      matchHost: "git.ow-ops.eu",
+      hostType: "forgejo",
+    },
+  ],
   packageRules: [
+    {
+      // The codeberg.org repo stopped publishing releases at v1.6.1; upstream releases live on git.ow-ops.eu.
+      description: "Release notes for towonel (agent chart + image)",
+      matchPackageNames: ["/towonel/"],
+      sourceUrl: "https://git.ow-ops.eu/towonel/towonel",
+      changelogUrl: "https://git.ow-ops.eu/towonel/towonel/releases",
+    },
     {
       description: "Changelog URL for Cloudflared",
       matchDatasources: ["docker"],
