@@ -273,8 +273,18 @@ A `recyclarr sync` rewrites live *arr state (profiles, CFs, scores) and is not r
   (`ReloadableLogger.cs:23` template).
 - [fact] 9.0.0 with redirected stdout runs the CLI in log mode (no tables, no preview tree); fixed on
   master (#1073, unreleased). Use `kubectl exec -it` for `--preview`.
-- [followup] First v9 run: confirm no OOM at 512Mi, SQP-1 language = Any, and diff effective scores —
-  v9 fixed a CF-group score precedence bug that may change totals.
+- [verified] First v9 run 2026-12-06 (manual Job from the CronJob, 18:06 UTC): exit 0 in 9s, no OOM,
+  both instances `Succeeded; changes: none`, no WRN/ERR diagnostics. `changes: none` proves SQP-1 is
+  already language Any (a language diff counts as a profile change, `RadarrQualityProfileFields.cs:62`
+  -> `QualityProfileStatCalculator.cs:56`) and that the v9 CF-group score-precedence fix changed no score.
+  Peak memory unknown: the pod lived shorter than the Prometheus scrape interval.
+- [fact] 9.0.0 log mode prints only the per-instance summary + diagnostics; the per-pipeline detail
+  is in the ephemeral server's `/tmp/logs/server/*.log`, lost with the pod. Expected to improve with
+  the unreleased #1073 (normal output when stdout is not a terminal).
+- [pitfall] `kubectl create job --from=cronjob/recyclarr` owns the Job by the CronJob, so the
+  cronjob-controller emits a harmless `UnexpectedJob` warning; delete the manual Job afterwards.
+  The stale failed Job had to be deleted by hand: with `failedJobsHistory: 1` it would otherwise keep
+  `KubeJobFailed` firing until the next failure.
 - [followup] Radarr `[Unwanted] Unwanted Formats SQP` auto-adds `No-RlsGroup` (ae9b7c9e…, -10000), not
   in the -60000 override list, so a group-less HUN release nets positive. Decide whether deliberate.
 - [followup] A 0-byte `/config/fix-radarr-language.sh` subPath stub remains on the PVC; harmless.
