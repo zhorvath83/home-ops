@@ -22,7 +22,6 @@ spec:
             name: external-dns-secret
             key: api-token
     extraArgs:
-      - --cloudflare-proxied
       - --gateway-name=envoy-external
     policy: sync
     sources:

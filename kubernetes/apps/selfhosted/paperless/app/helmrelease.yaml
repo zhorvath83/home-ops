@@ -49,10 +49,8 @@ spec:
               # Only the failed-login log reads this, via python-ipware positional string prefixes:
               # a CIDR never matches, so it logs no IP rather than a client-chosen one (intended).
               PAPERLESS_TRUSTED_PROXIES: "${POD_CIDR}"
-              # ALLAUTH_TRUSTED_PROXY_COUNT is a hop COUNT, not a CIDR list: paperless defaults it
-              # to len(PAPERLESS_TRUSTED_PROXIES)=2, but the LAN path carries 1 XFF entry -> login 500.
-              # count=1 fixes LAN (true client IP); external (2 entries) still logs in, but its allauth
-              # rate-limit/audit key collapses to the tunnel peer (no password login exists; fix pending a live XFF measurement).
+              # A hop COUNT, not a CIDR list: both gateways append the real client as the rightmost XFF
+              # entry (external via PROXY v2), so 1 selects it; a higher count 500s the LAN login.
               PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT: "1"
               # Date parsing (Hungarian format: év.hónap.nap)
               PAPERLESS_DATE_ORDER: "YMD"

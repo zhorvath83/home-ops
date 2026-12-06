@@ -35,7 +35,8 @@ spec:
     controllers:
       cloudflare-tunnel:
         type: deployment
-        replicas: 1
+        # Parked after the towonel cutover; scale to 1 for the rollback window (D5), removed in Phase 5b.
+        replicas: 0
         strategy: RollingUpdate
         annotations:
           reloader.stakater.com/auto: "true"

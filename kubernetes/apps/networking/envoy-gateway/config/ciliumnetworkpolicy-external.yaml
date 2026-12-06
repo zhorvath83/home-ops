@@ -10,14 +10,12 @@ spec:
       app.kubernetes.io/name: envoy
       gateway.envoyproxy.io/owning-gateway-name: envoy-external
   ingress:
-    # HTTP and HTTPS listener traffic. envoy-external is the Cloudflare tunnel
-    # target, but the source is the cloudflared pod inside the cluster, not the
-    # public internet directly. Allow only that pod plus generic cluster pods
-    # so the surface stays narrow.
+    # Trust anchor for the PROXY v2 client IP: whoever reaches these ports can claim any client address,
+    # so only the towonel agent may. Never widen.
     - fromEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: networking
-            app.kubernetes.io/name: cloudflare-tunnel
+            app.kubernetes.io/name: towonel-agent
       toPorts:
         - ports:
             - port: "10080"

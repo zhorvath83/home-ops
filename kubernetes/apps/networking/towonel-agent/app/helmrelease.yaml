@@ -12,12 +12,11 @@ spec:
   values:
     agent:
       logLevel: info
-      # Pre-cutover smoke test: CNP/envoy-external still admits only cloudflared, so this proves
-      # DNS -> edge -> agent and ends in a dropped origin connect (decision A); replaced at the cutover.
+      # PROXY v2 carries the client IP; envoy-external requires it and trusts no XFF.
       services:
-        - hostname: "tw-smoke.${PUBLIC_DOMAIN}"
+        - hostname: "*.${PUBLIC_DOMAIN}"
           origin: envoy-external.networking.svc.cluster.local:443
-          proxy_protocol: none
+          proxy_protocol: v2
       inviteTokenSecret:
         name: towonel-agent-secret
     defaultPodOptions:
