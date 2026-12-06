@@ -470,4 +470,4 @@ Source: all 70 releases via the git.ow-ops.eu Forgejo API (2026-12-06). Mapped a
 
 - [decision] 2026-12-06 (owner): Phase 0 #1 (cross-tenant precedence), #6 (version policy) and #9 (failover repointing) are dropped — not asked, accepted as unknowns. Phase 0 is closed.
 - [verified] 2026-12-06 D9 live: envoy-internal Service exposes only 80/TCP + 443/TCP (no UDP 443); CTP envoy-internal + envoy-external Accepted with no http3; EnvoyPatchPolicy envoy-internal/external Accepted + Programmed. Phase 2b live check covered by P12 (pocket-id real IPs). Phase 3 S3' superseded by the live cutover (agent → envoy-external traffic flowing).
-- [open] AC9 negative test (wrong cosign key blocks the upgrade without an outage) — not run yet.
+- [decision] AC9 negative test (wrong cosign key blocks the upgrade without an outage) DROPPED by the owner 2026-12-06; the positive path is proven live (OCIRepository `SourceVerified=True`).
