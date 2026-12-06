@@ -55,7 +55,7 @@ home-ops
 │   ├── talos/        # Talos machine config templates
 │   └── volsync/      # backup plane helpers
 ├── provision/        # provider-facing infrastructure (Terraform)
-│   ├── cloudflare/   # DNS, Tunnel, WAF, zone settings
+│   ├── cloudflare/   # DNS, zone settings (legacy Tunnel + WAF until decommission)
 │   ├── ovh/          # S3 backup storage
 │   ├── pocket-id/    # OIDC clients and groups in the cluster IdP
 │   ├── openmediavault/
@@ -237,7 +237,7 @@ Platform areas:
 | Area | Read before you… | Covers |
 |---|---|---|
 | `docs/areas/flux-gitops` | Touch Flux wiring, root Kustomization, shared HelmRelease defaults, dependency ordering, alerting | Flux Operator + FluxInstance, cluster-apps root Kustomization, shared HelmRelease defaults, Pushover alerting |
-| `docs/areas/networking` | Add ingress/HTTPRoute, change Gateway/Tunnel/ExternalDNS/Cilium L2 exposure | Envoy Gateway split (external/internal), Cloudflare Tunnel, ExternalDNS, k8s-gateway, Cilium L2 IPAM |
+| `docs/areas/networking` | Add ingress/HTTPRoute, change Gateway/towonel/ExternalDNS/Cilium L2 exposure | Envoy Gateway split (external/internal), towonel public edge, ExternalDNS, k8s-gateway, Cilium L2 IPAM |
 | `docs/areas/external-secrets` | Create/modify an ExternalSecret, ClusterSecretStore, or 1Password Connect flow | ESO + 1Password Connect + ClusterSecretStore, bootstrap secret flow |
 | `docs/areas/talos-cluster` | Edit Talos machine config, node overrides, schematic, or op-inject bootstrap | single control-plane Talos node, machine config templating, op-inject flow |
 | `docs/areas/volsync-backup` | Wire PVC backup/restore, change schedule/jitter/retention/Kopia maintenance | VolSync + Kopia for PVC backups, jitter policy, KopiaMaintenance, per-app component |
@@ -249,7 +249,7 @@ Provisioning areas:
 
 | Area | Read before you… | Covers |
 |---|---|---|
-| `docs/areas/cloudflare` | Modify Cloudflare zone/tunnel/mail DNS/WAF (Terraform) | zone, tunnel, mail-stack DNS, WAF |
+| `docs/areas/cloudflare` | Modify Cloudflare zone/DNS/mail DNS (Terraform) | zone, DNS-only records (towonel edge target), mail-stack DNS; legacy tunnel + WAF until decommission |
 | `docs/areas/ovh-storage` | Modify OVH S3 buckets, object-store user, or S3 policy (Terraform) | S3 buckets, object-store user, S3 policy, 1Password sync |
 
 Application area:
