@@ -54,7 +54,7 @@ resource "cloudflare_dns_record" "caa_issuewild_le" {
 }
 
 #
-# towonel edge (TLS passthrough): the ExternalDNS target; `external` stays the Cloudflare tunnel for the rollback window
+# towonel edge (TLS passthrough): the ExternalDNS target for every public hostname
 #
 resource "cloudflare_dns_record" "towonel_edge" {
   zone_id = local.cf_zone_id
