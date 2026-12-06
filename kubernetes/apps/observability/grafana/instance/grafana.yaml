@@ -59,7 +59,7 @@ spec:
     snapshots:
       enabled: "false"
     server:
-      root_url: "https://grafana.${PUBLIC_DOMAIN}"
+      root_url: "https://mon.${PUBLIC_DOMAIN}"
       enable_gzip: "true"
   disableDefaultAdminSecret: true
   disableDefaultSecurityContext: All

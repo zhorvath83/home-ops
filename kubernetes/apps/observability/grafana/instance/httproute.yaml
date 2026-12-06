@@ -11,7 +11,7 @@ metadata:
     gethomepage.dev/icon: grafana.svg
 spec:
   hostnames:
-    - "grafana.${PUBLIC_DOMAIN}"
+    - "mon.${PUBLIC_DOMAIN}"
   parentRefs:
     - name: envoy-external
       namespace: networking

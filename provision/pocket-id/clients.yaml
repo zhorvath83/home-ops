@@ -99,7 +99,7 @@ clients:
   grafana:
     friendly_name: Grafana
     gate: native
-    subdomain: grafana
+    subdomain: mon
     callback_path: /login/generic_oauth
     groups:
       - infra_admins
