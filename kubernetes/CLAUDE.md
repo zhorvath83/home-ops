@@ -45,7 +45,7 @@ Treat everything under `kubernetes/` as desired state for Flux, not as an impera
 
 ## Cross-Cutting Platform Facts
 
-- Gateway API with Envoy Gateway is the active ingress model, split between `envoy-external` (Cloudflare Tunnel) and `envoy-internal` (LAN VIP). `k8s-gateway` provides LAN split DNS for the public domain.
+- Gateway API with Envoy Gateway is the active ingress model, split between `envoy-external` (public, behind the towonel TLS-passthrough agent) and `envoy-internal` (LAN VIP). `k8s-gateway` provides LAN split DNS for the public domain.
 - External Secrets with the `onepassword-connect` ClusterSecretStore is the only standard for app-managed secrets.
 - App PVC backups use the shared `components/volsync/` component (VolSync + Kopia + OVH Object Storage).
 - File-level backups for shared user data, documents, and media use the `resticprofile` workload (OVH Object Storage); Backrest is the browsing surface.
