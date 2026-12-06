@@ -65,6 +65,8 @@ spec:
               CONFIG_AUTH_OIDC_GROUPS_CLAIM: groups
               CONFIG_AUTH_OIDC_ADMIN_GROUPS_0: infra_admins
               CONFIG_AUTH_OIDC_UNMATCHED_ROLE: deny
+              # Pins the UI toggle; the app keeps password login only if OIDC is off and no admin passkey exists.
+              CONFIG_AUTH_PASSWORD_LOGIN_ENABLED: "false"
             envFrom:
               - secretRef:
                   name: crowdsec-web-ui-secret
