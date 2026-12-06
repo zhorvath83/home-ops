@@ -1,6 +1,8 @@
 locals {
   domain_name = var.CF_DOMAIN_NAME
   cf_zone_id  = cloudflare_zone.domain.id
+  # Regional failover is a change of this value alone (edge-na / edge-apac).
+  towonel_edge = "edge-eu.towonel.dev"
 }
 
 #
@@ -49,6 +51,28 @@ resource "cloudflare_dns_record" "caa_issuewild_le" {
     tag   = "issuewild"
     value = "letsencrypt.org"
   }
+}
+
+#
+# towonel edge (TLS passthrough): ExternalDNS targets `edge` after the cutover; `external` stays the Cloudflare tunnel until then
+#
+resource "cloudflare_dns_record" "towonel_edge" {
+  zone_id = local.cf_zone_id
+  name    = "edge"
+  type    = "CNAME"
+  content = local.towonel_edge
+  proxied = false
+  ttl     = 60
+}
+
+# Pre-cutover smoke test; remove after the cutover
+resource "cloudflare_dns_record" "towonel_smoke" {
+  zone_id = local.cf_zone_id
+  name    = "tw-smoke"
+  type    = "CNAME"
+  content = local.towonel_edge
+  proxied = false
+  ttl     = 60
 }
 
 resource "cloudflare_dns_record" "www" {
