@@ -8,7 +8,7 @@ resources:
 generatorOptions:
   disableNameSuffixHash: true
   annotations:
-    kustomize.toolkit.fluxcd.io/substitute: disabled # scripts carry shell ${VAR}; skip Flux envsubst
+    kustomize.toolkit.fluxcd.io/substitute: disabled # config files are literal ($schema, !env_var); skip Flux envsubst
 configMapGenerator:
   - name: recyclarr-config
     files:
@@ -22,4 +22,3 @@ configMapGenerator:
       - radarr-not-hungarian-or-original.json=config/custom-formats/radarr/not-hungarian-or-original.json
       - radarr-remux.json=config/custom-formats/radarr/remux.json
       - radarr-bluray.json=config/custom-formats/radarr/bluray.json
-      - fix-radarr-language.sh=config/scripts/fix-radarr-language.sh

@@ -1,5 +1,5 @@
 ---
-# yaml-language-server: $schema=https://schemas.recyclarr.dev/v8/config-schema.json
+# yaml-language-server: $schema=https://schemas.recyclarr.dev/v9/config-schema.json
 # recyclarr sync for Sonarr + Radarr — priority order HUN dub > quality > size.
 #
 # THIS FILE is authoritative for what runs: every score, cap and quality below is applied verbatim
@@ -330,6 +330,9 @@ radarr:
         # groups are added); lower to 0 so an untagged non-HUN release stays available as
         # fallback. Junk is rejected by the -35000 vetoes below, not by this floor.
         min_format_score: 0
+        # The guide sets "Original", which hard-rejects every HUN dub of a foreign film before
+        # scoring. "Any" lets the Hungarian CF score it; third-language dubs are vetoed by a CF.
+        language: Any
         upgrade:
           allowed: true
           until_quality: HD-UHD
@@ -401,7 +404,7 @@ radarr:
           - trash_id: 5128baeb2b081b72126bc8482b2a86a0
             score: -5000
       # Block third-language dubs: only HUN or Original wanted. Replaces the hard "Original"
-      # language gate (reconciled to "Any" by fix-radarr-language.sh) so non-HUN dubs are vetoed.
+      # language gate (profile `language: Any` above) so non-HUN dubs are vetoed.
       - trash_ids:
           - home-ops-not-hungarian-or-original
         assign_scores_to:

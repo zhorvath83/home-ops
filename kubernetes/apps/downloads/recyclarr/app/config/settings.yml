@@ -1,5 +1,5 @@
 ---
-# Local custom-format resource providers (recyclarr v8): loads the Hungarian
+# Local custom-format resource providers: loads the Hungarian
 # language CF from the per-service folders below so it can be scored in recyclarr.yml.
 resource_providers:
   - name: hungarian-cfs-sonarr

@@ -33,9 +33,10 @@ spec:
           concurrencyPolicy: Forbid
           failedJobsHistory: 1
           successfulJobsHistory: 1
-        # sync runs as init so the language fix starts only after a successful sync
-        initContainers:
-          sync:
+          # v9 has no startup or git-fetch timeout; a hung run would block every later one under Forbid
+          activeDeadlineSeconds: 900
+        containers:
+          app:
             image:
               repository: ghcr.io/recyclarr/recyclarr
               tag: 9.0.0@sha256:4973d11b18b5ef09fb226f4161eecb16434ff7e6b43c56d50fceb52fb22c66c7
@@ -45,6 +46,8 @@ spec:
               - recyclarr
               - sync
             env:
+              # the image points the CLI at a resident server; empty makes sync start its own one-shot server
+              RECYCLARR_SERVER_URL: ""
               RECYCLARR_DATA_DIR: /tmp
               SONARR_API_KEY:
                 valueFrom:
@@ -59,36 +62,10 @@ spec:
             resources:
               requests:
                 cpu: 5m
-                memory: 36Mi
-              limits:
                 memory: 128Mi
-            securityContext:
-              privileged: false
-              allowPrivilegeEscalation: false
-              readOnlyRootFilesystem: true
-              capabilities: {drop: ["ALL"]}
-        containers:
-          app:
-            image:
-              # renovate: datasource=docker depName=alpine/k8s
-              repository: alpine/k8s
-              tag: 1.37.3@sha256:9395d154a03d7d610c81bb2e57ada36077ef303f0b32e004eb8ef71a237ac6dc
-            command:
-              - /bin/bash
-            args:
-              - /config/fix-radarr-language.sh
-            env:
-              RADARR_API_KEY:
-                valueFrom:
-                  secretKeyRef:
-                    name: recyclarr-secret
-                    key: RADARR_API_KEY
-            resources:
-              requests:
-                cpu: 5m
-                memory: 16Mi
+              # CLI and server are two .NET processes; upstream measured ~280Mi peak for the server alone
               limits:
-                memory: 64Mi
+                memory: 512Mi
             securityContext:
               privileged: false
               allowPrivilegeEscalation: false
@@ -126,5 +103,3 @@ spec:
             subPath: radarr-remux.json
           - path: /config/custom-formats/radarr/bluray.json
             subPath: radarr-bluray.json
-          - path: /config/fix-radarr-language.sh
-            subPath: fix-radarr-language.sh
