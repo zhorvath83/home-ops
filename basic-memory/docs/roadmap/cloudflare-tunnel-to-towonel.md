@@ -291,7 +291,7 @@ Goal: no unused manifest, config or stale documentation detail left behind by th
      - [ ] Cloudflare zone settings http3 / 0rtt: proxy-only, removed with the Phase 5b zone_settings review
    - Audited clean on 2026-12-02: every Cloudflare Terraform variable, tfvars key, .env key and local is referenced; no manifest in kubernetes/apps/networking is missing from its kustomization.yaml; echo-server stays (Pocket ID client, P7 OIDC test).
 3. Basic Memory (current-state notes only): docs/areas/networking, cloudflare, iam, k8s-workloads (exposure model) re-verified and `verified_at` bumped; open roadmaps that assume the tunnel ([[cloudflare-api-token-migration]], [[jellyfin-family-access]], egress-fqdn-allowlisting) updated or closed. Progress notes and ADRs are historical records: not rewritten — a superseded ADR gets a `superseded_by` relation instead.
-4. README.md is human-owned (Hungarian): list the stale passages and ask before editing.
+4. README.md is human-owned (Hungarian): list the stale passages and ask before editing. DONE 2026-12-06 at the owner's request (bd83954b8): the ingress model, the components list and the Cloudflare section describe towonel + DNS-only Cloudflare; the tunnel and its firewall rules are named as being decommissioned. Phase 6 only re-checks that wording once Phase 5b lands.
 Exit: the step 1 grep returns only justified historical hits; `just cloudflare plan` empty; flux-local / pre-commit green; BM area notes re-verified.
 
 ## Observability & operations
