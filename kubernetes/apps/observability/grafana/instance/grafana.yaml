@@ -17,6 +17,9 @@ spec:
       # OIDC-only for humans: hide the local login form. The admin credential stays as the
       # grafana-operator provisioning credential (in-cluster API), not a human login path.
       disable_login_form: "true"
+    # Drops version + commit from the unauthenticated /api/health on the public route.
+    auth.anonymous:
+      hide_version: "true"
     # grafana.ini [auth.generic_oauth] is a dotted section name → first-level key under config.
     auth.generic_oauth:
       enabled: "true"
