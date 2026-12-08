@@ -34,8 +34,6 @@ spec:
       role_attribute_path: "contains(groups[*], 'infra_admins') && 'Admin' || 'None'"
       role_attribute_strict: "true"
       skip_org_role_sync: "false"
-    date_formats:
-      use_browser_locale: "true"
     log:
       mode: console
     metrics:
