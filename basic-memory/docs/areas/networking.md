@@ -514,3 +514,13 @@ Executed from [[onprem-geoip-country-filter]] (roadmap), phases 0–5, directly 
 - [observation] Head sections (frontmatter, Summary, Components, Claims, Drift Risk, Gaps, Relations) rewritten to the post-cutover state: towonel public path, directSourceIP on both gateways, no HTTP/3 anywhere, envoy v1.40.2 / EG v1.10.0, ExternalDNS target edge.${PUBLIC_DOMAIN}, cloudflare-tunnel at 0 replicas, the extended ValidatingAdmissionPolicy (gateway attachment + mergeType, 3f0b1f884). Dated updates above are history and keep their original wording.
 - [resolved] The 2026-07-28 gap "a VAP could reject a route-level SecurityPolicy without mergeType" is closed by 3f0b1f884.
 - [observation] Live on 2026-12-06: all networking deployments Ready at 1/1 except cloudflare-tunnel (0); envoy-internal Service exposes 80/443 TCP only; both Gateways Programmed.
+
+## Update — 2026-12-08: geo-gate dashboard review
+
+- [fact] Full review of `envoy-external-geo-gate.json` (commit c0e55b6b6): all 17 Prometheus targets and 4 LogsQL tables returned live data; no broken panel.
+- [fact] New "Geo denials by country" table (id 19, `... | stats by (geo_country) count() hits`) replaces the vmui drill-down hint; 7d top on 2026-12-08: HK 2669, US 1605, FR 1169.
+- [fact] New "Rate-limited requests per 15m" panel (id 20) from `envoy_http_local_rate_limit_rate_limited`; the metric has no host label, so the per-host view stays in LogsQL (`response_code_details:local_rate_limited`).
+- [fact] Every log table hides `detected_level`: the VictoriaLogs plugin derives it from a `level` field the Envoy access log lacks, so it was always `unknown`.
+- [observation] `envoy_http_rbac_denied` also counts the flux-webhook route rule (GitHub ranges); panel descriptions say so.
+- [resolved] The 2026-11-17 corrupted `response_code_details` prefix is gone: the 7d breakdown to 2026-12-08 shows only clean `rbac_access_denied_matched_policy[DENY]` (10014). It was the responseOverride use-after-free; the regex filter stays harmless.
+- [observation] All 47 `ext_authz_denied` (CrowdSec) in the same 7d came from HU clients (mealie, homepage, grafana, idm, echo) — investigated separately.

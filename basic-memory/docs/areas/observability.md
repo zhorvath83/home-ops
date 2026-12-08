@@ -386,3 +386,7 @@ Implements [[grafana-victorialogs-datasource]]; supersedes D13 of [[grafana-oper
 - [decision] The Grafana hostname is `mon.${PUBLIC_DOMAIN}`, not `grafana.`: a public subdomain should not name the software behind it (commit b306302b7). Changed: HTTPRoute hostname, `server.root_url` in grafana.yaml, `subdomain` in provision/pocket-id/clients.yaml.
 - [fact] The external gateway serves the `*.${PUBLIC_DOMAIN}` wildcard certificate, so neither name appears in CT logs; only the DNS record exposes the hostname.
 - [verified] 2026-12-06, live: HTTPRoute hostname mon.*, Flux at b306302b; /login/generic_oauth 302 to idm with client_id=grafana, PKCE S256 and redirect_uri on mon.
+
+## Update — 2026-12-08: Grafana 24-hour date formats
+
+- [fact] `grafana.ini` no longer sets `date_formats.use_browser_locale: true` (commit 0c8578fc5). It rendered timestamps in the browser locale (12-hour AM/PM on en-US); Grafana's defaults are ISO 24-hour (`YYYY-MM-DD HH:mm:ss`).
