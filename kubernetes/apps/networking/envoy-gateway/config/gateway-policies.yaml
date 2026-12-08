@@ -163,6 +163,11 @@ spec:
           value: max-age=63072000; includeSubDomains
         - name: x-content-type-options
           value: nosniff
+      # Upstream stack/version fingerprints (granian, uvicorn, Express, Rails).
+      remove:
+        - server
+        - x-powered-by
+        - x-runtime
       # CSP is frame-ancestors only. self not none: paperless frames its own preview; WebAuthn stays at self.
       addIfAbsent:
         - name: referrer-policy
@@ -234,6 +239,11 @@ spec:
           value: max-age=63072000; includeSubDomains
         - name: x-content-type-options
           value: nosniff
+      # Upstream stack/version fingerprints (granian, uvicorn, Express, Rails).
+      remove:
+        - server
+        - x-powered-by
+        - x-runtime
       # CSP is frame-ancestors only. self not none: paperless frames its own preview; WebAuthn stays at self.
       addIfAbsent:
         - name: referrer-policy
