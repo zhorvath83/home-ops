@@ -912,14 +912,14 @@
       "type": "timeseries",
       "id": 13,
       "title": "Geo denials per 15m",
-      "description": "Requests denied by the HU-only gate (non-HU or unknown client IP). Since the Cloudflare country rule was removed (2026-11-14), foreign scanners land here; spikes are normal. Drill down in vmui: response_code_details:rbac_access_denied* | stats by (geo_country) count().",
+      "description": "Requests denied by envoy-external RBAC: the HU-only gate (non-HU or unknown client IP) plus the flux-webhook GitHub-ranges rule. Since the Cloudflare country rule was removed (2026-11-14), foreign scanners land here; spikes are normal. Per country, host and source: the tables below.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
       "gridPos": {
         "h": 8,
-        "w": 24,
+        "w": 12,
         "x": 0,
         "y": 24
       },
@@ -972,6 +972,73 @@
       }
     },
     {
+      "type": "timeseries",
+      "id": 20,
+      "title": "Rate-limited requests per 15m",
+      "description": "Requests refused with 429 by the per-client local rate limit (envoy BTP tiers). Per host in VictoriaLogs: response_code_details:local_rate_limited | stats by (\":authority\") count().",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(envoy_http_local_rate_limit_rate_limited{namespace=\"networking\", pod=~\"envoy-external-.*\"}[15m]))",
+          "legendFormat": "rate limited",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
       "type": "row",
       "id": 14,
       "title": "Denied requests (log)",
@@ -988,7 +1055,7 @@
       "type": "table",
       "id": 15,
       "title": "Geo-denied requests",
-      "description": "Per-request list of HU-gate denials in the dashboard time range (newest 500). The regex also catches the access-log lines whose response_code_details prefix is corrupted.",
+      "description": "Per-request list of RBAC denials (HU-only gate and the flux-webhook GitHub-ranges rule) in the dashboard time range, newest 500.",
       "datasource": {
         "type": "victoriametrics-logs-datasource",
         "uid": "${vl}"
@@ -1029,7 +1096,8 @@
               "labels": true,
               "streams": true,
               "streamId": true,
-              "_time": true
+              "_time": true,
+              "detected_level": true
             },
             "renameByName": {
               "downstream_remote_address": "Client",
@@ -1068,6 +1136,79 @@
     },
     {
       "type": "table",
+      "id": 19,
+      "title": "Geo denials by country",
+      "description": "Geo denials per country; an empty country is a client IP missing from the GeoLite2 database.",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "${vl}"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 6,
+        "x": 0,
+        "y": 45
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "${vl}"
+          },
+          "expr": "kubernetes.pod_name:envoy-external* response_code_details:~\"denied_matched_policy\" | stats by (geo_country) count() hits | sort by (hits desc) | limit 20",
+          "queryType": "instant",
+          "refId": "A"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": false,
+            "keepTime": false
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Line": true,
+              "id": true,
+              "labels": true,
+              "streams": true,
+              "streamId": true,
+              "_time": true,
+              "Time": true,
+              "detected_level": true
+            },
+            "renameByName": {
+              "geo_country": "Country",
+              "hits": "Hits"
+            },
+            "indexByName": {
+              "geo_country": 0,
+              "hits": 1
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "type": "table",
       "id": 18,
       "title": "Geo denials by host",
       "description": "Geo denials per host (lowercased, port stripped).",
@@ -1077,8 +1218,8 @@
       },
       "gridPos": {
         "h": 10,
-        "w": 8,
-        "x": 0,
+        "w": 6,
+        "x": 6,
         "y": 45
       },
       "targets": [
@@ -1112,7 +1253,8 @@
               "streams": true,
               "streamId": true,
               "_time": true,
-              "Time": true
+              "Time": true,
+              "detected_level": true
             },
             "renameByName": {
               "host": "Host",
@@ -1149,8 +1291,8 @@
       },
       "gridPos": {
         "h": 10,
-        "w": 16,
-        "x": 8,
+        "w": 12,
+        "x": 12,
         "y": 45
       },
       "targets": [
@@ -1184,7 +1326,8 @@
               "streams": true,
               "streamId": true,
               "_time": true,
-              "Time": true
+              "Time": true,
+              "detected_level": true
             },
             "renameByName": {
               "ip": "Client IP",
@@ -1259,7 +1402,8 @@
               "labels": true,
               "streams": true,
               "streamId": true,
-              "_time": true
+              "_time": true,
+              "detected_level": true
             },
             "renameByName": {
               "downstream_remote_address": "Client",
