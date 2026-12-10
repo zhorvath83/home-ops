@@ -71,6 +71,29 @@ spec:
                 - __name__
               regex: "hubble_port_distribution_total"
               action: drop
+      # Policy-denied flows as JSON on stdout -> vlagent -> VictoriaLogs: keeps ports past the relay ring buffer.
+      export:
+        static:
+          enabled: true
+          filePath: stdout
+          allowList:
+            - '{"verdict":["DROPPED"],"drop_reason_desc":["POLICY_DENIED"]}'
+          denyList:
+            # towonel (iroh) probes the edge's private candidates ~150k/day; mirrors the hubble-policy-deny.yaml exclusion.
+            - '{"source_pod":["networking/towonel-agent-"],"protocol":["udp"],"destination_ip":["10.0.0.0/8"]}'
+          fieldMask:
+            - time
+            - verdict
+            - drop_reason_desc
+            - traffic_direction
+            - IP
+            - l4
+            - source.namespace
+            - source.pod_name
+            - destination.namespace
+            - destination.pod_name
+            - egress_denied_by
+            - ingress_denied_by
     ipam:
       mode: kubernetes
     ipv4NativeRoutingCIDR: ${POD_CIDR}
