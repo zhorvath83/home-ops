@@ -218,6 +218,15 @@ contents: |
   rsize=1048576
   wsize=1048576
 ---
+# Weekly fstrim + online xfs_scrub of the NVMe volumes (default in freshly generated 1.14 configs).
+apiVersion: v1alpha1
+kind: FilesystemTrimConfig
+interval: 168h0m0s
+---
+apiVersion: v1alpha1
+kind: FilesystemScrubConfig
+interval: 168h0m0s
+---
 apiVersion: v1alpha1
 kind: WatchdogTimerConfig
 device: /dev/watchdog0
