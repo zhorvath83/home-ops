@@ -1,10 +1,11 @@
 ---
 title: cloudflare-tunnel-to-towonel
 type: roadmap
-permalink: home-ops/docs/roadmap/cloudflare-tunnel-to-towonel
+permalink: home-ops/docs/progress/cloudflare-tunnel-to-towonel
 topic: Public ingress migration — Cloudflare Tunnel (proxied) to managed towonel (TLS
   passthrough)
-status: proposed
+status: done in the repo (committed 2026-12-10); Cloudflare apply blocked by the HCP
+  Terraform incident — see hcp-terraform-incident-response
 priority: medium
 scope: 'Replace the cloudflared tunnel + proxied Cloudflare records as the public
   ingress path with the managed towonel edge (edge-eu.towonel.dev) in TLS passthrough,
@@ -33,6 +34,8 @@ related_areas:
 - iam
 - external-secrets
 - observability
+completed: '2026-12-10'
+moved_from: docs/roadmap/cloudflare-tunnel-to-towonel
 ---
 
 # Public ingress migration — Cloudflare Tunnel to managed towonel
@@ -40,7 +43,7 @@ related_areas:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Public ingress migration — Cloudflare Tunnel (proxied) to managed towonel (TLS passthrough)
-- [status] in progress — CUTOVER LIVE since 2026-12-06 (envoy-external on towonel, client-IP redesigned after the P3 incident, see the 2026-12-06 update; all Phase 4 tests done 2026-12-06 (P8 skipped by owner); D5 rollback window until 2027-01-03). Earlier: Phase 0 todo done 2026-12-05 (`*.${PUBLIC_DOMAIN}` claimed, invite expiry never, 1Password item `towonel`); Phase 1 applied 2026-12-05 (re-issuance check open)
+- [status] done in the repo, Cloudflare side BLOCKED (2026-12-10) — owner closed the item early (D5 rollback window waived). Committed to main 2026-12-10: Kubernetes removal (cloudflare-tunnel app), GitHub workflow, Renovate rules, Terraform decommission (tunnel, WAF, proxy-only settings, Universal SSL off), docs and README; 1Password tunnel_* fields deleted. NOT done: the Terraform apply — HCP Terraform is suspended after a security incident (2026-12-09), so the tunnel, the proxied `external` record, the WAF ruleset and Universal SSL are still live in Cloudflare. Next: out-of-band tunnel deletion and state recovery per [[hcp-terraform-incident-response]], then plan/apply until "No changes" and the DoH CAA check. History: in progress — CUTOVER LIVE since 2026-12-06 (envoy-external on towonel, client-IP redesigned after the P3 incident, see the 2026-12-06 update; all Phase 4 tests done 2026-12-06 (P8 skipped by owner); D5 rollback window until 2027-01-03). Earlier: Phase 0 todo done 2026-12-05 (`*.${PUBLIC_DOMAIN}` claimed, invite expiry never, 1Password item `towonel`); Phase 1 applied 2026-12-05 (re-issuance check open)
 - [priority] medium
 - [researched_at] 2026-11-14
 - [reviewed_at] 2026-12-04
@@ -281,14 +284,14 @@ Goal: no unused manifest, config or stale documentation detail left behind by th
      - [x] envoy.yaml: two commented-out `# imageRepository:` lines — 20b105edc
      - [x] CNP/envoy-external stale "plus generic cluster pods" comment (Phase 4 CNP change, de901bd29)
      - [x] ClientTrafficPolicy/envoy-external comments naming cloudflared (trust anchor, "cloudflared does not relay QUIC") — de901bd29, deb23aa45, 1b42dc28b
-     - [ ] kubernetes/apps/networking/cloudflare-tunnel/ (ks.yaml, app/: helmrelease, externalsecret, ciliumcidrgroup, kustomization) + its entry in kubernetes/apps/networking/kustomization.yaml (Phase 5b)
-     - [ ] .github/workflows/update-cloudflare-networks.yaml + .github/scripts/update_cloudflare_networks.py (Phase 5b)
-     - [ ] .renovate/changeLogs.json5 cloudflared rule + `/cloudflared/` in the .renovate/autoMerge.json5 platform list (Phase 5b)
-     - [ ] provision/cloudflare: tunnel.tf (incl. the `external` CNAME), firewall_rules.tf, delete_stale_tunnels.sh, tunnel variables in variables.tf + .env, the two `tunnel_*` notification policies, proxy-only zone settings (Phase 5b)
-     - [ ] 1Password `cloudflare` item: tunnel_* fields (Phase 5b)
-     - [ ] crowdsec-bouncer helmrelease comments naming cloudflared / CF-Connecting-IP (Phase 5b)
+     - [x] kubernetes/apps/networking/cloudflare-tunnel/ (ks.yaml, app/: helmrelease, externalsecret, ciliumcidrgroup, kustomization) + its entry in kubernetes/apps/networking/kustomization.yaml (Phase 5b)
+     - [x] .github/workflows/update-cloudflare-networks.yaml + .github/scripts/update_cloudflare_networks.py (Phase 5b)
+     - [x] .renovate/changeLogs.json5 cloudflared rule + `/cloudflared/` in the .renovate/autoMerge.json5 platform list (Phase 5b)
+     - [x] provision/cloudflare: tunnel.tf (incl. the `external` CNAME), firewall_rules.tf, delete_stale_tunnels.sh, tunnel variables in variables.tf + .env, the two `tunnel_*` notification policies, proxy-only zone settings (Phase 5b)
+     - [x] 1Password `cloudflare` item: tunnel_* fields (Phase 5b)
+     - [x] crowdsec-bouncer helmrelease comments naming cloudflared / CF-Connecting-IP (Phase 5b)
      - [x] networking CLAUDE.md guardrail: never enable http3 on envoy-external while proxyProtocol is on (D9c) — de901bd29
-     - [ ] Cloudflare zone settings http3 / 0rtt: proxy-only, removed with the Phase 5b zone_settings review
+     - [x] Cloudflare zone settings http3 / 0rtt: proxy-only, removed with the Phase 5b zone_settings review
    - Audited clean on 2026-12-02: every Cloudflare Terraform variable, tfvars key, .env key and local is referenced; no manifest in kubernetes/apps/networking is missing from its kustomization.yaml; echo-server stays (Pocket ID client, P7 OIDC test).
 3. Basic Memory (current-state notes only): docs/areas/networking, cloudflare, iam, k8s-workloads (exposure model) re-verified and `verified_at` bumped; open roadmaps that assume the tunnel ([[cloudflare-api-token-migration]], [[jellyfin-family-access]], egress-fqdn-allowlisting) updated or closed. Progress notes and ADRs are historical records: not rewritten — a superseded ADR gets a `superseded_by` relation instead.
 4. README.md is human-owned (Hungarian): list the stale passages and ask before editing. DONE 2026-12-06 at the owner's request (bd83954b8): the ingress model, the components list and the Cloudflare section describe towonel + DNS-only Cloudflare; the tunnel and its firewall rules are named as being decommissioned. Phase 6 only re-checks that wording once Phase 5b lands.
@@ -471,3 +474,34 @@ Source: all 70 releases via the git.ow-ops.eu Forgejo API (2026-12-06). Mapped a
 - [decision] 2026-12-06 (owner): Phase 0 #1 (cross-tenant precedence), #6 (version policy) and #9 (failover repointing) are dropped — not asked, accepted as unknowns. Phase 0 is closed.
 - [verified] 2026-12-06 D9 live: envoy-internal Service exposes only 80/TCP + 443/TCP (no UDP 443); CTP envoy-internal + envoy-external Accepted with no http3; EnvoyPatchPolicy envoy-internal/external Accepted + Programmed. Phase 2b live check covered by P12 (pocket-id real IPs). Phase 3 S3' superseded by the live cutover (agent → envoy-external traffic flowing).
 - [decision] AC9 negative test (wrong cosign key blocks the upgrade without an outage) DROPPED by the owner 2026-12-06; the positive path is proven live (OCIRepository `SourceVerified=True`).
+
+## Update — 2026-12-10: closed early (Phase 5a, 5b, 6)
+
+- [decision] Owner, 2026-12-10: do not wait for the D5 rollback window (until 2027-01-03); finish and close the item now. Rollback to the Cloudflare tunnel is no longer possible after this.
+- [decision] Phase 5a reduced (owner, 2026-12-10): `idm.${PUBLIC_DOMAIN}` is an ExternalDNS CNAME (idm → edge → edge-eu.towonel.dev, DoH 2026-12-10), and a CAA record cannot sit next to a CNAME, so the planned per-name idm pin is impossible under D6 (B). An apex `issuewild` pin adds almost nothing: a wildcard needs DNS-01, and whoever can write DNS can rewrite CAA too. Done instead: Universal SSL off (`cloudflare_universal_ssl_setting` enabled false in zone_settings.tf), which removes the injected comodoca/digicert/pki.goog/ssl.com issuers and leaves only `letsencrypt.org` (Phase 1 records). No accounturi pin; AC7 dropped. The D6 gap (edge operator could pass HTTP-01/TLS-ALPN-01 for a CNAME'd host under the unpinned apex `issue`) stays accepted. The clusterissuer.yaml annotation (step 5) is not needed without a pin.
+- [done] Phase 5b in the repo (not committed, owner commits): deleted kubernetes/apps/networking/cloudflare-tunnel/ (ks, helmrelease, externalsecret, CiliumCIDRGroup cloudflare, kustomization) and its networking kustomization entry; .github/workflows/update-cloudflare-networks.yaml + .github/scripts/update_cloudflare_networks.py; the cloudflared changelog rule and the `/cloudflared/` auto-merge platform entry; provision/cloudflare tunnel.tf (tunnel, 1Password write-back null_resource, proxied `external` CNAME, output), firewall_rules.tf (GitHub hooks list + zone WAF ruleset), managed_transforms.tf, delete_stale_tunnels.sh, the CF_TUNNEL_* variables and .env lines, the two tunnel_* notification policies, the now unused http + null providers and the github_ip_ranges data source.
+- [done] zone_settings.tf review: nothing is proxied any more (every record DNS-only), so every proxy-only setting left Terraform (ssl, always_use_https, min_tls_version, tls_1_3, 0rtt, http3, brotli, security_level, browser_check, challenge_ttl, privacy_pass, caching/optimization/content-protection settings, ipv6, websockets, max_upload, …) together with the bypass_cache ruleset and cloudflare_bot_management. Kept: DNSSEC. Note: removing a cloudflare_zone_setting from Terraform only drops it from state; the values stay on the zone, harmless without proxied records.
+- [done] 1Password: tunnel_name, tunnel_id, tunnel_secret deleted from item `cloudflare` (vault HomeOps) on 2026-12-10. Until the Kubernetes removal is pushed, ExternalSecret networking/cloudflare-tunnel fails to sync (replicas 0, no traffic impact; owner accepted).
+- [skipped] API token revocation: [[cloudflare-api-token-migration]] has not landed (the provider still uses the global API key), so there is no scoped token to trim.
+- [done] Phase 6 sweep: grep (excluding .git, basic-memory, .terraform) now returns only justified hits — the "Cloudflare Access is retired" guardrails (provision/cloudflare/CLAUDE.md, security-review checklist) and README.md:141 (human-owned; still says the tunnel "is being decommissioned" — owner to reword). Docs updated: root CLAUDE.md (provision tree + area table), kubernetes/apps/networking/CLAUDE.md (tunnel line removed), provision/cloudflare/CLAUDE.md (file split, DNS-only guardrail replacing the null_resource rule), skills networking-platform (SKILL, topology incl. the stale numTrustedHops/cloudflared client-IP line, change-patterns, validation), cloudflare-terraform (SKILL, layout), security-review, sre, k8s-workloads, versions-renovate.
+- [verified] terraform validate OK; pre-commit on the touched files OK; kustomize build kubernetes/apps/networking OK.
+- [open] `just cloudflare plan` + `apply` (expected: destroy tunnel, external CNAME, null_resource, list + items, WAF ruleset, 2 tunnel notification policies, managed transforms, bot management, cache ruleset, proxy zone settings; create universal_ssl_setting). Blocked on 2026-12-10: TCP to app.terraform.io timed out from the workstation. After apply: second plan "No changes"; DoH `type=CAA` at the apex shows only the two letsencrypt.org records.
+- [open] Owner push of the repo changes; then Flux prunes the cloudflare-tunnel Kustomization (ExternalSecret error clears).
+- [left] Pre-existing, not touched: unused github / external / random providers in main.tf; terraform fmt drift in dns_records.tf.
+
+- [blocked] 2026-12-10: the open decommission apply is blocked by the HCP Terraform security incident (service suspended); the tunnel secret in the cloudflare state is treated as disclosed — out-of-band tunnel deletion and the state recovery are tracked in [[hcp-terraform-incident-response]].
+
+## Status — 2026-12-10 (end of day)
+
+| Part | State |
+|---|---|
+| Cutover (envoy-external on towonel) | live since 2026-12-06 |
+| Phase 5a (Universal SSL off, no pin) | in Terraform, not applied |
+| Phase 5b Kubernetes (cloudflare-tunnel app removed) | committed; live after push + Flux prune |
+| Phase 5b GitHub workflow + Renovate | committed |
+| Phase 5b Terraform (tunnel, WAF, transforms, bot mgmt, cache rule, proxy settings) | committed, NOT applied — HCP Terraform suspended |
+| Phase 5b 1Password tunnel_* fields | deleted |
+| Phase 6 docs sweep + README | committed |
+| Second plan "No changes", DoH CAA = letsencrypt.org only | open |
+
+- [risk] Until the tunnel is gone, its secret (in the HCP-held state, treated as disclosed) can register a connector for the proxied `external` record. Out-of-band deletion is short-term item 1 of [[hcp-terraform-incident-response]].

@@ -44,7 +44,7 @@ related_areas:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Expose Jellyfin to 2-3 family members via envoy-external with Pocket ID SSO and Quick Connect
-- [status] planned — scheduled AFTER [[cloudflare-tunnel-to-towonel]] is done
+- [status] planned — unblocked: [[cloudflare-tunnel-to-towonel]] closed 2026-12-10
 - [priority] medium
 - [researched_at] 2026-12-01
 - [decided_at] 2026-12-02

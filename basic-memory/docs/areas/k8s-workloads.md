@@ -254,3 +254,7 @@ Full re-verification against the repo at HEAD and the live cluster, closing the 
 - [observation] [pattern] Grafana's route is a reference for publishing a native-OIDC app that keeps a local service account. Its deny rule answers 403 for any `Authorization: Basic` header (any case), `POST /login/?`, the signup, invite and password-reset APIs, and an unauthenticated `/metrics`. The pod also carries `ingress.home.arpa/allow-gateway-external`, without which the external gateway is dropped by the CCNP model.
 - [observation] crowdsec-web-ui (outside this area) stays LAN-only; its password login is pinned off in config (363a9335c).
 - [observation] [verify-status] verified_at deliberately NOT bumped; only the claims above were verified 2026-12-06.
+
+## Update — 2026-12-10: exposure wording
+
+- [fact] "Cloudflare Tunnel" in the exposure lines above is superseded: public traffic reaches `envoy-external` only through the towonel TLS-passthrough agent (since 2026-12-06; tunnel decommissioned 2026-12-10, [[cloudflare-tunnel-to-towonel]]). The HTTPRoute pattern itself is unchanged.

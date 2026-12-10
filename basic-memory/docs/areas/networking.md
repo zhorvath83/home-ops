@@ -13,8 +13,8 @@ summary: Gateway API with Envoy Gateway v1.10.0 provides cluster ingress, split 
   to the single-label wildcard of PUBLIC_DOMAIN. Both ClientTrafficPolicies use directSourceIP
   and drop client-sent XFF and X-Real-IP early. No HTTP/3 on either gateway. HU-only
   geo gate plus CrowdSec extAuth on external, RFC1918 plus CrowdSec on internal. Split
-  DNS by k8s-gateway (LAN) and ExternalDNS (DNS-only CNAMEs to the edge record). Cloudflare
-  Tunnel scaled to 0 pending decommission.
+  DNS by k8s-gateway (LAN) and ExternalDNS (DNS-only CNAMEs to the edge record). The
+  Cloudflare tunnel was decommissioned on 2026-12-10.
 verified_against:
 - kubernetes/apps/networking/envoy-gateway/config/gateway-internal.yaml
 - kubernetes/apps/networking/envoy-gateway/config/gateway-external.yaml
@@ -28,7 +28,6 @@ verified_against:
 - kubernetes/apps/networking/towonel-agent/app/ocirepository.yaml
 - kubernetes/apps/networking/towonel-agent/app/ciliumnetworkpolicy.yaml
 - kubernetes/apps/networking/towonel-agent/app/prometheusrule.yaml
-- kubernetes/apps/networking/cloudflare-tunnel/app/helmrelease.yaml
 - kubernetes/apps/networking/external-dns/app/helmrelease.yaml
 - kubernetes/apps/networking/k8s-gateway/app/helmrelease.yaml
 - kubernetes/apps/kube-system/cilium/config/pool.yaml
@@ -41,8 +40,7 @@ drift_risk: Client IP depends on EG 1.10 behaviour (xForwardedFor trusts client 
   on every EG or Envoy upgrade. The PROXY v2 trust anchor is CiliumNetworkPolicy/envoy-external;
   never widen it. No HTTP/3 with proxyProtocol (xDS NACK). HSTS includeSubDomains
   2y is one-way. Single-label listener wildcard. Envoy image tag hardcoded in EnvoyProxy.
-  Single replicas on the public path. Legacy cloudflare-tunnel tree stays until Phase
-  5b.
+  Single replicas on the public path.
 ---
 
 # networking — current state
@@ -524,3 +522,11 @@ Executed from [[onprem-geoip-country-filter]] (roadmap), phases 0–5, directly 
 - [observation] `envoy_http_rbac_denied` also counts the flux-webhook route rule (GitHub ranges); panel descriptions say so.
 - [resolved] The 2026-11-17 corrupted `response_code_details` prefix is gone: the 7d breakdown to 2026-12-08 shows only clean `rbac_access_denied_matched_policy[DENY]` (10014). It was the responseOverride use-after-free; the regex filter stays harmless.
 - [observation] All 47 `ext_authz_denied` (CrowdSec) in the same 7d came from HU clients (mealie, homepage, grafana, idm, echo) — investigated separately.
+
+## Update — 2026-12-10: Cloudflare tunnel decommissioned
+
+- [decision] [[cloudflare-tunnel-to-towonel]] closed early by the owner (D5 rollback window waived); there is no Cloudflare rollback path any more.
+- [fact] Removed from the repo (owner push pending): kubernetes/apps/networking/cloudflare-tunnel/ (HelmRelease, ExternalSecret, CiliumCIDRGroup `cloudflare`, ks.yaml) and its networking kustomization entry; the update-cloudflare-networks workflow and script. Supersedes the cloudflare-tunnel component, claim and drift lines above (replicas 0, "stays until Phase 5b").
+- [fact] The only public ingress is towonel-agent → envoy-external (PROXY v2); the 1Password `tunnel_*` fields are gone, so ExternalSecret networking/cloudflare-tunnel errors until Flux prunes it after the push.
+- [fact] Skill and guide docs (networking CLAUDE.md, networking-platform topology/change-patterns/validation) describe the towonel chain only; the stale topology line about `numTrustedHops: 1` / cloudflared trust anchor was rewritten to directSourceIP + towonel-agent-only CNP.
+- [observation] [verify-status] verified_at deliberately NOT bumped; only the tunnel claims were re-checked (repo, 2026-12-10).

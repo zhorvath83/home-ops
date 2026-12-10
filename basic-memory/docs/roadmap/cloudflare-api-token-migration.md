@@ -161,3 +161,8 @@ Until Phase 4: revert `main.tf`, `variables.tf`, `.env` to the Global Key lines;
 ## History
 
 - 2026-11-25 — full re-assessment: corrected provider version (5.29.0) and line refs; full resource→permission matrix (added list, bot management, managed transforms, cache rules, Access groups/IdP, ct_alerting, zone-scoped Access apps); storage moved from `HomeOps` to `Private` (cluster-reachable vault); user-owned token decision; mixed-credential gotcha; Global Key roll as required final step; sequencing with Access decommission and towonel.
+
+## Update — 2026-12-10: tunnel decommission shrinks the permission set
+
+- [fact] [[cloudflare-tunnel-to-towonel]] removed the tunnel, the GitHub hooks filter list, the zone WAF ruleset, bot management, the cache-bypass ruleset and managed transforms from Terraform. Cloudflare Tunnel, Account Filter Lists, Zone WAF, Bot Management, Cache Rules and Transform Rules permissions are no longer needed; D1's Super Bot Fight Mode argument for a user-owned token no longer applies. Universal SSL (`cloudflare_universal_ssl_setting`) is new and needs an SSL and Certificates edit permission.
+- [fact] `delete_stale_tunnels.sh` and the update-cloudflare-networks workflow are gone, so `apitoken_1` has two consumers left (cert-manager DNS-01, ExternalDNS).

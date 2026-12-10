@@ -6,34 +6,30 @@ area: cloudflare
 status: current
 confidence: high
 verified_at: '2026-12-04'
-summary: Cloudflare resources for the public domain (DNS zone, Cloudflared tunnel,
-  WAF rules, zone settings, notifications) are managed by Terraform in `provision/cloudflare/`.
-  State lives in Terraform Cloud (org `zhorvath83`, workspace `cloudflare`). Secrets
-  and the tunnel credentials flow through 1Password via `op run` and `op item edit`.
-  Operational entry points are `just cloudflare init|plan|apply|unlock`.
+summary: 'Cloudflare is the DNS provider only for the public domain: DNS zone (every
+  record DNS-only; the towonel `edge` CNAME, CAA letsencrypt.org, mail-stack DNS),
+  DNSSEC, Universal SSL off, and notification policies (HTTP DDoS, abuse report),
+  managed by Terraform in `provision/cloudflare/`. State lives in Terraform Cloud
+  (org `zhorvath83`, workspace `cloudflare`). Secrets flow through 1Password via `op
+  run`. Operational entry points are `just cloudflare init|plan|apply|unlock`. The
+  tunnel, WAF and proxy-only settings were removed on 2026-12-10.'
 verified_against:
 - provision/cloudflare/main.tf
 - provision/cloudflare/variables.tf
 - provision/cloudflare/terraform.tfvars
 - provision/cloudflare/dns_records.tf
-- provision/cloudflare/tunnel.tf
-- provision/cloudflare/firewall_rules.tf
 - provision/cloudflare/zone_settings.tf
-- provision/cloudflare/managed_transforms.tf
 - provision/cloudflare/notification.tf
-- provision/cloudflare/delete_stale_tunnels.sh
 - provision/cloudflare/.terraform.lock.hcl
 - provision/cloudflare/mod.just
 - provision/cloudflare/CLAUDE.md
 - provision/CLAUDE.md
-- kubernetes/apps/networking/cloudflare-tunnel/app/
 - .claude/skills/cloudflare-terraform/SKILL.md
 drift_risk: Cloudflare provider has a `renovate:disablePlugin terraform cloudflare/cloudflare`
   inline annotation pinning the provider version — major bumps (4.x -> 5.x already
-  happened) tend to break schemas; bumping requires a careful manual plan. The tunnel
-  `null_resource` block writes back into 1Password via `op item edit` as a post-create
-  side effect — the state is not the source of truth for those secrets; rotating it
-  requires manual re-coordination.
+  happened) tend to break schemas; bumping requires a careful manual plan. Removing
+  a `cloudflare_zone_setting` from Terraform only drops it from state; the zone keeps
+  the last value (harmless while nothing is proxied).
 tags:
 - area-reference
 - cloudflare
@@ -150,3 +146,13 @@ A single Kubernetes consumer of the tunnel lives at `kubernetes/apps/networking/
 - [drift] `tunnel.tf` (tunnel, 1Password write-back, the proxied `external` CNAME), `delete_stale_tunnels.sh`, the Tunnel Health and Tunnel Update notification policies and `kubernetes/apps/networking/cloudflare-tunnel/` are still declared but carry no public traffic. They go in Phase 5b of [[cloudflare-tunnel-to-towonel]]. Until then the Components and Claims sections above describe declared state, not the serving path.
 - [drift] The zone WAF rule for `flux-webhook` (GitHub CIDR list, firewall_rules.tf:32) only acts on proxied traffic. With flux-webhook DNS-only to the edge, the rule no longer sees requests. The live controls are the `flux-system/github-webhook` SecurityPolicy (GitHub hooks CIDRs) and the Flux Receiver HMAC token. The WAF ruleset is retired together with the tunnel.
 - [fact] The README and root CLAUDE.md describe Cloudflare as DNS-only and the tunnel and WAF as legacy until decommission (commits bd83954b8, f21d9c66f).
+
+## Update — 2026-12-10: tunnel, WAF and proxy-only settings decommissioned
+
+- [decision] [[cloudflare-tunnel-to-towonel]] Phase 5a/5b/6 done early (owner, 2026-12-10). Supersedes every tunnel, WAF, managed-transform, bot-management, cache-bypass and proxy zone-setting component, claim and drift line above.
+- [fact] Removed from provision/cloudflare: tunnel.tf (tunnel, 1Password write-back null_resource, proxied `external` CNAME, output), firewall_rules.tf (GitHub hooks list + zone WAF ruleset), managed_transforms.tf, delete_stale_tunnels.sh, CF_TUNNEL_* variables and .env lines, the Tunnel Health / Tunnel Update notification policies, the http + null providers and the github_ip_ranges data source. zone_settings.tf now holds only DNSSEC and `cloudflare_universal_ssl_setting` (enabled false).
+- [fact] Universal SSL off removes Cloudflare's injected CAA issuers; the apex CAA set becomes `issue` + `issuewild letsencrypt.org` only. No accounturi pin: idm is an ExternalDNS CNAME, so it cannot carry CAA (D6 gap accepted).
+- [fact] flux-webhook source filtering is on-prem only: `flux-system/github-webhook` SecurityPolicy (GitHub hooks CIDRs) + Flux Receiver HMAC.
+- [fact] 1Password item `cloudflare` (HomeOps) lost tunnel_name/tunnel_id/tunnel_secret on 2026-12-10; remaining fields: username, credential, apitoken_1, domain_name, account_id.
+- [open] `just cloudflare apply` not run yet (Terraform Cloud unreachable from the workstation on 2026-12-10); until then the live zone still has the tunnel, the WAF ruleset and Universal SSL on.
+- [observation] [verify-status] verified_at deliberately NOT bumped until the apply lands and a second plan is empty.
