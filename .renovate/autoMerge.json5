@@ -35,7 +35,6 @@
         "/democratic-csi/",
         "/volsync/",
         "/pocket-id/",
-        "/cloudflared/",
         "/tuppr/",
         "/kube-prometheus-stack/",
         "/prometheus-operator/",
