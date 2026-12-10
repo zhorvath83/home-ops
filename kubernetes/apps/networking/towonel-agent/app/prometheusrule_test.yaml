@@ -98,18 +98,61 @@ tests:
         exp_alerts: []
 
   # === TowonelAgentEdgePathNotDirect ===
-  # (a) Fire: edge e1 is up but off the direct path for longer than 30m; e2 stays direct and silent.
+  # (a) Fire via the QUIC path gauges: e1's selected path is a relay path for longer than 30m; e2's
+  # selected path is direct and stays silent. edge_path is absent, as on a pod that never switched path.
   - interval: 1m
     input_series:
-      - series: 'towonel_agent_edge_session_state{job="towonel-agent",pod="towonel-agent-a",edge="e1"}'
+      - series: 'towonel_agent_quic_path_selected{job="towonel-agent",pod="towonel-agent-a",edge="e1",path="0"}'
         values: '1x40'
+      - series: 'towonel_agent_quic_path_relay{job="towonel-agent",pod="towonel-agent-a",edge="e1",path="0"}'
+        values: '1x40'
+      - series: 'towonel_agent_quic_path_selected{job="towonel-agent",pod="towonel-agent-a",edge="e2",path="3"}'
+        values: '1x40'
+      - series: 'towonel_agent_quic_path_relay{job="towonel-agent",pod="towonel-agent-a",edge="e2",path="3"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 31m
+        alertname: TowonelAgentEdgePathNotDirect
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              pod: towonel-agent-a
+              edge: e1
+            exp_annotations:
+              summary: Towonel agent towonel-agent-a reaches edge e1 off the direct path.
+              description: The selected path to the edge is not the direct iroh UDP path (relay or other), so public traffic takes the slower relay hop. Check whether the edge iroh port still matches the towonel-agent CNP (UDP 51822).
+  # (b) No-fire: on the relay for only 29m, still inside the for window.
+  - interval: 1m
+    input_series:
+      - series: 'towonel_agent_quic_path_selected{job="towonel-agent",pod="towonel-agent-a",edge="e1",path="0"}'
+        values: '1x40'
+      - series: 'towonel_agent_quic_path_relay{job="towonel-agent",pod="towonel-agent-a",edge="e1",path="0"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: TowonelAgentEdgePathNotDirect
+        exp_alerts: []
+  # (c) No-fire: a relay path exists but is not selected; the selected path is direct.
+  - interval: 1m
+    input_series:
+      - series: 'towonel_agent_quic_path_selected{job="towonel-agent",pod="towonel-agent-a",edge="e1",path="0"}'
+        values: '0x40'
+      - series: 'towonel_agent_quic_path_relay{job="towonel-agent",pod="towonel-agent-a",edge="e1",path="0"}'
+        values: '1x40'
+      - series: 'towonel_agent_quic_path_selected{job="towonel-agent",pod="towonel-agent-a",edge="e1",path="4"}'
+        values: '1x40'
+      - series: 'towonel_agent_quic_path_relay{job="towonel-agent",pod="towonel-agent-a",edge="e1",path="4"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: TowonelAgentEdgePathNotDirect
+        exp_alerts: []
+  # (d) Fire via the path-change gauge alone: edge_path reports relay (QUIC gauges absent).
+  - interval: 1m
+    input_series:
       - series: 'towonel_agent_edge_path{job="towonel-agent",pod="towonel-agent-a",edge="e1",path="direct"}'
         values: '0x40'
       - series: 'towonel_agent_edge_path{job="towonel-agent",pod="towonel-agent-a",edge="e1",path="relay"}'
-        values: '1x40'
-      - series: 'towonel_agent_edge_session_state{job="towonel-agent",pod="towonel-agent-a",edge="e2"}'
-        values: '1x40'
-      - series: 'towonel_agent_edge_path{job="towonel-agent",pod="towonel-agent-a",edge="e2",path="direct"}'
         values: '1x40'
     alert_rule_test:
       - eval_time: 31m
@@ -121,36 +164,14 @@ tests:
               edge: e1
             exp_annotations:
               summary: Towonel agent towonel-agent-a reaches edge e1 off the direct path.
-              description: The session is up but not on the direct iroh UDP path (relay or other), so public traffic takes the slower relay hop. Check whether the edge iroh port still matches the towonel-agent CNP (UDP 51822).
-  # (b) No-fire: off the direct path for only 29m, still inside the for window.
+              description: The selected path to the edge is not the direct iroh UDP path (relay or other), so public traffic takes the slower relay hop. Check whether the edge iroh port still matches the towonel-agent CNP (UDP 51822).
+  # (e) No-fire boundary of the == 1 gauges: edge_path direct=1, relay=0.
   - interval: 1m
     input_series:
-      - series: 'towonel_agent_edge_session_state{job="towonel-agent",pod="towonel-agent-a",edge="e1"}'
-        values: '1x40'
-      - series: 'towonel_agent_edge_path{job="towonel-agent",pod="towonel-agent-a",edge="e1",path="direct"}'
-        values: '0x40'
-    alert_rule_test:
-      - eval_time: 29m
-        alertname: TowonelAgentEdgePathNotDirect
-        exp_alerts: []
-  # (c) No-fire: the session itself is down — TowonelAgentEdgeLinkDown owns that case.
-  - interval: 1m
-    input_series:
-      - series: 'towonel_agent_edge_session_state{job="towonel-agent",pod="towonel-agent-a",edge="e1"}'
-        values: '0x40'
-      - series: 'towonel_agent_edge_path{job="towonel-agent",pod="towonel-agent-a",edge="e1",path="direct"}'
-        values: '0x40'
-    alert_rule_test:
-      - eval_time: 35m
-        alertname: TowonelAgentEdgePathNotDirect
-        exp_alerts: []
-  # (d) No-fire boundary of the == 0 gauge: direct path active (1).
-  - interval: 1m
-    input_series:
-      - series: 'towonel_agent_edge_session_state{job="towonel-agent",pod="towonel-agent-a",edge="e1"}'
-        values: '1x40'
       - series: 'towonel_agent_edge_path{job="towonel-agent",pod="towonel-agent-a",edge="e1",path="direct"}'
         values: '1x40'
+      - series: 'towonel_agent_edge_path{job="towonel-agent",pod="towonel-agent-a",edge="e1",path="relay"}'
+        values: '0x40'
     alert_rule_test:
       - eval_time: 35m
         alertname: TowonelAgentEdgePathNotDirect
