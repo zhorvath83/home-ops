@@ -207,6 +207,13 @@ kind: DHCPv4Config
 name: bond0
 clientIdentifier: mac
 ---
+# Drop the DHCP `lan` search domain: kubelet copies it into every pod, so each external lookup also probes
+# `<name>.lan` upstream. An explicit empty list overrides DHCP; never `patch mc`/`edit mc` it (drops the empty list).
+apiVersion: v1alpha1
+kind: ResolverConfig
+searchDomains:
+  domains: []
+---
 apiVersion: v1alpha1
 kind: WatchdogTimerConfig
 device: /dev/watchdog0
