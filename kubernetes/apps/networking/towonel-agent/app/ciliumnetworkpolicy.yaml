@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# towonel-agent (AD-023): prometheus ingress and public egress (hub, relay, edge; IPs learned at runtime) via the CCNP labels;
-# custom-egress opt-out, so beyond DNS this CNP is the only in-cluster egress: the envoy-external origin.
+# towonel-agent (AD-023): prometheus ingress via the CCNP label; custom-egress opt-out without allow-world, so beyond DNS
+# this CNP is the whole egress: the envoy-external origin, the towonel.dev hub/relays by FQDN, the edges' iroh UDP port.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -24,3 +24,27 @@ spec:
               protocol: TCP
             - port: "10443"
               protocol: TCP
+    # Hub API + relays (relay, relay-na, relay-apac): HTTPS/WebSocket 443, captive-portal probe 80, QAD 7842/UDP.
+    - toFQDNs:
+        - matchName: towonel.dev
+        - matchPattern: "*.towonel.dev"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+            - port: "80"
+              protocol: TCP
+            - port: "7842"
+              protocol: UDP
+    # The hub hands out edge iroh endpoints as IP literals (no DNS lookup), so only the port is pinnable; LAN stays out.
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except:
+            - 10.0.0.0/8
+            - 172.16.0.0/12
+            - 192.168.0.0/16
+            - 100.64.0.0/10
+      toPorts:
+        - ports:
+            - port: "51822"
+              protocol: UDP
