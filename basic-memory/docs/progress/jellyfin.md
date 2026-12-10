@@ -70,7 +70,7 @@ Mounts that differ from the reference by intent:
 
 ## Follow-ups
 
-- [task] Plex now transcodes in software. Decide whether plex stays at all, or whether the shared-`ResourceClaim` route is worth revisiting so both servers can use the iGPU.
+- [task] ~~Plex now transcodes in software. Decide whether plex stays at all~~ — resolved: plex was removed for good (573c7eeb5, 2026-10-13; leftover references dropped 2026-12-10). Jellyfin is the only media server, so the shared-`ResourceClaim` route is moot.
 - [task] Any in-cluster consumer of jellyfin needs a per-app CNP admitting it on 8096, because the baseline is ingress default-deny and jellyfin has no CNP today. Two concrete cases: (a) `seerr` if it should drive jellyfin instead of plex; (b) `sonarr`/`radarr`/`bazarr` library-refresh notifications (Connect → Emby/Jellyfin) — the reference's own CNP admits exactly `bazarr`, `sonarr`, `radarr`, `maintainerr` plus two apps we do not run (`mumc`, `jellyplex-watched`).
 - [task] Update BM `docs/areas/k8s-workloads` after deployment: media namespace grows to 5 apps, and the "Plex GPU wiring" component claim becomes a jellyfin claim.
 - [task] Sizing is estimated from plex, not measured — revisit `requests.memory: 512Mi` / `limits.memory: 4Gi` and the 10Gi metadata PVC once the library is scanned.
