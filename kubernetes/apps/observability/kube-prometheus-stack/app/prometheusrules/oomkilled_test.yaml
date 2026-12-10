@@ -39,9 +39,9 @@ tests:
   # restart delta, left operand of `and`). Proves both halves hold AND that delta=1 satisfies `>= 1`.
   - interval: 1m
     input_series:
-      - series: 'kube_pod_container_status_restarts_total{namespace="media",pod="plex-xyz",container="main",uid="abc"}'
+      - series: 'kube_pod_container_status_restarts_total{namespace="media",pod="jellyfin-xyz",container="main",uid="abc"}'
         values: '5x11 6x10'
-      - series: 'kube_pod_container_status_last_terminated_reason{namespace="media",pod="plex-xyz",container="main",uid="abc",reason="OOMKilled"}'
+      - series: 'kube_pod_container_status_last_terminated_reason{namespace="media",pod="jellyfin-xyz",container="main",uid="abc",reason="OOMKilled"}'
         values: '1x21'
     alert_rule_test:
       - eval_time: 20m
@@ -51,20 +51,20 @@ tests:
               alertname: OOMKilled
               severity: critical
               namespace: media
-              pod: plex-xyz
+              pod: jellyfin-xyz
               container: main
               uid: abc
             exp_annotations:
-              description: Container main in pod media/plex-xyz has been OOMKilled 1 times in the last 10 minutes.
+              description: Container main in pod media/jellyfin-xyz has been OOMKilled 1 times in the last 10 minutes.
   # (b) Negative, FIRST half fails / `>= 1` boundary NO-fire: steady restarts (delta == 0) while
   # the OOMKilled gauge IS present. `>= 1` false → left operand empty → `and` empty → no fire.
   # Proves the restart-delta half is load-bearing (an OOM reason alone, without a fresh restart,
   # does not page) and that delta=0 does not satisfy `>= 1`.
   - interval: 1m
     input_series:
-      - series: 'kube_pod_container_status_restarts_total{namespace="media",pod="plex-xyz",container="main",uid="abc"}'
+      - series: 'kube_pod_container_status_restarts_total{namespace="media",pod="jellyfin-xyz",container="main",uid="abc"}'
         values: '5x21'
-      - series: 'kube_pod_container_status_last_terminated_reason{namespace="media",pod="plex-xyz",container="main",uid="abc",reason="OOMKilled"}'
+      - series: 'kube_pod_container_status_last_terminated_reason{namespace="media",pod="jellyfin-xyz",container="main",uid="abc",reason="OOMKilled"}'
         values: '1x21'
     alert_rule_test:
       - eval_time: 20m
@@ -76,9 +76,9 @@ tests:
   # is load-bearing and that a plain crashloop (Error) does not page as an OOM.
   - interval: 1m
     input_series:
-      - series: 'kube_pod_container_status_restarts_total{namespace="media",pod="plex-xyz",container="main",uid="abc"}'
+      - series: 'kube_pod_container_status_restarts_total{namespace="media",pod="jellyfin-xyz",container="main",uid="abc"}'
         values: '5x11 6x10'
-      - series: 'kube_pod_container_status_last_terminated_reason{namespace="media",pod="plex-xyz",container="main",uid="abc",reason="Error"}'
+      - series: 'kube_pod_container_status_last_terminated_reason{namespace="media",pod="jellyfin-xyz",container="main",uid="abc",reason="Error"}'
         values: '1x21'
     alert_rule_test:
       - eval_time: 20m
@@ -96,9 +96,9 @@ tests:
   # still pages, and that absent steps do NOT count as 0 against the min.
   - interval: 1m
     input_series:
-      - series: 'kube_pod_container_status_restarts_total{namespace="media",pod="plex-xyz",container="main",uid="abc"}'
+      - series: 'kube_pod_container_status_restarts_total{namespace="media",pod="jellyfin-xyz",container="main",uid="abc"}'
         values: '5x15 6x6'
-      - series: 'kube_pod_container_status_last_terminated_reason{namespace="media",pod="plex-xyz",container="main",uid="abc",reason="OOMKilled"}'
+      - series: 'kube_pod_container_status_last_terminated_reason{namespace="media",pod="jellyfin-xyz",container="main",uid="abc",reason="OOMKilled"}'
         values: '_x15 1x6'
     alert_rule_test:
       - eval_time: 20m
@@ -108,8 +108,8 @@ tests:
               alertname: OOMKilled
               severity: critical
               namespace: media
-              pod: plex-xyz
+              pod: jellyfin-xyz
               container: main
               uid: abc
             exp_annotations:
-              description: Container main in pod media/plex-xyz has been OOMKilled 1 times in the last 10 minutes.
+              description: Container main in pod media/jellyfin-xyz has been OOMKilled 1 times in the last 10 minutes.

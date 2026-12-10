@@ -27,7 +27,7 @@ tests:
   # must not page. Extra input labels (destination/cluster/job/instance) prove `sum by` drops them.
   - interval: 1m
     input_series:
-      - series: 'hubble_dns_queries_total{source_namespace="media",source_workload="plex",source_pod="plex-xyz",destination="1.1.1.1",cluster="home",job="hubble",instance="k8s-cp0:9965"}'
+      - series: 'hubble_dns_queries_total{source_namespace="media",source_workload="jellyfin",source_pod="jellyfin-xyz",destination="1.1.1.1",cluster="home",job="hubble",instance="k8s-cp0:9965"}'
         values: '0+1800x21'
     alert_rule_test:
       - eval_time: 20m
@@ -38,7 +38,7 @@ tests:
   # two-line description including the `Inspect:` hubble command. exp_labels = the `sum by` set.
   - interval: 1m
     input_series:
-      - series: 'hubble_dns_queries_total{source_namespace="media",source_workload="plex",source_pod="plex-xyz",destination="1.1.1.1",cluster="home",job="hubble",instance="k8s-cp0:9965"}'
+      - series: 'hubble_dns_queries_total{source_namespace="media",source_workload="jellyfin",source_pod="jellyfin-xyz",destination="1.1.1.1",cluster="home",job="hubble",instance="k8s-cp0:9965"}'
         values: '0+1860x21'
     alert_rule_test:
       - eval_time: 20m
@@ -48,18 +48,18 @@ tests:
               alertname: HubbleDNSExfilSuspected
               severity: warning
               source_namespace: media
-              source_workload: plex
-              source_pod: plex-xyz
+              source_workload: jellyfin
+              source_pod: jellyfin-xyz
             exp_annotations:
               summary: High DNS query rate — possible DNS exfiltration
               description: |-
-                media/plex-xyz (plex) is issuing 31 DNS queries/s, sustained >=10m (normal cluster-wide rate is ~7/s). Investigate for DNS tunneling / data exfiltration.
-                Inspect: hubble observe --from-pod media/plex-xyz --protocol dns --last 200
+                media/jellyfin-xyz (jellyfin) is issuing 31 DNS queries/s, sustained >=10m (normal cluster-wide rate is ~7/s). Investigate for DNS tunneling / data exfiltration.
+                Inspect: hubble observe --from-pod media/jellyfin-xyz --protocol dns --last 200
   # (3) for:10m pin: rate == 31 q/s but eval at 8m — the condition has been true for < 10m, so the
   # alert is still pending, not firing. Pins for:10m (without it, this would fire at 8m).
   - interval: 1m
     input_series:
-      - series: 'hubble_dns_queries_total{source_namespace="media",source_workload="plex",source_pod="plex-xyz"}'
+      - series: 'hubble_dns_queries_total{source_namespace="media",source_workload="jellyfin",source_pod="jellyfin-xyz"}'
         values: '0+1860x9'
     alert_rule_test:
       - eval_time: 8m

@@ -14,7 +14,7 @@ spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
       # AD-023 vocabulary: envoy-internal only (ingress-from-gateway-internal CCNP) + internet egress via the allow-world-egress CCNP,
-      # needed for metadata providers and the plugin catalog / Introskipper downloads (same class as plex and the *arr apps).
+      # needed for metadata providers and the plugin catalog / Introskipper downloads (same class as the *arr apps).
       labels:
         ingress.home.arpa/allow-gateway-internal: "true"
         egress.home.arpa/allow-world: "true"
