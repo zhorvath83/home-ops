@@ -1,13 +1,13 @@
 ---
-# yaml-language-server: $schema=https://raw.githubusercontent.com/siderolabs/talos/refs/heads/release-1.13/website/content/v1.13/schemas/config.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/siderolabs/talos/refs/heads/release-1.14/website/content/v1.14/schemas/config.schema.json
 #
 # Talos machine config — common base.
 #
 # Rendered by: minijinja-cli --env machineconfig.yaml.j2
 # Required env vars (exposed under ENV.* via minijinja-cli --env):
-#   TALOS_VERSION         e.g. v1.13.2
+#   TALOS_VERSION         e.g. v1.14.8
 #   TALOS_SCHEMATIC_ID    output of `just talos gen-schematic-id`
-#   KUBERNETES_VERSION    e.g. v1.36.1
+#   KUBERNETES_VERSION    e.g. v1.37.3
 #   IS_CONTROLPLANE       "true" for control plane nodes (single-node = always true)
 #
 # After rendering, `op inject` substitutes each 1Password secret reference
@@ -23,98 +23,10 @@ machine:
     apidCheckExtKeyUsage: true
     diskQuotaSupport: true
     rbac: true
-    hostDNS:
-      enabled: true
-      forwardKubeDNSToHost: true
-      resolveMemberNames: true
-    kubePrism:
-      enabled: true
-      port: 7445
-    # kubernetesTalosAPIAccess required by Tuppr: the Helm chart creates a Talos ServiceAccount
-    # (talos.dev/v1alpha1) which is only recognised when this feature is
-    # enabled. Talos then installs the serviceaccounts.talos.dev CRD and runs
-    # a controller that generates a talosconfig Secret for each ServiceAccount
-    # resource — Tuppr mounts that secret at /var/run/secrets/talos.dev.
-    kubernetesTalosAPIAccess:
-      enabled: true
-      allowedRoles:
-        - os:admin
-      allowedKubernetesNamespaces:
-        - system-upgrade
-  install:
-    image: factory.talos.dev/metal-installer/{{ ENV.TALOS_SCHEMATIC_ID }}:{{ ENV.TALOS_VERSION }}
-    wipe: false
-    # install.disk is set per-node in nodes/<node>.yaml.j2
-  kernel:
-    modules: []
-  kubelet:
-    defaultRuntimeSeccompProfileEnabled: true
-    disableManifestsDirectory: true
-    extraConfig:
-      crashLoopBackOff:
-        maxContainerRestartPeriod: 60s
-      imageGCHighThresholdPercent: 70
-      imageGCLowThresholdPercent: 50
-      imageMaximumGCAge: 168h
-      maxPods: 150
-      serializeImagePulls: false
-    image: ghcr.io/siderolabs/kubelet:{{ ENV.KUBERNETES_VERSION }}
-    nodeIP:
-      validSubnets:
-        - 192.168.1.0/24
-  sysctls:
-    fs.inotify.max_user_instances: "8192"
-    fs.inotify.max_user_watches: "1048576"
-    net.core.default_qdisc: fq
-    net.core.rmem_max: "67108864"
-    net.core.wmem_max: "67108864"
-    net.ipv4.neigh.default.gc_thresh1: "4096"
-    net.ipv4.neigh.default.gc_thresh2: "8192"
-    net.ipv4.neigh.default.gc_thresh3: "16384"
-    net.ipv4.ping_group_range: 0 2147483647
-    net.ipv4.tcp_congestion_control: bbr
-    net.ipv4.tcp_fastopen: "3"
-    net.ipv4.tcp_mtu_probing: "1"
-    net.ipv4.tcp_notsent_lowat: "131072"
-    net.ipv4.tcp_rmem: 4096 87380 33554432
-    net.ipv4.tcp_slow_start_after_idle: "0"
-    net.ipv4.tcp_window_scaling: "1"
-    net.ipv4.tcp_wmem: 4096 65536 33554432
-    sunrpc.tcp_max_slot_table_entries: "128"
-    sunrpc.tcp_slot_table_entries: "128"
-    user.max_user_namespaces: "11255"
-    vm.nr_hugepages: "1024"
   token: op://HomeOps/talos/MACHINE_TOKEN
 cluster:
   {% if ENV.IS_CONTROLPLANE == "true" %}
-  aggregatorCA:
-    crt: op://HomeOps/talos/CLUSTER_AGGREGATORCA_CRT
-    key: op://HomeOps/talos/CLUSTER_AGGREGATORCA_KEY
-  allowSchedulingOnControlPlanes: true
-  apiServer:
-    image: registry.k8s.io/kube-apiserver:{{ ENV.KUBERNETES_VERSION }}
-    extraArgs:
-      enable-aggregator-routing: "true"
-      feature-gates: HPAScaleToZero=true
-    # Metadata-level audit log — request/response body NOT recorded, only
-    # request metadata (who, what, when). Low overhead, useful for forensics.
-    auditPolicy:
-      apiVersion: audit.k8s.io/v1
-      kind: Policy
-      rules:
-        - level: Metadata
-    certSANs:
-      - 127.0.0.1
-      - 192.168.1.11
-      - k8s.lan
-    disablePodSecurityPolicy: true
-  controllerManager:
-    image: registry.k8s.io/kube-controller-manager:{{ ENV.KUBERNETES_VERSION }}
-    extraArgs:
-      bind-address: 0.0.0.0
-      feature-gates: HPAScaleToZero=true
-  coreDNS:
-    disabled: true
+  # Talos 1.14 has no etcd documents (EtcdMemberConfig/EtcdCAConfig arrive in 1.15).
   etcd:
     advertisedSubnets:
       - 192.168.1.0/24
@@ -125,46 +37,7 @@ cluster:
       auto-compaction-mode: periodic
       auto-compaction-retention: "1h"
       listen-metrics-urls: http://0.0.0.0:2381
-  proxy:
-    disabled: true
-    image: registry.k8s.io/kube-proxy:{{ ENV.KUBERNETES_VERSION }}
-  scheduler:
-    extraArgs:
-      bind-address: 0.0.0.0
-    image: registry.k8s.io/kube-scheduler:{{ ENV.KUBERNETES_VERSION }}
-  secretboxEncryptionSecret: op://HomeOps/talos/CLUSTER_SECRETBOXENCRYPTIONSECRET
-  serviceAccount:
-    key: op://HomeOps/talos/CLUSTER_SERVICEACCOUNT_KEY
   {% endif %}
-  ca:
-    crt: op://HomeOps/talos/CLUSTER_CA_CRT
-    {% if ENV.IS_CONTROLPLANE == "true" %}
-    key: op://HomeOps/talos/CLUSTER_CA_KEY
-    {% endif %}
-  controlPlane:
-    # IP-based endpoint — the node IP is DHCP-reserved on OpenWRT for the
-    # HP's MAC, so it is stable. The `k8s.lan` name is kept in the cert SANs
-    # below so that a future LAN DNS record (manual OpenWRT entry, or a
-    # Cilium L2 API VIP) can use the same certificate without rotation.
-    endpoint: https://192.168.1.11:6443
-  clusterName: main
-  discovery:
-    enabled: true
-    registries:
-      kubernetes:
-        disabled: true
-      service:
-        disabled: false
-  id: op://HomeOps/talos/CLUSTER_ID
-  network:
-    cni:
-      name: none
-    dnsDomain: cluster.local
-    podSubnets:
-      - 10.244.0.0/16
-    serviceSubnets:
-      - 10.245.0.0/16
-  secret: op://HomeOps/talos/CLUSTER_SECRET
   token: op://HomeOps/talos/CLUSTER_TOKEN
 ---
 # Wrap the per-node `net0` LinkAliasConfig in a single-member bond so the
@@ -184,12 +57,35 @@ kind: DHCPv4Config
 name: bond0
 clientIdentifier: mac
 ---
-# Drop the DHCP `lan` search domain: kubelet copies it into every pod, so each external lookup also probes
-# `<name>.lan` upstream. An explicit empty list overrides DHCP; never `patch mc`/`edit mc` it (drops the empty list).
+# Empty list drops the DHCP `lan` search domain (pods probed `<name>.lan` upstream on every external lookup).
+# Never `patch mc`/`edit mc` this document: they drop the empty list.
 apiVersion: v1alpha1
 kind: ResolverConfig
 searchDomains:
   domains: []
+hostDNS:
+  enabled: true
+  forwardKubeDNSToHost: true
+  resolveMemberNames: true
+---
+apiVersion: v1alpha1
+kind: DiscoveryServiceConfig
+name: default
+endpoint: https://discovery.talos.dev/
+---
+# Must stay identical: a changed identity splits the node from its discovery record.
+apiVersion: v1alpha1
+kind: DiscoveryIdentityConfig
+clusterID: op://HomeOps/talos/CLUSTER_ID
+clusterSecret: op://HomeOps/talos/CLUSTER_SECRET
+---
+# provisioning.diskSelector is set per-node in nodes/<node>.yaml.j2
+apiVersion: v1alpha1
+kind: UnattendedInstallConfig
+installer:
+  image: factory.talos.dev/metal-installer/{{ ENV.TALOS_SCHEMATIC_ID }}:{{ ENV.TALOS_VERSION }}
+provisioning:
+  wipe: false
 ---
 # machine.files successors (deprecated in 1.14): containerd drop-in and the NFS client defaults.
 apiVersion: v1alpha1
@@ -218,6 +114,31 @@ contents: |
   rsize=1048576
   wsize=1048576
 ---
+apiVersion: v1alpha1
+kind: SysctlConfig
+params:
+  fs.inotify.max_user_instances: "8192"
+  fs.inotify.max_user_watches: "1048576"
+  net.core.default_qdisc: fq
+  net.core.rmem_max: "67108864"
+  net.core.wmem_max: "67108864"
+  net.ipv4.neigh.default.gc_thresh1: "4096"
+  net.ipv4.neigh.default.gc_thresh2: "8192"
+  net.ipv4.neigh.default.gc_thresh3: "16384"
+  net.ipv4.ping_group_range: 0 2147483647
+  net.ipv4.tcp_congestion_control: bbr
+  net.ipv4.tcp_fastopen: "3"
+  net.ipv4.tcp_mtu_probing: "1"
+  net.ipv4.tcp_notsent_lowat: "131072"
+  net.ipv4.tcp_rmem: 4096 87380 33554432
+  net.ipv4.tcp_slow_start_after_idle: "0"
+  net.ipv4.tcp_window_scaling: "1"
+  net.ipv4.tcp_wmem: 4096 65536 33554432
+  sunrpc.tcp_max_slot_table_entries: "128"
+  sunrpc.tcp_slot_table_entries: "128"
+  user.max_user_namespaces: "11255"
+  vm.nr_hugepages: "1024"
+---
 # Weekly fstrim + online xfs_scrub of the NVMe volumes (default in freshly generated 1.14 configs).
 apiVersion: v1alpha1
 kind: FilesystemTrimConfig
@@ -231,3 +152,165 @@ apiVersion: v1alpha1
 kind: WatchdogTimerConfig
 device: /dev/watchdog0
 timeout: 5m
+---
+# The IP endpoint is DHCP-reserved on OpenWRT; `k8s.lan` stays in the cert SANs for a future LAN DNS name.
+# Changing it does NOT change the KubeServiceAccountConfig issuerURL, which must stay as is.
+apiVersion: v1alpha1
+kind: KubeClusterConfig
+clusterName: main
+endpoint: https://192.168.1.11:6443
+---
+# No KubeFlannelCNIConfig document = no Talos-managed CNI (Cilium is installed by the bootstrap chain).
+apiVersion: v1alpha1
+kind: KubeNetworkConfig
+dnsDomain: cluster.local
+podSubnets:
+  - 10.244.0.0/16
+serviceSubnets:
+  - 10.245.0.0/16
+---
+apiVersion: v1alpha1
+kind: KubeNodeConfig
+nodeIP:
+  validSubnets:
+    - 192.168.1.0/24
+{% if ENV.IS_CONTROLPLANE == "true" %}
+# Role label only, no NoSchedule taint: the single node must keep running workloads.
+labels:
+  node-role.kubernetes.io/control-plane: ""
+{% endif %}
+---
+apiVersion: v1alpha1
+kind: KubeletConfig
+config:
+  crashLoopBackOff:
+    maxContainerRestartPeriod: 60s
+  imageGCHighThresholdPercent: 70
+  imageGCLowThresholdPercent: 50
+  imageMaximumGCAge: 168h
+  maxPods: 150
+  serializeImagePulls: false
+defaultRuntimeSeccompProfileEnabled: true
+image: ghcr.io/siderolabs/kubelet:{{ ENV.KUBERNETES_VERSION }}
+---
+apiVersion: v1alpha1
+kind: KubePrismConfig
+port: 7445
+---
+# The secrets bundle stores PEM base64-encoded (v1alpha1 format); `!!binary` decodes it for the CA documents.
+apiVersion: v1alpha1
+kind: KubeAPIServerCAConfig
+{% if ENV.IS_CONTROLPLANE == "true" %}
+issuingCA:
+  cert: !!binary op://HomeOps/talos/CLUSTER_CA_CRT
+  key: !!binary op://HomeOps/talos/CLUSTER_CA_KEY
+{% else %}
+acceptedCAs:
+  - !!binary op://HomeOps/talos/CLUSTER_CA_CRT
+{% endif %}
+{% if ENV.IS_CONTROLPLANE == "true" %}
+---
+apiVersion: v1alpha1
+kind: KubeAggregatorCAConfig
+issuingCA:
+  cert: !!binary op://HomeOps/talos/CLUSTER_AGGREGATORCA_CRT
+  key: !!binary op://HomeOps/talos/CLUSTER_AGGREGATORCA_KEY
+---
+# issuerURL must equal the old cluster endpoint, otherwise every issued ServiceAccount token is rejected.
+apiVersion: v1alpha1
+kind: KubeServiceAccountConfig
+issuer:
+  privateKey: !!binary op://HomeOps/talos/CLUSTER_SERVICEACCOUNT_KEY
+  issuerURL: https://192.168.1.11:6443
+---
+# Must match the legacy render (`key2`, then identity): a mismatch makes etcd Secrets unreadable.
+apiVersion: v1alpha1
+kind: KubeEtcdEncryptionConfig
+config:
+  resources:
+    - providers:
+        - secretbox:
+            keys:
+              - name: key2
+                secret: op://HomeOps/talos/CLUSTER_SECRETBOXENCRYPTIONSECRET
+        - identity: {}
+      resources:
+        - secrets
+---
+# Required in multi-doc mode (an empty file crashes kube-apiserver). Talos's unauthenticated
+# startup/liveness/readiness probes need anonymous health paths; everything else stays 401.
+apiVersion: v1alpha1
+kind: KubeAuthenticationConfig
+configuration:
+  anonymous:
+    enabled: true
+    conditions:
+      - path: /livez
+      - path: /readyz
+      - path: /healthz
+  jwt: []
+---
+# No KubeAdmissionControlConfig: the live admission plugin list is empty.
+apiVersion: v1alpha1
+kind: KubeAPIServerConfig
+image: registry.k8s.io/kube-apiserver:{{ ENV.KUBERNETES_VERSION }}
+extraArgs:
+  enable-aggregator-routing: "true"
+  feature-gates: HPAScaleToZero=true
+certExtraSANs:
+  - 127.0.0.1
+  - 192.168.1.11
+  - k8s.lan
+---
+# Metadata-level audit log: who/what/when without request or response bodies.
+apiVersion: v1alpha1
+kind: KubeAuditPolicyConfig
+configuration:
+  apiVersion: audit.k8s.io/v1
+  kind: Policy
+  rules:
+    - level: Metadata
+---
+# Required in multi-doc mode: without authorizer documents kube-apiserver gets an empty authorization config and exits.
+apiVersion: v1alpha1
+kind: KubeAuthorizerConfig
+name: node
+type: Node
+---
+apiVersion: v1alpha1
+kind: KubeAuthorizerConfig
+name: rbac
+type: RBAC
+---
+apiVersion: v1alpha1
+kind: KubeControllerManagerConfig
+image: registry.k8s.io/kube-controller-manager:{{ ENV.KUBERNETES_VERSION }}
+extraArgs:
+  bind-address: 0.0.0.0
+  feature-gates: HPAScaleToZero=true
+---
+apiVersion: v1alpha1
+kind: KubeSchedulerConfig
+image: registry.k8s.io/kube-scheduler:{{ ENV.KUBERNETES_VERSION }}
+extraArgs:
+  bind-address: 0.0.0.0
+---
+# kube-proxy replaced by Cilium.
+apiVersion: v1alpha1
+kind: KubeProxyConfig
+enabled: false
+image: registry.k8s.io/kube-proxy:{{ ENV.KUBERNETES_VERSION }}
+---
+# CoreDNS is Flux-managed.
+apiVersion: v1alpha1
+kind: KubeCoreDNSConfig
+enabled: false
+---
+# Tuppr's Talos ServiceAccount gets its talosconfig Secret only in these namespaces.
+apiVersion: v1alpha1
+kind: KubeTalosAPIAccessConfig
+allowedRoles:
+  - os:admin
+allowedKubernetesNamespaces:
+  - system-upgrade
+{% endif %}

@@ -4,13 +4,16 @@
 # `talosctl machineconfig patch`.
 machine:
   type: controlplane
-  install:
-    # PC801 NVMe (SK hynix, Gen4-capable, faster random IO) → Talos OS + etcd +
-    # EPHEMERAL volume. Pinned by disk model.
-    diskSelector:
-      model: PC801 NVMe SK hynix 1TB
 ---
-# EPHEMERAL volume on the Talos OS disk (= install.disk, the PC801 NVMe).
+# PC801 NVMe (SK hynix, Gen4-capable, faster random IO) → Talos OS + etcd +
+# EPHEMERAL volume. Pinned by disk model.
+apiVersion: v1alpha1
+kind: UnattendedInstallConfig
+provisioning:
+  diskSelector:
+    match: disk.model == "PC801 NVMe SK hynix 1TB"
+---
+# EPHEMERAL volume on the Talos OS disk (the install disk, the PC801 NVMe).
 # maxSize is set to the nominal disk size.
 apiVersion: v1alpha1
 kind: VolumeConfig

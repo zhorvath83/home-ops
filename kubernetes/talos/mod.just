@@ -294,7 +294,7 @@ machine-controller node=controller_node:
 [group('config')]
 [script]
 machine-image node=controller_node:
-    just talos render-config "{{ node }}" | yq -e 'select(.machine) | .machine.install.image'
+    just talos render-config "{{ node }}" | yq -e 'select(.kind == "UnattendedInstallConfig") | .installer.image'
 
 [confirm('Reset node ' + node + ' (wipes STATE + EPHEMERAL + u-local-hostpath) [y|N] ?')]
 [doc('Reset a Talos node (wipe STATE + EPHEMERAL + u-local-hostpath, reboot to installer)')]

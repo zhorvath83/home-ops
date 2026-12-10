@@ -9,12 +9,8 @@ spec:
   chartRef:
     kind: OCIRepository
     name: tuppr
-  # The chart creates a Talos ServiceAccount (talos.dev/v1alpha1, kind:
-  # ServiceAccount, spec.roles: [os:admin]) whose CRD is only installed when
-  # the Talos machine config enables kubernetesTalosAPIAccess. See
-  # kubernetes/talos/machineconfig.yaml.j2 — machine.features.kubernetesTalosAPIAccess
-  # must be enabled with allowedRoles:[os:admin] and
-  # allowedKubernetesNamespaces:[system-upgrade]
+  # The chart's Talos ServiceAccount (os:admin) needs the KubeTalosAPIAccessConfig document in
+  # kubernetes/talos/machineconfig.yaml.j2 (allowedRoles: [os:admin], namespaces: [system-upgrade]).
   values:
     replicaCount: 1
     image:
