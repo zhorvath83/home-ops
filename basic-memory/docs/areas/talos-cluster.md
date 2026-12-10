@@ -194,3 +194,13 @@ and the note was never re-read against it. Almost every wrong claim follows from
   (.mise.toml, the two Renovate fragments, the tuppr ks + both upgrade CRs).
 
 - [drift] 2026-10-13 — plex and plex-trakt-sync were removed from the cluster (commit 573c7eeb5: app trees, ks entries, PLEX_IP var, Plex Renovate rules, the plex-trakt-sync HubblePolicyDeny tier; PVCs pruned, orphaned Helm releases uninstalled). Plex is no longer an iGPU consumer; jellyfin is.
+
+## Update — 2026-12-10: resolver, file documents, trim/scrub
+
+- [claim] "The DHCP-provided 'lan' search domain is cleared (ResolverConfig searchDomains.domains: []), so pods no longer probe <name>.lan upstream on every external lookup" (evidence: repo + live talosctl get resolvers, ref: talos/machineconfig.yaml.j2, defa4a88d, verified: 2026-12-10)
+- [fact] Never edit that document with `talosctl patch mc` / `edit mc`: they drop the empty list. The render path (`talosctl machineconfig patch` 1.14.7 in `just talos render-config`) preserves it.
+- [claim] "machine.files is gone: the containerd drop-in is a CRICustomizationConfig (Talos merges it into /etc/cri/conf.d/cri.toml) and nfsmount.conf an EtcFileConfig; content unchanged" (evidence: repo + live cri.toml, ref: 44b5197ad, verified: 2026-12-10)
+- [claim] "FilesystemTrimConfig and FilesystemScrubConfig run weekly (168h) on EPHEMERAL, STATE and u-local-hostpath (xfs)" (evidence: live VolumeTrimSchedule/FSScrubSchedule, ref: 8483d1afc, verified: 2026-12-10)
+- [fact] kube-apiserver runs with --anonymous-auth=false (anonymous /readyz and /version answer 401), stricter than the Talos 1.14 default KubeAuthenticationConfig; do not add that document without deciding this.
+- [drift] Any apply that re-renders the kube-apiserver static pod stalls the kubelet on this node (volume mount "context deadline exceeded" every ~2 min) and cuts the API until `talosctl service kubelet restart` — twice on 2026-12-10, 6 and 3.5 min; the dry-run does not show it. A CRI customization change also restarts containerd (running pods survive). Runbook and investigation: P0 in [[talos-multidoc-config-migration]].
+- [fact] The talosconfig endpoint is the hostname k8s-cp0, which the workstation intermittently fails to resolve; pass `-e 192.168.1.11` to talosctl.

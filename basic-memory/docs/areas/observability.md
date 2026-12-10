@@ -390,3 +390,13 @@ Implements [[grafana-victorialogs-datasource]]; supersedes D13 of [[grafana-oper
 ## Update — 2026-12-08: Grafana 24-hour date formats
 
 - [fact] `grafana.ini` no longer sets `date_formats.use_browser_locale: true` (commit 0c8578fc5). It rendered timestamps in the browser locale (12-hour AM/PM on en-US); Grafana's defaults are ISO 24-hour (`YYYY-MM-DD HH:mm:ss`).
+
+## Update — 2026-12-10: Hubble policy-drop flow log + HubblePolicyDeny fixes
+
+- [claim] "Cilium exports every DROPPED/POLICY_DENIED flow as JSON on cilium-agent stdout; vlagent ships it to VictoriaLogs (14d), parsed into flow.* fields (flow.source.pod_name, flow.IP.destination, flow.l4.TCP|UDP.destination_port, flow.traffic_direction)" (evidence: repo + live end-to-end test, ref: kube-system/cilium/app/helmrelease.yaml hubble.export.static, be2ccf026, verified: 2026-12-10)
+- [fact] Query: `{kubernetes.container_name="cilium-agent"} flow.verdict:=DROPPED`. The HubblePolicyDeny description carries this query pre-filled with the flow's source and destination IP, plus the drop count. The relay ring buffer holds only ~20 s, so the flow log is the only source of the port after the fact.
+- [fact] flow.egress_denied_by / ingress_denied_by stay empty for default-deny drops (the usual case); they are filled only by explicit deny rules.
+- [fact] The towonel iroh probe noise (towonel-agent UDP to 10/8) is denied at the exporter, mirroring the recording-rule exclusion; without it the log would take ~150k lines/day (see [[networking]]).
+- [claim] "hubble_policy_denied_increase5m counts a series younger than 5m with its full value, so a short-lived pod's first drops page" (evidence: repo + promtool + back-test on live data where the old rule yielded nothing for 30 drops, ref: prometheusrules/hubble-policy-deny.yaml, 7e1d0f014, verified: 2026-12-10)
+- [fact] Exclusions (qbittorrent ICMP ingress, towonel-agent UDP to 10/8) match on series existence, not on increase(), so they also hold for a brand-new series; the towonel exclusion no longer requires an empty destination_pod, which had paged twice when an edge candidate IP collided with a volsync mover's pod IP (05dafc88a).
+- [gap] A pod whose drops appear and vanish within one scrape (60s) leaves no metric; only the flow log records it.
