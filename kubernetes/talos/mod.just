@@ -144,7 +144,7 @@ gen-talosconfig endpoint="https://192.168.1.11:6443" cluster="main" node=control
 [group('image')]
 [script]
 download-image:
-    : "${TALOS_VERSION:?env TALOS_VERSION required (e.g. v1.13.2)}"
+    : "${TALOS_VERSION:?env TALOS_VERSION required (e.g. v1.14.8)}"
     sid="$(just talos gen-schematic-id)"
     out="{{ talos_dir }}/talos-${TALOS_VERSION}-${sid:0:8}.iso"
     just log info "Downloading Talos installer ISO" version "${TALOS_VERSION}" schematic "${sid}" out "${out}"
