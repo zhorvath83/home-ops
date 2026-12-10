@@ -195,3 +195,57 @@ tests:
               description: |-
                 1 policy-denied drop(s) in 5m (egress) networking/towonel-agent-7d8b8cb69f-v8qsh [10.244.0.151] -> / [2001:db8::1] (proto: UDP).
                 Flow log (VictoriaLogs): {kubernetes.container_name="cilium-agent"} flow.verdict:=DROPPED flow.IP.source:="10.244.0.151" flow.IP.destination:="2001:db8::1"
+  # === new series — a short-lived pod's first drops ===
+  # (11) A series first scraped already at 30 (live 2026-12-10, default/drop-test): increase() sees no
+  # growth inside the series, so the rule falls back to the counter of a series younger than 5m.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="default",source_pod="drop-test",source_ip="10.244.0.201",destination_ip="1.1.1.1",traffic_direction="egress",protocol="TCP"}'
+        values: '_x6 30x4'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples:
+          - labels: 'hubble_policy_denied_increase5m{source_namespace="default",source_pod="drop-test",source_ip="10.244.0.201",destination_ip="1.1.1.1",traffic_direction="egress",protocol="TCP",reason="POLICY_DENIED"}'
+            value: 30
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts:
+          - exp_labels:
+              alertname: HubblePolicyDeny
+              severity: critical
+              source_namespace: default
+              source_pod: drop-test
+              source_ip: 10.244.0.201
+              destination_ip: 1.1.1.1
+              traffic_direction: egress
+              protocol: TCP
+              reason: POLICY_DENIED
+            exp_annotations:
+              summary: Cilium policy denied a packet (Hubble)
+              description: |-
+                30 policy-denied drop(s) in 5m (egress) default/drop-test [10.244.0.201] -> / [1.1.1.1] (proto: TCP).
+                Flow log (VictoriaLogs): {kubernetes.container_name="cilium-agent"} flow.verdict:=DROPPED flow.IP.source:="10.244.0.201" flow.IP.destination:="1.1.1.1"
+  # (12) The towonel exclusion also holds for a brand-new series (a restarted agent pod).
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-74b8c6ff5f-d9z64",source_ip="10.244.0.190",destination_ip="10.244.8.86",traffic_direction="egress",protocol="UDP"}'
+        values: '_x6 40x4'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts: []
+  # (13) Once the series is older than 5m, only real growth counts again: flat at 30 -> no page.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="default",source_pod="drop-test",source_ip="10.244.0.201",destination_ip="1.1.1.1",traffic_direction="egress",protocol="TCP"}'
+        values: '_x2 30x15'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HubblePolicyDeny
+        exp_alerts: []
