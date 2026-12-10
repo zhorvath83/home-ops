@@ -134,11 +134,11 @@ All Cloudflare resources are managed using Terraform with the Cloudflare provide
 
 ### Cloudflare Resources
 
-- **DNS records**: The towonel edge target and custom domain email settings; ExternalDNS adds the per-app records
-- **Zone Settings**: Domain configuration
+- **DNS records**: The towonel edge target, CAA (Let's Encrypt only) and custom domain email settings; ExternalDNS adds the per-app records
+- **Zone Settings**: DNSSEC; Universal SSL is off
+- **Notifications**: HTTP DDoS and abuse report alerts
 
-Cloudflare is DNS-only: it no longer proxies or inspects cluster traffic.
-The former Cloudflare Tunnel and its firewall rules are being decommissioned.
+Cloudflare is DNS-only: it does not proxy or inspect cluster traffic.
 
 ## 🔐 Secrets Management
 

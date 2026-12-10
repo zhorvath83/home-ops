@@ -13,7 +13,7 @@ Publish to the internet only deliberately, by adding `envoy-external`. Pocket ID
 
 Leave technical or internet-only endpoints on `envoy-external` only.
 
-If the change requires listener, certificate, tunnel, or ExternalDNS work, switch to `networking-platform`.
+If the change requires listener, certificate, public edge, or ExternalDNS work, switch to `networking-platform`.
 
 ## Homepage
 

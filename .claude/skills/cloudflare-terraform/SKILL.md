@@ -1,6 +1,6 @@
 ---
 name: cloudflare-terraform
-description: Work on the Cloudflare Terraform area in the home-ops repository. Use when modifying provision/cloudflare Terraform resources, file layout, the `just cloudflare` recipes, or credential and validation flows tied to Cloudflare DNS, tunnel, WAF, or zone configuration.
+description: Work on the Cloudflare Terraform area in the home-ops repository. Use when modifying provision/cloudflare Terraform resources, file layout, the `just cloudflare` recipes, or credential and validation flows tied to Cloudflare DNS (including the towonel `edge` record and CAA), DNSSEC, notification policies, or zone configuration.
 ---
 
 # Home Ops Cloudflare Terraform
@@ -23,4 +23,4 @@ Use this skill for the Terraform-backed Cloudflare area. It complements the `pro
 - Use this skill when source files under `provision/cloudflare/` or the `just cloudflare` recipes are changing.
 - Use `just` as well when `provision/cloudflare/mod.just` itself is changing.
 - Use `versions-renovate` if the task changes Renovate tracking or provider annotation behavior.
-- Use `security-review` as well when the task changes public exposure, firewalling, or tunnel trust.
+- Use `security-review` as well when the task changes public exposure, the edge DNS target, or CAA issuance.

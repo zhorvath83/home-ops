@@ -15,7 +15,7 @@ Use this reference to structure operational debugging.
 
 - Flux and Kustomization state for GitOps symptoms
 - workload status, events, and logs for app failures
-- Gateway, HTTPRoute, tunnel, and DNS resources for exposure failures
+- Gateway, HTTPRoute, towonel agent, and DNS resources for exposure failures
 - ExternalSecret, generated Secret refs, and bootstrap flows for secret issues
 - ReplicationSource, ReplicationDestination, maintenance resources, and the `just volsync` recipes for backup issues
 

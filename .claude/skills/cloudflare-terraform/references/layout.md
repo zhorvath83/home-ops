@@ -7,9 +7,8 @@ Use this reference to rebuild the Cloudflare Terraform structure before editing.
 Terraform configuration is split by concern, for example:
 
 - `dns_records.tf`
-- `tunnel.tf`
-- `firewall_rules.tf`
-- `zone_settings.tf`
+- `zone_settings.tf` (DNSSEC and Universal SSL; every record is DNS-only, so no proxy settings)
+- `notification.tf`
 - supporting files such as `variables.tf`, `main.tf`, templates, and resource assets
 
 Keep new resources aligned with the existing split unless there is a strong reason to reshape the layout.

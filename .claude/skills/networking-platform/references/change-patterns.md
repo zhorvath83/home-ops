@@ -10,12 +10,12 @@ If the change touches listeners, HTTPS behavior, or Gateway-level traffic policy
 - inspect related certificate manifests
 - inspect Envoy-specific policy resources such as `EnvoyPatchPolicy` or `BackendTrafficPolicy`
 
-## Tunnel And DNS Changes
+## Edge And DNS Changes
 
 If the change touches hostnames or gateway targets:
 
-- inspect Cloudflare Tunnel ConfigMap content
-- inspect the ExternalSecret that provides tunnel credentials
+- inspect the towonel-agent HelmRelease `services` entry and its invite-token ExternalSecret
+- inspect the envoy-external Gateway `external-dns.kubernetes.io/target` annotation
 - inspect ExternalDNS sources and domain filters
 
 ## Resource Placement

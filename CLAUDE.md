@@ -55,7 +55,7 @@ home-ops
 │   ├── talos/        # Talos machine config templates
 │   └── volsync/      # backup plane helpers
 ├── provision/        # provider-facing infrastructure (Terraform)
-│   ├── cloudflare/   # DNS, zone settings (legacy Tunnel + WAF until decommission)
+│   ├── cloudflare/   # DNS-only zone: towonel edge record, CAA, mail DNS, DNSSEC
 │   ├── ovh/          # S3 backup storage
 │   ├── pocket-id/    # OIDC clients and groups in the cluster IdP
 │   ├── openmediavault/
@@ -249,7 +249,7 @@ Provisioning areas:
 
 | Area | Read before you… | Covers |
 |---|---|---|
-| `docs/areas/cloudflare` | Modify Cloudflare zone/DNS/mail DNS (Terraform) | zone, DNS-only records (towonel edge target), mail-stack DNS; legacy tunnel + WAF until decommission |
+| `docs/areas/cloudflare` | Modify Cloudflare zone/DNS/mail DNS (Terraform) | zone, DNS-only records (towonel edge target), mail-stack DNS, CAA, DNSSEC |
 | `docs/areas/ovh-storage` | Modify OVH S3 buckets, object-store user, or S3 policy (Terraform) | S3 buckets, object-store user, S3 policy, 1Password sync |
 
 Application area:

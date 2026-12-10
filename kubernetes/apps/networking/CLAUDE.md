@@ -53,13 +53,12 @@ The towonel agent, ExternalDNS and Cloudflare DNS form one exposure chain:
 - `towonel-agent` dials out to the towonel edge and forwards `*.${PUBLIC_DOMAIN}` to `envoy-external.networking.svc.cluster.local:443` with PROXY protocol v2. The edge reads only the SNI and passes raw TLS through, so certificates and plaintext stay on `envoy-external`. The invite token comes from an ExternalSecret (1Password item `towonel`).
 - ExternalDNS publishes every `envoy-external` route hostname as a DNS-only CNAME to `edge.${PUBLIC_DOMAIN}` (the Gateway's `external-dns.kubernetes.io/target` annotation). Terraform in `provision/cloudflare` owns that `edge` record, a CNAME to the regional towonel edge hostname.
 - LAN clients reach the same hostnames via router-side conditional forwarding to `k8s-gateway`, not through the edge.
-- `cloudflare-tunnel/` no longer carries traffic. It stays until the decommission phase of BM `docs/roadmap/cloudflare-tunnel-to-towonel` removes it; do not build on it.
 
 Rules:
 
 - If public hostnames or gateway targets change, inspect the towonel agent `services`, the Gateway target annotation and ExternalDNS together.
 - Never proxy a public record through Cloudflare: the edge must see the client's TLS handshake. A proxied record breaks passthrough and the PROXY v2 client IP.
-- The edge forwards TCP only (no public HTTP/3), and the edge operator controls :443, which matters for certificate issuance and CAA. Read the roadmap note above before changing either.
+- The edge forwards TCP only (no public HTTP/3), and the edge operator controls :443, which matters for certificate issuance and CAA. Read BM `docs/progress/cloudflare-tunnel-to-towonel` before changing either.
 - If LAN hostname behavior changes, inspect `k8s-gateway` and the internal Gateway attachment model.
 - Keep secret names aligned between `externalsecret.yaml` and chart `envFrom` / `secretKeyRef` usage.
 

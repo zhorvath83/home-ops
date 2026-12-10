@@ -29,15 +29,15 @@ Use only the sections relevant to the current task.
 ## Networking And Exposure
 
 - is the service internal-only, externally exposed, or both, and is that intentional
-- if external, does the full chain still make sense: route, gateway, tunnel, DNS, and any Cloudflare policy
+- if external, does the full chain still make sense: route, gateway, towonel agent, DNS (DNS-only, never proxied)
 - do network policies still enforce the intended trust boundaries
 - does the change create a broader hostname, listener, or wildcard surface than needed
 
 ## Cloudflare And Edge
 
-- does the Terraform change alter public reachability or tunnel trust unexpectedly
+- does the Terraform change alter public reachability, the `edge` target, or the CAA issuer set unexpectedly
 - are provider auth and credential flows unchanged unless explicitly intended
-- do firewall resources still match the intended webhook or public endpoints
+- does a webhook or public endpoint still get its source filtering on-prem (e.g. the `github-webhook` SecurityPolicy), since Cloudflare filters nothing
 - does a new public host bring its own Pocket ID gate or exemption (`provision/pocket-id/clients.yaml`); Cloudflare Access is retired and must not come back as a gate
 
 ## Detection Gap
