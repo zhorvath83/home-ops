@@ -14,8 +14,8 @@ spec:
         # qbittorrent is intentionally outbound-only (no LB / no port-forward); the
         # unsolicited ICMP world->pod inbound is correctly default-denied and is pure
         # noise. Only ICMP is excluded — TCP/UDP ingress denies to qbittorrent still page.
-        # towonel-agent (iroh/QUIC) probes the edge's own private candidate addresses, which overlap our
-        # pod CIDR but match no local endpoint; only UDP to such 10/8 addresses is excluded — TCP, a real pod or IPv6 still pages.
+        # towonel-agent (iroh/QUIC) probes the edge's own private candidate addresses, which overlap our pod CIDR and
+        # can collide with a short-lived local pod's IP; only UDP to 10/8 is excluded — TCP or IPv6 still pages.
         - record: hubble_policy_denied_increase5m
           expr: |
             sum without (container, endpoint, instance, job, namespace, node, pod, service) (
@@ -23,7 +23,7 @@ spec:
               unless
               increase(hubble_drop_total{reason="POLICY_DENIED", destination_namespace="downloads", destination_pod=~"qbittorrent-.*", traffic_direction="ingress", protocol=~"ICMPv[46]"}[5m])
               unless
-              increase(hubble_drop_total{reason="POLICY_DENIED", source_namespace="networking", source_pod=~"towonel-agent-.*", destination_pod="", destination_ip=~"10\\..+", traffic_direction="egress", protocol="UDP"}[5m])
+              increase(hubble_drop_total{reason="POLICY_DENIED", source_namespace="networking", source_pod=~"towonel-agent-.*", destination_ip=~"10\\..+", traffic_direction="egress", protocol="UDP"}[5m])
             )
         - alert: HubblePolicyDeny
           expr: |
@@ -32,8 +32,7 @@ spec:
             severity: critical
           annotations:
             summary: "Cilium policy denied a packet (Hubble)"
-            # destination_ip / source_ip / traffic_direction populate once the Tier 1
-            # cilium labelsContext lands; before that they render empty (still valid).
+            # The LogsQL line queries the cilium hubble.export flow log, which keeps ports past the relay ring buffer.
             description: |-
-              Policy-denied drop ({{ $labels.traffic_direction }}) {{ $labels.source_namespace }}/{{ $labels.source_pod }} [{{ $labels.source_ip }}] -> {{ $labels.destination_namespace }}/{{ $labels.destination_pod }} [{{ $labels.destination_ip }}] (proto: {{ $labels.protocol }}).
-              Investigate: {{ if eq $labels.traffic_direction "egress" }}hubble observe --from-pod {{ $labels.source_namespace }}/{{ $labels.source_pod }}{{ else }}hubble observe --to-pod {{ $labels.destination_namespace }}/{{ $labels.destination_pod }}{{ end }} --verdict DROPPED --print-policy-names --last 200
+              {{ $value | humanize }} policy-denied drop(s) in 5m ({{ $labels.traffic_direction }}) {{ $labels.source_namespace }}/{{ $labels.source_pod }} [{{ $labels.source_ip }}] -> {{ $labels.destination_namespace }}/{{ $labels.destination_pod }} [{{ $labels.destination_ip }}] (proto: {{ $labels.protocol }}).
+              Flow log (VictoriaLogs): {kubernetes.container_name="cilium-agent"} flow.verdict:=DROPPED flow.IP.source:="{{ $labels.source_ip }}" flow.IP.destination:="{{ $labels.destination_ip }}"

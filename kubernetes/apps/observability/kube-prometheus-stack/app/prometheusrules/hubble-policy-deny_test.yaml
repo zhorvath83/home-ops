@@ -56,7 +56,7 @@ tests:
   # (4) unless COUNTER-CASE: a TCP (non-ICMP) ingress deny to the same qbittorrent pod MUST still
   # page — the exclusion is protocol-scoped to ICMPv[46], not a blanket qbittorrent silence. Same
   # source/destination/direction as (2)/(3), only protocol differs. Fires at >0; asserts the
-  # ingress/--to-pod annotation branch (the conditional template the suite had never rendered).
+  # rendered annotation for an ingress flow.
   - interval: 1m
     input_series:
       - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="world",source_pod="external-host",source_ip="1.2.3.4",destination_namespace="downloads",destination_pod="qbittorrent-0",destination_ip="10.1.0.2",traffic_direction="ingress",protocol="TCP"}'
@@ -80,8 +80,8 @@ tests:
             exp_annotations:
               summary: Cilium policy denied a packet (Hubble)
               description: |-
-                Policy-denied drop (ingress) world/external-host [1.2.3.4] -> downloads/qbittorrent-0 [10.1.0.2] (proto: TCP).
-                Investigate: hubble observe --to-pod downloads/qbittorrent-0 --verdict DROPPED --print-policy-names --last 200
+                1 policy-denied drop(s) in 5m (ingress) world/external-host [1.2.3.4] -> downloads/qbittorrent-0 [10.1.0.2] (proto: TCP).
+                Flow log (VictoriaLogs): {kubernetes.container_name="cilium-agent"} flow.verdict:=DROPPED flow.IP.source:="1.2.3.4" flow.IP.destination:="10.1.0.2"
   # === HubblePolicyDeny: hubble_policy_denied_increase5m > 0 ===
   # (5) Boundary NO-fire: increase=0, `> 0` strict → 0 > 0 false. egress series.
   - interval: 1m
@@ -92,7 +92,7 @@ tests:
       - eval_time: 10m
         alertname: HubblePolicyDeny
         exp_alerts: []
-  # (6) Boundary FIRE: increase=1, 1 > 0 true. Asserts the egress/--from-pod annotation branch.
+  # (6) Boundary FIRE: increase=1, 1 > 0 true. Asserts the rendered annotation for an egress flow.
   - interval: 1m
     input_series:
       - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="media",source_pod="emby-abc",source_ip="10.0.0.5",destination_namespace="networking",destination_pod="envoy-x",destination_ip="10.2.0.1",traffic_direction="egress",protocol="TCP"}'
@@ -116,8 +116,8 @@ tests:
             exp_annotations:
               summary: Cilium policy denied a packet (Hubble)
               description: |-
-                Policy-denied drop (egress) media/emby-abc [10.0.0.5] -> networking/envoy-x [10.2.0.1] (proto: TCP).
-                Investigate: hubble observe --from-pod media/emby-abc --verdict DROPPED --print-policy-names --last 200
+                1 policy-denied drop(s) in 5m (egress) media/emby-abc [10.0.0.5] -> networking/envoy-x [10.2.0.1] (proto: TCP).
+                Flow log (VictoriaLogs): {kubernetes.container_name="cilium-agent"} flow.verdict:=DROPPED flow.IP.source:="10.0.0.5" flow.IP.destination:="10.2.0.1"
   # === unless exclusion — towonel-agent UDP egress to a non-local address is deliberately silenced ===
   # (7) The agent's iroh probes to the edge's private candidates (live labels of 2026-12-06: no
   # destination namespace/pod) emit NO recording sample and NO alert.
@@ -133,32 +133,20 @@ tests:
       - eval_time: 10m
         alertname: HubblePolicyDeny
         exp_alerts: []
-  # (8) COUNTER-CASE: the same UDP egress towards a real local pod MUST still page.
+  # (8) The same UDP probe while a short-lived local pod happens to hold the candidate IP (live
+  # 2026-12-09/10: volsync movers on 10.244.0.63) — Hubble fills destination_pod, still no page.
   - interval: 1m
     input_series:
-      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-7d8b8cb69f-v8qsh",source_ip="10.244.0.151",destination_namespace="selfhosted",destination_pod="paperless-0",destination_ip="10.244.0.63",traffic_direction="egress",protocol="UDP"}'
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-888d9db4b-bm7tt",source_ip="10.244.0.187",destination_namespace="media",destination_pod="volsync-src-jellyfin-btq7l",destination_ip="10.244.0.63",traffic_direction="egress",protocol="UDP"}'
         values: '0x6 1x5'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples: []
     alert_rule_test:
       - eval_time: 10m
         alertname: HubblePolicyDeny
-        exp_alerts:
-          - exp_labels:
-              alertname: HubblePolicyDeny
-              severity: critical
-              source_namespace: networking
-              source_pod: towonel-agent-7d8b8cb69f-v8qsh
-              source_ip: 10.244.0.151
-              destination_namespace: selfhosted
-              destination_pod: paperless-0
-              destination_ip: 10.244.0.63
-              traffic_direction: egress
-              protocol: UDP
-              reason: POLICY_DENIED
-            exp_annotations:
-              summary: Cilium policy denied a packet (Hubble)
-              description: |-
-                Policy-denied drop (egress) networking/towonel-agent-7d8b8cb69f-v8qsh [10.244.0.151] -> selfhosted/paperless-0 [10.244.0.63] (proto: UDP).
-                Investigate: hubble observe --from-pod networking/towonel-agent-7d8b8cb69f-v8qsh --verdict DROPPED --print-policy-names --last 200
+        exp_alerts: []
   # (9) COUNTER-CASE: TCP egress to a non-local address MUST still page (the exclusion is UDP-only).
   - interval: 1m
     input_series:
@@ -181,8 +169,8 @@ tests:
             exp_annotations:
               summary: Cilium policy denied a packet (Hubble)
               description: |-
-                Policy-denied drop (egress) networking/towonel-agent-7d8b8cb69f-v8qsh [10.244.0.151] -> / [10.244.0.63] (proto: TCP).
-                Investigate: hubble observe --from-pod networking/towonel-agent-7d8b8cb69f-v8qsh --verdict DROPPED --print-policy-names --last 200
+                1 policy-denied drop(s) in 5m (egress) networking/towonel-agent-7d8b8cb69f-v8qsh [10.244.0.151] -> / [10.244.0.63] (proto: TCP).
+                Flow log (VictoriaLogs): {kubernetes.container_name="cilium-agent"} flow.verdict:=DROPPED flow.IP.source:="10.244.0.151" flow.IP.destination:="10.244.0.63"
   # (10) COUNTER-CASE: UDP egress to a public IPv6 address (allow-world is IPv4-only) MUST still page.
   - interval: 1m
     input_series:
@@ -205,5 +193,5 @@ tests:
             exp_annotations:
               summary: Cilium policy denied a packet (Hubble)
               description: |-
-                Policy-denied drop (egress) networking/towonel-agent-7d8b8cb69f-v8qsh [10.244.0.151] -> / [2001:db8::1] (proto: UDP).
-                Investigate: hubble observe --from-pod networking/towonel-agent-7d8b8cb69f-v8qsh --verdict DROPPED --print-policy-names --last 200
+                1 policy-denied drop(s) in 5m (egress) networking/towonel-agent-7d8b8cb69f-v8qsh [10.244.0.151] -> / [2001:db8::1] (proto: UDP).
+                Flow log (VictoriaLogs): {kubernetes.container_name="cilium-agent"} flow.verdict:=DROPPED flow.IP.source:="10.244.0.151" flow.IP.destination:="2001:db8::1"
