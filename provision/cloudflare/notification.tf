@@ -2,36 +2,6 @@
 # Cloudflare Notification Policies
 # Notifications are sent to Pushover via email gateway
 
-# Tunnel Health Event - alerts when tunnel status changes (includes future tunnels)
-resource "cloudflare_notification_policy" "tunnel_health" {
-  account_id  = var.CF_ACCOUNT_ID
-  name        = "Tunnel Health Alert"
-  description = "Alert when tunnel health status changes"
-  enabled     = true
-  alert_type  = "tunnel_health_event"
-
-  mechanisms = {
-    email = [{
-      id = var.PUSHOVER_CLOUDFLARE_EMAIL
-    }]
-  }
-}
-
-# Tunnel Creation or Deletion Event
-resource "cloudflare_notification_policy" "tunnel_creation_deletion" {
-  account_id  = var.CF_ACCOUNT_ID
-  name        = "Tunnel Creation or Deletion Alert"
-  description = "Alert when a tunnel is created or deleted"
-  enabled     = true
-  alert_type  = "tunnel_update_event"
-
-  mechanisms = {
-    email = [{
-      id = var.PUSHOVER_CLOUDFLARE_EMAIL
-    }]
-  }
-}
-
 # HTTP DDoS Attack Alert
 resource "cloudflare_notification_policy" "http_ddos_attack" {
   account_id  = var.CF_ACCOUNT_ID

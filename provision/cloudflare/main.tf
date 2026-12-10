@@ -21,11 +21,6 @@ terraform {
       version = "5.30.0"
     }
 
-    http = {
-      source  = "hashicorp/http"
-      version = "3.6.3"
-    }
-
     external = {
       source  = "hashicorp/external"
       version = "2.4.2"
@@ -34,11 +29,6 @@ terraform {
     random = {
       source  = "hashicorp/random"
       version = "3.9.1"
-    }
-
-    null = {
-      source  = "hashicorp/null"
-      version = "3.3.2"
     }
   }
 }
@@ -54,11 +44,4 @@ resource "cloudflare_zone" "domain" {
     }
   name = var.CF_DOMAIN_NAME
   type   = "full"
-}
-
-data "http" "github_ip_ranges" {
-  url = "https://api.github.com/meta"
-  request_headers = {
-    Accept = "application/json"
-  }
 }

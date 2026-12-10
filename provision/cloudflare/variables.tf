@@ -78,17 +78,6 @@ variable "CF_GLOBAL_APIKEY" {
   sensitive   = true
 }
 
-variable "CF_TUNNEL_SECRET" {
-  description = "Cloudflare Tunnel Secret"
-  type        = string
-  sensitive   = true
-}
-
-variable "CF_TUNNEL_NAME" {
-  description = "Cloudflare Tunnel Name"
-  type        = string
-}
-
 ###########################################################################
 # Notification variables
 

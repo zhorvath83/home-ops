@@ -27,7 +27,7 @@ resource "cloudflare_dns_record" "aaaa_record_root" {
 }
 
 #
-# CAA - Let's Encrypt only (cert-manager + statichost); Cloudflare injects its own Universal SSL CAs
+# CAA - Let's Encrypt only (cert-manager + statichost); Universal SSL is off, so Cloudflare injects none
 #
 resource "cloudflare_dns_record" "caa_issue_le" {
   zone_id = local.cf_zone_id
