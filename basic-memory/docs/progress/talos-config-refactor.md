@@ -32,7 +32,7 @@ related_areas:
 | szinn | k8s-homelab | 3 CP + 3 workers | minijinja + patch |
 | **us** | main | 1 CP | minijinja + patch |
 
-All clusters: Talos v1.13.2, K8s v1.36.1, Cilium CNI, no kube-proxy, no CoreDNS.
+All clusters at the time of this refactor: Talos v1.13.2, K8s v1.36.1, Cilium CNI, no kube-proxy, no CoreDNS. (2026-12-10: Talos v1.14.8, K8s v1.37.3, multi-document config — see [[talos-multidoc-config-migration]].)
 
 > Only the bjw-s row was re-verified 2026-08-04 (1 CP: a single controlplane node `delta` with a single-member bond0 and a SATA-only Samsung 870 install disk). The other rows are unverified as of the note's original date.
 

@@ -1,11 +1,11 @@
 ---
 title: talos-multidoc-config-migration
 type: roadmap
-permalink: docs/roadmap/talos-multidoc-config-migration
+permalink: docs/progress/talos-multidoc-config-migration
 topic: Migrate the Talos machine config from the legacy v1alpha1 machine.*/cluster.*
   sections to dedicated config documents, matching the reference repos and the Talos
   1.14 defaults
-status: planned
+status: done
 priority: low
 scope: Move every remaining legacy v1alpha1 field of kubernetes/talos/machineconfig.yaml.j2
   and nodes/k8s-cp0.yaml.j2 to its dedicated document kind, one restart class per
@@ -23,12 +23,14 @@ related_areas:
 - talos-cluster
 ---
 
+> Originally at `docs/roadmap/talos-multidoc-config-migration`. Moved to `docs/progress/` upon completion (2026-12-10).
+
 # Talos config — migrate to dedicated config documents
 
 ## Metadata (observation-form, schema validation)
 
 - [topic] Full migration of the Talos machine config to dedicated document kinds
-- [status] planned — P0 blocker open
+- [status] done — applied live 2026-12-10 (see Outcome)
 - [priority] low (P0 itself: medium — it turns every control-plane apply into an API outage)
 - [created] 2026-12-10
 - [effort] M (P0 investigation S–M; migration 4 applies)
@@ -142,3 +144,31 @@ Target shapes come from `talosctl gen config` 1.14.7 output and the reference re
 - [lesson] The talosconfig endpoint is the hostname k8s-cp0 and the workstation intermittently fails to resolve it ("name resolver error: produced zero addresses"); pass `-e 192.168.1.11` to verification commands.
 - [lesson] Never `talosctl patch mc` / `edit mc` a document with an empty list (ResolverConfig searchDomains.domains: []) — they drop it (onedr0p #11619). Local `talosctl machineconfig patch` 1.14.7 (our render path) preserves it (tested 2026-12-10).
 - [lesson] A CRI customization change rewrites cri.toml and restarts containerd; running pods survive it.
+
+## Implementation — 2026-12-10 (local only, NOT applied)
+
+- [status] Template migrated in the working tree (uncommitted): kubernetes/talos/machineconfig.yaml.j2, nodes/k8s-cp0.yaml.j2, mod.just (machine-image reads UnattendedInstallConfig .installer.image). Owner decision: dry-run only; apply later in a quiet window.
+- [decision] Single apply for S1+S2+S3 instead of three: one expected P0 outage window instead of several; the dry-run diff is the gate.
+- [fact] Reference survey (all repos 2026-12-10): onedr0p + buroa (1.15.0-beta.1) fully multi-doc incl. CA/SA documents with `!!binary` on the base64 bundle values; bjw-s + szinn (1.14.x, op:// refs like ours) hybrid — CAs, SA and etcd stay in v1alpha1; billimek (1.14.7) patches generated configs and deletes KubeFlannelCNIConfig/KubeAdmissionControlConfig.
+- [correction] EtcdMemberConfig/EtcdCAConfig do not exist in Talos 1.14 (source v1.14.7: no such kinds). cluster.etcd (+ etcd CA) stays in v1alpha1 and is not deprecated in 1.14; move it after the 1.15 upgrade.
+- [fact] Talos source v1.14.7: every legacy field and its document are mutually exclusive (V1Alpha1ConflictValidate). The legacy SA config derives the issuer from .cluster.controlPlane.endpoint, so KubeClusterConfig forces KubeServiceAccountConfig too. No KubeFlannelCNIConfig + no .cluster.network = no CNI (replaces cni: none). Kubelet disableManifestsDirectory is locked true in multi-doc. KubeNodeConfig is used as-is (no automatic control-plane label/taint) — written with the role label and no taint. KubePrismConfig has no readinessCheck in 1.14.
+- [fact] Live baseline (k8s-cp0, Talos v1.14.8): admission-control-config plugins: [] (no PodSecurity config) -> no KubeAdmissionControlConfig; authorization node+RBAC = Talos default -> no KubeAuthorizerConfig; --anonymous-auth=false -> no KubeAuthenticationConfig; --service-account-issuer and --api-audiences = https://192.168.1.11:6443 -> issuerURL pinned to it; legacy encryption render = secretbox key2 + identity -> same in KubeEtcdEncryptionConfig. No node taints.
+- [fact] Tuppr 0.5.16 reads the installer image from UnattendedInstallConfig (support since tuppr 0.4.4, #453).
+- [verified] Offline: rendered with a throwaway `talosctl gen secrets` bundle; `talosctl validate --mode metal --strict` passes (no warnings); every value compared old vs new (CA/aggregator/SA PEM, cluster id/secret, secretbox, endpoint/issuer, sysctls, kubelet config, SANs, extraArgs, subnets, install image, etcd) — identical.
+- [verified] Live dry-run (`just --yes talos apply-node k8s-cp0 --dry-run -e 192.168.1.11`): "Applied configuration without a reboot"; only legacy fields removed, 20 documents added, installer image unchanged (same schematic, v1.14.8).
+- [lesson] The shell's TALOS_VERSION can be stale after a Renovate Talos bump (here v1.14.7 while .mise.toml says v1.14.8): the first dry-run wanted to rewrite the installer tag to the old version. Run `eval "$(mise env)"` (or a fresh shell) before render/apply and check the installer tag in the diff.
+- [lesson] `talosctl apply-config --dry-run` prints the full config diff with plaintext secrets (CA keys, tokens, secretbox). Keep it out of the repo (tmp/ is gitignored since 2026-12-10, still keep secrets out) and filter it before display.
+- [next] Apply in a quiet window: `eval "$(mise env)"`; `just --yes talos apply-node k8s-cp0 -e 192.168.1.11`; P0 runbook (watch /readyz, kubelet restart on stall); compare static pod args with the baseline captured in tmp/talos-multidoc/baseline (local, no secrets); verify node labels/taints, sysctls, tuppr talosconfig Secret, anonymous 401, hostDNS, discovery; then commit the three files and update [[talos-cluster]].
+- [decision] 2026-12-10: the first live dry-run printed part of the config diff into the agent session (Talos machine CA crt+key, cluster.token, secretboxEncryptionSecret, cluster.id; not the Kubernetes/aggregator/etcd CA keys, SA key or cluster.secret). Exposure: local session transcript + model API, not public; exploitation needs LAN access (apid 50000, apiserver 6443 are not publicly exposed). Owner accepted the risk: no rotation.
+
+## Outcome — applied live 2026-12-10 (status: done)
+
+- [status] done — applied to k8s-cp0 (Talos v1.14.8) 2026-12-10 20:31–21:18Z; code commit d59406012 (preceded by 9831e750a mod.just example fix, 00a4c6590 gitignore tmp/).
+- [incident] Kubernetes API down ~46 min (20:32–21:18Z). Workloads, towonel and Talos stayed up; Flux, controllers, CronJobs and the 21:00Z VolSync run were paused (VolSync caught up automatically after recovery). Three config defects surfaced one after another — none caught by `talosctl validate --strict` or the dry-run:
+  1. No KubeAuthorizerConfig -> multi-doc kube-apiserver gets an EMPTY authorization config and exits ("authorizers: Required value: at least one authorization mode must be defined"). The legacy node+RBAC default is NOT applied in multi-doc mode. Fix: two KubeAuthorizerConfig documents (node/Node, rbac/RBAC).
+  2. No KubeAuthenticationConfig -> Talos still passes --authentication-config (instead of --anonymous-auth=false) with an empty '{}' file; kube-apiserver exits ("Object 'Kind' is missing"). Fix: a KubeAuthenticationConfig document is mandatory.
+  3. anonymous.enabled: false -> the multi-doc static pod gains unauthenticated startup/liveness/readiness probes (/livez, /readyz); they get 401 and the startup probe would kill the apiserver after ~4 min. Fix: anonymous enabled ONLY for /livez, /readyz, /healthz (the shape every reference repo uses). Verified: those 200, /version and /api 401.
+- [lesson] The reference repos carry KubeAuthorizerConfig + KubeAuthenticationConfig (anonymous health paths) because multi-doc kube-apiserver needs them, not as optional hardening. When migrating, copy the full control-plane document set of a fresh `talosctl gen config` and diff against live state, instead of reasoning from the legacy fallback code.
+- [lesson] P0 (kubelet does not start a replaced kube-apiserver static pod) reproduced on every apply that changed the apiserver pod (3 of 4 here); `talosctl service kubelet restart` fixed it within ~30 s each time. The first failure looked like P0 but was defect 1 — read the apiserver container log (`talosctl logs -k kube-system/kube-apiserver-k8s-cp0:kube-apiserver:<id>`, newest id from `talosctl containers -k`) before restarting the kubelet.
+- [verified] After the final apply: static pods kube-apiserver/controller-manager/scheduler READY True; apiserver args identical to the pre-migration baseline except --anonymous-auth=false -> --authentication-config; controller-manager and scheduler args identical; KubeletSpec identical; node untainted with the control-plane role; sysctls (bbr, nr_hugepages 1024, inotify, tcp_notsent_lowat, sunrpc) as before; KubePrism 7445; searchDomains []; hostDNS enabled with kube-DNS forwarding (169.254.116.108) and member names; discovery serviceClusterID unchanged; tuppr-talosconfig Talos ServiceAccount present; Flux 0 not-ready Kustomizations/HelmReleases.
+- [follow-up] After the Talos 1.15 upgrade: move cluster.etcd to EtcdMemberConfig + EtcdCAConfig (onedr0p/buroa shape, `!!binary` for the CA).
