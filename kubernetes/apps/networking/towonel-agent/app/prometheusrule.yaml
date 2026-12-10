@@ -38,3 +38,15 @@ spec:
           for: 15m
           labels:
             severity: warning
+        # Repo-owned (not upstream): the CNP pins the edges' iroh UDP port, so an upstream port change degrades silently to relay.
+        - alert: TowonelAgentEdgePathNotDirect
+          annotations:
+            summary: Towonel agent {{ $labels.pod }} reaches edge {{ $labels.edge }} off the direct path.
+            description: The session is up but not on the direct iroh UDP path (relay or other), so public traffic takes the slower relay hop. Check whether the edge iroh port still matches the towonel-agent CNP (UDP 51822).
+          expr: |
+            max by (pod, edge) (towonel_agent_edge_path{job="towonel-agent", path="direct"}) == 0
+            and on (pod, edge)
+            max by (pod, edge) (towonel_agent_edge_session_state{job="towonel-agent"}) == 1
+          for: 30m
+          labels:
+            severity: warning
