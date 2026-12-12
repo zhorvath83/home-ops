@@ -39,7 +39,7 @@ spec:
           app:
             image: &image
               repository: ghcr.io/paperless-ngx/paperless-ngx
-              tag: 3.5.1@sha256:f477d12a1ff8740d9a32bccc50814cd7740bf00d5e2694c294ae0334bb956539
+              tag: 3.6.0@sha256:a83fac5ba504bcb8500279acc8de635fbc18cdbad9b8401084abb7cfe55bfacf
             env:
               # Application settings
               PAPERLESS_TIME_ZONE: "Europe/Budapest"
