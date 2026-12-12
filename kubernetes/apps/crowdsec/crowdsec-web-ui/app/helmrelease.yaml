@@ -34,7 +34,7 @@ spec:
             image:
               # renovate: datasource=docker depName=ghcr.io/theduffman85/crowdsec-web-ui
               repository: ghcr.io/theduffman85/crowdsec-web-ui
-              tag: 2026.12.1@sha256:bcbbd25222c58ad11768c18c0f5b6da139ef60066916e5af243e983984d39436
+              tag: 2026.12.5@sha256:1a851e1601d153ae8cb0f3e5c1d4c0fc91769c50fe284db5bbd8bc8ab1ecdb43
             env:
               CONFIG_SERVER_PORT: &port 3000
               CONFIG_UI_TIME_ZONE: "Europe/Budapest"
