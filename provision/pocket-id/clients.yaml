@@ -302,7 +302,7 @@ exempt:
       - envoy-external
       - envoy-internal
     redirect_only: true
-  jellyfin:
+  media:
     reason: TV and mobile clients cannot follow a browser OIDC redirect.
     control: Jellyfin's own login; LAN-only (envoy-internal).
     gateways:
