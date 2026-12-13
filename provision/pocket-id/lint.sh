@@ -62,11 +62,14 @@ def subst($s):
   | gsub("\u0001"; "${PUBLIC_DOMAIN}");
 def oidc: (.components // []) | any(test("components/gateway-oidc/?$"));
 # R8: each framework also routes these spellings of a path to the same handler.
-def frameworks: ["rails", "express", "django", "fastapi", "flask", "go"];
+def frameworks: ["rails", "express", "django", "fastapi", "flask", "go", "aspnet"];
+def swapcase: explode | map(if . >= 65 and . <= 90 then . + 32 elif . >= 97 and . <= 122 then . - 32 else . end) | implode;
 def probes($fw):
   [., . + "/"]
   + (if $fw == "rails" then [. + ".json"] else [] end)
   + (if $fw == "express" then [ascii_upcase, ascii_downcase] else [] end)
+  # ASP.NET Core routes case-insensitively; swapcase catches a regex listing only the whole-case forms.
+  + (if $fw == "aspnet" then [ascii_upcase, ascii_downcase, swapcase] | map(., . + "/") else [] end)
   | unique;
 # Envoy semantics: PathPrefix is segment-wise, RegularExpression is a full match.
 def denies($probe; $method):
