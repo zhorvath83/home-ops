@@ -3,7 +3,6 @@
   // Renovate merges itself (not GitHub native auto-merge) so it checks every status,
   // including the path-filtered Flate / Route Auth Guard runs and the release-age-gate status.
   platformAutomerge: false,
-  automergeSchedule: ["* 23 * * *", "* 0-6 * * *"],
   packageRules: [
     {
       description: "Auto-merge minor updates (0.x included)",
