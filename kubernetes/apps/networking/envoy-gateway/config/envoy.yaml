@@ -67,10 +67,14 @@ spec:
     drainTimeout: 30s
   telemetry:
     accessLog:
+      # One CEL expression per entry: EG ANDs several. Jellyfin clients put ApiKey tokens in the
+      # query, so the media host logs its path without it; the field names stay the same for CrowdSec.
       settings:
-        - format:
+        - matches:
+            - "!(request.host == 'media.${PUBLIC_DOMAIN}' || request.host.startsWith('media.${PUBLIC_DOMAIN}:'))"
+          format:
             type: JSON
-            json:
+            json: &externalAccessLog
               start_time: "%START_TIME%"
               method: "%REQ(:METHOD)%"
               ":authority": "%REQ(:AUTHORITY)%"
@@ -94,10 +98,18 @@ spec:
               route_name: "%ROUTE_NAME%"
               # Set by the geoip filter, stripped by the router: empty on forwarded requests, set on local replies (e.g. RBAC 403).
               geo_country: "%REQ(X-EG-INTERNAL-GEOIP-COUNTRY)%"
-          sinks:
+          sinks: &stdoutSink
             - type: File
               file:
                 path: /dev/stdout # picked up by the cluster log pipeline
+        - matches:
+            - "request.host == 'media.${PUBLIC_DOMAIN}' || request.host.startsWith('media.${PUBLIC_DOMAIN}:')"
+          format:
+            type: JSON
+            json:
+              <<: *externalAccessLog
+              x-envoy-origin-path: "%REQ_WITHOUT_QUERY(X-ENVOY-ORIGINAL-PATH?:PATH)%"
+          sinks: *stdoutSink
     metrics:
       prometheus:
         compression:
@@ -152,10 +164,13 @@ spec:
     drainTimeout: 30s
   telemetry:
     accessLog:
+      # Same media-host split as envoy-external.
       settings:
-        - format:
+        - matches:
+            - "!(request.host == 'media.${PUBLIC_DOMAIN}' || request.host.startsWith('media.${PUBLIC_DOMAIN}:'))"
+          format:
             type: JSON
-            json:
+            json: &internalAccessLog
               start_time: "%START_TIME%"
               method: "%REQ(:METHOD)%"
               ":authority": "%REQ(:AUTHORITY)%"
@@ -177,10 +192,18 @@ spec:
               bytes_received: "%BYTES_RECEIVED%"
               bytes_sent: "%BYTES_SENT%"
               route_name: "%ROUTE_NAME%"
-          sinks:
+          sinks: &internalStdoutSink
             - type: File
               file:
                 path: /dev/stdout
+        - matches:
+            - "request.host == 'media.${PUBLIC_DOMAIN}' || request.host.startsWith('media.${PUBLIC_DOMAIN}:')"
+          format:
+            type: JSON
+            json:
+              <<: *internalAccessLog
+              x-envoy-origin-path: "%REQ_WITHOUT_QUERY(X-ENVOY-ORIGINAL-PATH?:PATH)%"
+          sinks: *internalStdoutSink
     metrics:
       prometheus:
         compression:
