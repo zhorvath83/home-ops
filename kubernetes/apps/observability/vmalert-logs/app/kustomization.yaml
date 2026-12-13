@@ -12,6 +12,7 @@ configMapGenerator:
     files:
       - alert-rules.yaml=./rules/pocket-id.yaml
       - recyclarr.yaml=./rules/recyclarr.yaml
+      - jellyfin.yaml=./rules/jellyfin.yaml
 generatorOptions:
   disableNameSuffixHash: true
   annotations:

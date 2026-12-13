@@ -1,0 +1,43 @@
+---
+# vmalert (vlogs) rules over the envoy-external access log of the media host (roadmap
+# jellyfin-family-access D10). Remote Jellyfin auth surfaces only as envoy status codes there.
+groups:
+  - name: jellyfin
+    type: vlogs
+    interval: 1m
+    rules:
+      # A path the external route denies with a local 403 reached Jellyfin (an upstream was picked):
+      # the deny regressed (route order, a new route, a filter change). Local replies log no upstream_host.
+      - alert: JellyfinEdgeDenyBypass
+        expr: '_time:5m {kubernetes.pod_namespace="networking",kubernetes.container_name="envoy"} "kubernetes.pod_labels.gateway.envoyproxy.io/owning-gateway-name":=envoy-external ":authority":~"(?i)^media\\." upstream_host:* ("x-envoy-origin-path":~"(?i)^/(users/[^/]+/authenticate|users/([^/]+/)?password|users/forgotpassword(/pin)?|sso/(admin|link|oidc/backchannel-logout).*|startup.*|metrics|system/logs.*|clientlog.*|library/virtualfolders.*|plugins.*|packages.*|repositories.*|system/configuration.*|auth/keys.*|users/new|users/public)/?$" or (method:=POST "x-envoy-origin-path":~"(?i)^/(users/authenticatebyname|userimage)/?$")) | extract_regexp "^\\[?(?P<ip>[^\\]]*?)\\]?:[0-9]+$" from downstream_remote_address | rename "x-envoy-origin-path" as path | stats by (method, path, response_code, ip) count() as requests'
+        labels:
+          severity: critical
+        annotations:
+          summary: "Jellyfin edge deny bypassed: {{ $labels.method }} {{ $labels.path }}"
+          description: |-
+            {{ $labels.method }} {{ $labels.path }} from {{ $labels.ip }} reached Jellyfin through envoy-external
+            {{ $value }}x in the last 5m (answer {{ $labels.response_code }}) instead of the edge 403. Check the
+            external route's deny rules and their order; until fixed, remote password login may be open.
+      # Remote device sign-ins: a device redeemed a Quick Connect code, or a code was approved through
+      # SSO or by a signed-in user. Device tokens persist, so this fires on new devices and re-logins only.
+      - alert: JellyfinRemoteSignIn
+        expr: '_time:5m {kubernetes.pod_namespace="networking",kubernetes.container_name="envoy"} "kubernetes.pod_labels.gateway.envoyproxy.io/owning-gateway-name":=envoy-external ":authority":~"(?i)^media\\." method:=POST response_code:~"^2" "x-envoy-origin-path":~"(?i)^/(users/authenticatewithquickconnect|sso/oidc/qc/approve|quickconnect/authorize)/?$" | extract_regexp "^\\[?(?P<ip>[^\\]]*?)\\]?:[0-9]+$" from downstream_remote_address | rename "x-envoy-origin-path" as path | stats by (path, ip) count() as requests'
+        labels:
+          severity: warning
+        annotations:
+          summary: "Jellyfin remote sign-in: {{ $labels.path }} from {{ $labels.ip }}"
+          description: |-
+            POST {{ $labels.path }} succeeded {{ $value }}x in the last 5m from {{ $labels.ip }} over the internet.
+            Expected when a family device is set up or re-logs in; otherwise review the user's devices in the
+            Jellyfin dashboard and revoke the unknown one.
+      # Edge rate limit or the be-nj login limiter (both answer 429) throttled a client on the media host.
+      - alert: JellyfinLoginRateLimited
+        expr: '_time:5m {kubernetes.pod_namespace="networking",kubernetes.container_name="envoy"} "kubernetes.pod_labels.gateway.envoyproxy.io/owning-gateway-name":=envoy-external ":authority":~"(?i)^media\\." response_code:=429 | extract_regexp "^\\[?(?P<ip>[^\\]]*?)\\]?:[0-9]+$" from downstream_remote_address | stats by (ip) count() as requests'
+        labels:
+          severity: warning
+        annotations:
+          summary: "Jellyfin rate-limited {{ $labels.ip }}"
+          description: |-
+            {{ $labels.ip }} got {{ $value }} 429 answers from the media host in the last 5m (edge BTP or the
+            be-nj login limiter). A login burst or guessing from this address; a family device stuck in
+            Quick Connect polling shows the same pattern.
