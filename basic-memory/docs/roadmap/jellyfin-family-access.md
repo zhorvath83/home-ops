@@ -45,7 +45,7 @@ related_areas:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Expose Jellyfin to 2-3 family members via envoy-external with Pocket ID SSO and Quick Connect
-- [status] planned — Phase 0 towonel precondition done (cutover live since 2026-12-06, [[cloudflare-tunnel-to-towonel]] closed 2026-12-10); D1-D10 decided (D8-D10 and the D6 extension ratified by the owner 2026-12-13), no open design question; next: the Phase 0 TV store check, then Phase 1
+- [status] in-progress — Phase 0 done (TV store check confirmed by the owner 2026-12-13); lint prerequisite, D5 rename and D9 access logging live 2026-12-13; Phase 2 server settings applied; be-nj installed (unconfigured). Blocked: Pocket ID client (`just pocket-id apply`) until HCP Terraform is back ([[hcp-terraform-incident-response]])
 - [priority] medium
 - [researched_at] 2026-12-01
 - [decided_at] 2026-12-02
@@ -127,11 +127,11 @@ related_areas:
 ### Phase 0 — Preconditions (blocking)
 - [x] [[cloudflare-tunnel-to-towonel]] done: envoy-external reached via towonel passthrough with PROXY v2 since 2026-12-06, real client IP verified (cutover tests P2, P4, P12), Cloudflare Access retired 2026-12-04, item closed 2026-12-10. The Cloudflare-side Terraform cleanup is blocked by [[hcp-terraform-incident-response]] and does not block this item.
 - [x] D2 resolved 2026-12-02 (accepted, occasional light use).
-- [ ] **First, before any repo change:** confirm on the relatives' TV that the Jellyfin app is in the Samsung store (2021+/Tizen 6+ only, gaps reported in several EU countries; Hungary unverified). Fallback: sideload (Developer Mode; some sets refuse it). If neither works, the item stops here and the owner decides whether to continue for the iPad alone.
+- [x] **First, before any repo change:** confirm on the relatives' TV that the Jellyfin app is in the Samsung store (2021+/Tizen 6+ only, gaps reported in several EU countries; Hungary unverified). Fallback: sideload (Developer Mode; some sets refuse it). If neither works, the item stops here and the owner decides whether to continue for the iPad alone. Confirmed working by the owner, 2026-12-13.
 - [ ] Freshness pass at execution time, each with its fixed action:
   - Jellyfin: upgrade to the latest 12.x before Phase 3 (security fixes ship only for the latest stable); re-read `UserController` of that tag and add any new password / user-creation route to the D6 deny set.
   - CVE-2026-119549: if a fixed release exists it is part of that upgrade; the `POST /UserImage` deny stays either way.
-  - be-nj: pin the latest release; apply the D1 revisit trigger (releases stopped or a security issue unanswered → stop and re-decide D1 before Phase 1).
+  - be-nj: install the latest release (auto-update stays on, D1); apply the D1 revisit trigger (releases stopped or a security issue unanswered → stop and re-decide D1 before Phase 1).
   - Tizen store app: record the version; nothing else depends on it (D0b).
 
 ### Phase 1 — Lint prerequisite, Pocket ID client, SSO plugin (LAN-only)
@@ -140,7 +140,7 @@ related_areas:
 - Hostname rename (D5): route `hostnames` and `JELLYFIN_PublishedServerUrl` (`helmrelease.yaml:48`) to `media.${PUBLIC_DOMAIN}`, the homepage link follows; the pocket-id `exempt` key moves from `jellyfin` to `media` in the same commit (R2 resolves ownership by subdomain). Done before any client or callback is configured, so no family device is set up on the old name.
 - `provision/pocket-id/clients.yaml`: replace the `media` exempt entry with a confidential `gate: native` client `jellyfin` (subdomain `media`, callback `/sso/oidc/callback/<providerId>` — the id is printed on the plugin's provider card), PKCE on, `framework: aspnet`, `local_auth_deny` = the D6 set (`POST /Users/AuthenticateByName`, the two sample-id paths, `/Users/Password`, `/Users/ForgotPassword`, `/Users/ForgotPassword/Pin`), new group `jellyfin_users` (+ admins) — not `media_users` (D7), gateways envoy-external + envoy-internal; `just pocket-id apply`, `just pocket-id lint`.
 - Secret (D3): new `kubernetes/apps/media/jellyfin/app/externalsecret.yaml` → Secret `jellyfin-secret` with `JELLYFIN_SSO_SECRET` from `pocket-id-clients` / `jellyfin_client_secret` (pingvin-share-x pattern); the container reads it via `envFrom`; reloader restarts the pod on rotation.
-- Install be-nj/jellyfin-sso (D1) from its catalog manifest (manual UI step, like Introskipper); pin the version (plugin auto-update off) and verify the release ZIP's build provenance (`gh attestation verify`). Restart.
+- Install be-nj/jellyfin-sso (D1) from its catalog manifest; verify the release ZIP's build provenance (`gh attestation verify`) and its MD5 against the manifest. Plugin auto-update stays on (D1, owner 2026-12-13). Restart.
 - Plugin settings: one provider, issuer pinned to the Pocket ID issuer, client ID `jellyfin`, groups claim `groups`, confidential client via the admin API (`"ClientType": 1`, `"ConfidentialSecretRef": "env:JELLYFIN_SSO_SECRET"`; the secret has no UI field and never reaches the plugin config file); *Create an account at first login* on and *Refuse logins that match no mapping* on; group mapping `jellyfin_users` → the family libraries without download/deletion/subtitle/Live TV rights; self-service linking off; public address `https://media.${PUBLIC_DOMAIN}`. Run *Check saved settings* (discovery, keys, secret reference) before enabling. Delete the temporary API key afterwards.
 - Password login: be-nj refuses Jellyfin passwords for SSO accounts unless excluded from sync; one local admin stays unlinked with a strong password, remote access disabled (break-glass, LAN only). Existing accounts with the same name are refused until linked by the admin.
 - Plugin backchannel to `idm` (hairpin via the envoy VIP): allowed by the `allow-cluster-egress` baseline; verify only.
@@ -148,6 +148,7 @@ related_areas:
 - Measure on LAN (the gateway-wide BTP applies to envoy-internal too): a direct-play stream longer than 30 minutes against `requestTimeout: 30m`; the peak request rate of browsing + HLS against the 600/min default tier; the request rate on `/QuickConnect/*` and `/sso/*` of each client during one complete login (Quick Connect polling included), read from the envoy-internal access log. The results size the Phase 3 BTP (D8).
 
 ### Phase 2 — Jellyfin hardening (before any external exposure)
+- LAN networks: `192.168.1.0/24` (LAN), `192.168.2.0/24` (IoT — the owner's TV connects from it) and `10.244.0.0/16` (pods: seerr, maintainerr, crosswatch and the gateway hairpin). Leaving the pod CIDR out would make in-cluster consumers remote and rejected while server-level remote access is off.
 - Networking: Known Proxies = envoy pod CIDR only (also makes the be-nj login rate limiter key on the real client IP instead of the envoy pod); LAN networks set explicitly; no Base URL (Tizen breaks with one, jellyfin-tizen#390).
 - Admin accounts: "Allow remote connections" off. Explicit `LoginAttemptsBeforeLockout` (3-5).
 - Family accounts: non-admin; no upload, subtitle management, content deletion, LiveTV management (closes the post-auth RCE/SSRF classes of 2023-2026); hidden from the login screen; per-user remote bitrate limit.
@@ -155,6 +156,9 @@ related_areas:
 - Verify that the IP in "Authentication request ... denied (IP: ...)" log lines is the client IP, not an envoy pod IP.
 
 ### Phase 3 — External-only route on envoy-external + path denies
+
+Server-level `EnableRemoteAccess` is off today (LAN-only by design); it is switched on in the same step as the route, otherwise every internet client is rejected by Jellyfin itself.
+
 
 Order inside the phase: access logging (D9) first, then the route and its policies in one commit, then the live verification. The pod label that opens envoy-external → jellyfin goes in the same commit as the route, never earlier.
 
@@ -199,6 +203,18 @@ Order inside the phase: access logging (D9) first, then the route and its polici
 - Envoy extAuth authorizer validating `Authorization: MediaBrowser Token=` / `ApiKey` against Jellyfin `GET /Users/Me`; unauthenticated rules only for login, Quick Connect, `/sso/*`, `/web/*`, `/System/Info/Public`, `/Branding/*`, possibly images.
 - No prior art; own code. Pitfalls: query-string tokens on streams/HLS/socket, images fetched without token, no extAuth cache in EG (short-TTL cache in the authorizer), and only one extAuth per policy (the gateway-level CrowdSec extAuth must keep working). Start in log-only mode per client.
 
+## Implementation log
+
+- [done] 2026-12-13 Phase 0: TV store check confirmed by the owner; Jellyfin 12.4 is the latest 12.x (no fixed release for CVE-2026-119549); be-nj v1.12.26 latest (weekly releases, last push 2026-12-07); HCP Terraform still down (status page "Major System Outage", app.terraform.io unreachable).
+- [done] 2026-12-13 `789a96896` route guard R8 `aspnet` framework (upper/lower/swapped case, each with and without trailing slash); 58/58 fixture tests, lint green on the repo.
+- [done] 2026-12-13 `d444ec59b` D5 rename: route + `JELLYFIN_PublishedServerUrl` to `media`, exempt key `media`; live, route serves `media.${PUBLIC_DOMAIN}`.
+- [done] 2026-12-13 `76351c522` D9 brought forward from Phase 3 (it also stops the tokens already logged on envoy-internal): host-split access log on both EnvoyProxies, YAML merge key expands under kustomize; server dry-run OK. Live probe on envoy-internal: `/System/Info/Public?ApiKey=…` on media logged once, without the query; `/?d9probe=other` on books kept its query; both gateways `Programmed=True`.
+- [done] 2026-12-13 Phase 2 via the Jellyfin API (temporary admin API key in 1Password `HomeOps/jellyfin`, field `api_key`): KnownProxies `10.244.0.0/16`, LocalNetworkSubnets LAN + IoT + pod CIDR, admin `zhorvath83` remote access off and lockout 5; Quick Connect was already on, legacy authorization already off. Verified after restart: a failed login is logged with the real client IP (`192.168.1.100`), not the envoy pod.
+- [done] 2026-12-13 be-nj v1.12.26 installed from its catalog (repository added), status Active after restart; ZIP MD5 = manifest checksum, SLSA provenance verified (be-nj/jellyfin-sso release.yml @ refs/tags/v1.12.26). Not configured: waits for the Pocket ID client.
+- [measured] 2026-12-13 request rate (envoy-internal log, 60 h): peak 119 req/min per client (web UI load), TV peak 17 req/min — under the 600/min default tier, so no extra media tier (D8). No Quick Connect login in the window; its polling rate is measured during the Phase 1 device tests.
+- [blocked] Pocket ID client `jellyfin`, ExternalSecret, plugin provider config: need `just pocket-id apply` (HCP Terraform workspace `pocket-id`).
+- [measured] 2026-12-13 long direct-play stream on envoy-internal (4.59 GB film, `static=true`, curl at 2100 KB/s): cut at 1803 s after 3.87 GB; envoy line `response_code 200`, `response_flags UT`, `response_code_details response_timeout`, `duration_ms 1800005` — the gateway BTP `requestTimeout: 30m`. It cuts LAN direct play today as well; the Phase 3 external BTP therefore raises `requestTimeout` to 4h. The same line logged the path without its query (D9 live).
+
 ## Client matrix (researched 2026-12-01)
 
 | Device / app | Quick Connect | SSO | Jellyfin 12.x | Notes |
@@ -213,7 +229,7 @@ Order inside the phase: access logging (D9) first, then the route and its polici
 
 - [decision] D0 Ingress: envoy-external after the towonel cutover, no new gateway (owner, 2026-12-02).
 - [decision] D0b Tizen limitation accepted; legacy auth stays off (owner, 2026-12-01).
-- [decision] D1 Plugin: be-nj/jellyfin-sso (owner, 2026-12-11). State re-checked 2026-12-11: be-nj v1.12.26 (2026-11-26, weekly releases, last push 2026-12-07, 7 stars); MaxRink v6.4.0.0 (2026-11-24, 32 stars, 2 open issues); K0lin still stalled at v5.1.1. Why be-nj: narrow OIDC-only surface (`/sso/oidc/*`, admin under `/sso/admin` behind elevation), the client secret is only ever read from an env var or file and never stored in the plugin config, built-in login rate limiter (60/min default), published threat model and hostile-provider e2e tests, SSO accounts refused for password login, existing names refused until linked, release provenance attestations. MaxRink would have needed external denies on its `/sso/OID/Add|Del|Get`, `Unregister`, `Link` and SAML endpoints. Accepted risk: bus factor 1, AI-authored, young project. Revisit if releases stop or a security issue goes unanswered.
+- [decision] D1 Plugin: be-nj/jellyfin-sso (owner, 2026-12-11). State re-checked 2026-12-11: be-nj v1.12.26 (2026-11-26, weekly releases, last push 2026-12-07, 7 stars); MaxRink v6.4.0.0 (2026-11-24, 32 stars, 2 open issues); K0lin still stalled at v5.1.1. Why be-nj: narrow OIDC-only surface (`/sso/oidc/*`, admin under `/sso/admin` behind elevation), the client secret is only ever read from an env var or file and never stored in the plugin config, built-in login rate limiter (60/min default), published threat model and hostile-provider e2e tests, SSO accounts refused for password login, existing names refused until linked, release provenance attestations. MaxRink would have needed external denies on its `/sso/OID/Add|Del|Get`, `Unregister`, `Link` and SAML endpoints. Accepted risk: bus factor 1, AI-authored, young project. Revisit if releases stop or a security issue goes unanswered. Plugin auto-update stays on (owner, 2026-12-13): weekly releases may carry security fixes, and a bad release's worst case — password login reopening — is held by the D6 edge denies and the D10 `JellyfinEdgeDenyBypass` alert independently of the plugin. Accepted: Jellyfin's updater checks only the manifest MD5, not the build provenance.
 - [decision] D2 Video over the managed towonel edge: ACCEPTED (owner, 2026-12-02) — family traffic is occasional and light, not "heavy or sustained" in the sense of the towonel community guidelines. No self-hosted edge for this item. Revisit only if the edge rate-limits us or the usage pattern changes; supporting the operator via Open Collective `ow-ops` is the courtesy for the shared capacity.
 - [decision] D3 Client secret: 1Password `pocket-id-clients` / `jellyfin_client_secret` → ExternalSecret → env var `JELLYFIN_SSO_SECRET` on the jellyfin container, referenced by the plugin as `env:JELLYFIN_SSO_SECRET` (owner, 2026-12-11). Same pattern as pingvin-share-x, mealie, sure. Rejected: manual UI entry (be-nj has no secret field; with another plugin it would land in the plugin XML on the VolSync-backed config PVC, i.e. in the S3 backups) and an ESO-rendered plugin XML (Jellyfin rewrites plugin config on save).
 - [decision] D4 Path denies on a separate external-only route (owner, 2026-12-10). Shared rules would also deny the admin APIs on the LAN, where administration runs; R8 checks the denies per route; same pattern as `pocket-id-external`.
