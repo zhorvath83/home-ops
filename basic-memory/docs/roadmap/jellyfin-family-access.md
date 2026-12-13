@@ -7,11 +7,12 @@ topic: Expose Jellyfin to 2-3 family members over the public envoy-external path
   family accounts
 status: planned
 priority: medium
-scope: 'Attach a separate, external-only jellyfin HTTPRoute to envoy-external (towonel
-  path), install a maintained Jellyfin 12 SSO plugin fork against Pocket ID with server-side
+scope: 'Attach a separate, external-only media HTTPRoute to envoy-external (towonel
+  path), install the be-nj Jellyfin 12 SSO plugin against Pocket ID with server-side
   SSO-only enforcement, native clients via Quick Connect, case-insensitive external
-  path denies (password login denied at the edge), stricter login rate limits, Jellyfin-side
-  hardening (KnownProxies, least-privilege family accounts) and CrowdSec detection.
+  path denies verified live (password login denied at the edge), login rate limits
+  sized for Quick Connect polling, query-free access logging for the media host, Jellyfin-side
+  hardening (KnownProxies, least-privilege family accounts) and edge-log based detection.
   Optional later phase: an Envoy extAuth Jellyfin-token gate.'
 rationale: Family members (Hungary, iPad + Samsung Tizen TV, also on mobile data)
   need remote access. A VPN is out (no Tizen client, owner declined); a source-IP
@@ -44,11 +45,11 @@ related_areas:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Expose Jellyfin to 2-3 family members via envoy-external with Pocket ID SSO and Quick Connect
-- [status] planned — Phase 0 done (towonel cutover live since 2026-12-06, [[cloudflare-tunnel-to-towonel]] closed 2026-12-10); D1 + D3 decided 2026-12-11; next: Phase 1, starting with the lint prerequisite
+- [status] planned — Phase 0 towonel precondition done (cutover live since 2026-12-06, [[cloudflare-tunnel-to-towonel]] closed 2026-12-10); D1-D10 decided (D8-D10 and the D6 extension ratified by the owner 2026-12-13), no open design question; next: the Phase 0 TV store check, then Phase 1
 - [priority] medium
 - [researched_at] 2026-12-01
 - [decided_at] 2026-12-02
-- [reviewed_at] 2026-12-10 — plan checked against the repo; D4 decided, D6 + D7 added, Phases 1-4 corrected
+- [reviewed_at] 2026-12-13 — plan re-checked against the repo and rewritten; every open point resolved from the EG 1.10.0 / Envoy 1.40.2 / Jellyfin 12.4 sources ([[jellyfin-family-access-research-gateway-20261213]]): D8 rate-limit mechanism, D9 media-host access logging, D10 detection via edge logs
 - [effort] M
 - [depends_on] [[cloudflare-tunnel-to-towonel]]
 - [relates_to] [[jellyfin]]
@@ -77,76 +78,122 @@ related_areas:
 
 ## What we lose / accept
 
-- Jellyfin's pre-auth surface becomes internet-reachable (HU source IPs): stream/image/socket/system-info endpoints cannot be blocked because clients need them. Maintainers decline to close item-ID streaming (jellyfin#5415 split into #13982-#13992).
+- Jellyfin's pre-auth surface becomes internet-reachable (HU source IPs): stream/image/socket/system-info endpoints cannot be blocked because clients need them. Maintainers decline to close item-ID streaming (jellyfin#5415 split into #13982-#13992). The external denies are a denylist, not an allowlist.
 - Dependency on a young community SSO plugin (be-nj/jellyfin-sso, D1): single author, largely AI-authored, no independent audit, GPLv3. Pin the version, verify provenance, watch releases.
 - Samsung store app 1.1.0 is stale vs 12.x: with legacy auth off (12.x default) remote control and fullscreen photos break; sign-in and playback work. Accepted by the owner (2026-12-01) until the store app updates; legacy auth stays OFF.
 - Infuse cannot be used (no Quick Connect, password only).
 - Video traffic on the managed towonel edge (alpha, donation-funded, shared): no published bandwidth limit, fair use applies; accepted for occasional family use (D2). The community guidelines also forbid distributing infringing content.
 - Quick Connect has no server-side rate limit; social engineering (relative approves an attacker's code) is the residual Quick Connect risk.
 - The break-glass admin password works on the LAN only (D6); there is no remote admin login.
+- The media host loses query-string based CrowdSec log scenarios (D9); payload inspection stays with CrowdSec AppSec in the extAuth path.
+- The gateway-level CrowdSec extAuth is fail-closed and runs on every request, HLS segments included: a CrowdSec LAPI outage stops remote streams (same as every external host today).
+- The jellyfin Deployment carries `components/zeroscaler` (`ks.yaml`): when the NAS NFS probe fails it scales to 0 and remote clients get 503 — expected, not an edge fault.
 
-## Current state (2026-12-10)
+## Current state (2026-12-13)
 
-- [fact] Jellyfin 12.4 (`kubernetes/apps/media/jellyfin/app/helmrelease.yaml:44`); one HTTPRoute on envoy-internal only (`:101`), hostname `jellyfin.${PUBLIC_DOMAIN}` (`:99`), `JELLYFIN_PublishedServerUrl` on the same name (`:48`); no OIDC gate.
-- [fact] Pod labels (`helmrelease.yaml:18-19`): `ingress.home.arpa/allow-gateway-internal` and `egress.home.arpa/allow-world`. There is no `ingress.home.arpa/allow-gateway-external`, which `ingress-from-gateway-external` (`kubernetes/apps/kube-system/cilium/netpols/ingress-from-gateway-external.yaml`) selects on: traffic from envoy-external is dropped until the label is added.
-- [fact] No `egress.home.arpa/custom-egress`, so the pod sits on the `allow-cluster-egress` baseline and already reaches the envoy pods in-cluster (the idm hairpin); `allow-gateways-egress` is only for custom-egress pods.
+### Jellyfin workload
+- [fact] Jellyfin 12.4 (`kubernetes/apps/media/jellyfin/app/helmrelease.yaml:44`); one HTTPRoute on envoy-internal only (`:101`), hostname `jellyfin.${PUBLIC_DOMAIN}` (`:99`), `JELLYFIN_PublishedServerUrl` on the same name (`:48`), homepage annotations on that route (`:93-97`); no OIDC gate.
+- [fact] Pod labels (`helmrelease.yaml:19-20`, AD-023 comment `:16-17`): `ingress.home.arpa/allow-gateway-internal` and `egress.home.arpa/allow-world`. There is no `ingress.home.arpa/allow-gateway-external`, which `ingress-from-gateway-external` (`kubernetes/apps/kube-system/cilium/netpols/ingress-from-gateway-external.yaml`) selects on: traffic from envoy-external is dropped until the label is added.
+- [fact] No `egress.home.arpa/custom-egress`, so the pod sits on the `allow-cluster-egress` baseline and already reaches the envoy pods in-cluster (the idm hairpin).
 - [fact] The `allow-world-egress` CCNP excludes 10/8, 172.16/12, 192.168/16, 100.64/10 (`kubernetes/apps/kube-system/cilium/netpols/allow-world-egress.yaml:20`) — limits SSRF reach into the LAN.
-- [fact] `provision/pocket-id/clients.yaml:305-309` holds jellyfin as an `exempt` entry (reason: TV/mobile clients cannot follow a browser OIDC redirect; control: Jellyfin's own login; gateways: envoy-internal). The existing `media_users` group grants the *arr apps and is not for family members.
-- [fact] `provision/pocket-id/lint.sh` R8: a `gate: native` client on envoy-external must declare `local_auth_deny` and a `framework`, and every spelling the framework routes is probed against header-free, backend-less deny rules on that route. The framework list (`lint.sh:65`) is rails, express, django, fastapi, flask, go — no ASP.NET Core, whose routing is case-insensitive (Gateway API `PathPrefix` is case-sensitive).
-- [fact] envoy-external (`kubernetes/apps/networking/envoy-gateway/config/gateway-policies.yaml`): PROXY v2 required, client IP = PROXY source, client-sent XFF/X-Real-IP stripped and replaced by the single PROXY address; SecurityPolicy `envoy-external-edge` = HU geo + CrowdSec extAuth, fail-closed.
+- [fact] `ks.yaml` already depends on `onepassword-connect`; the controller carries `reloader.stakater.com/auto` (`helmrelease.yaml:39`).
+- [fact] Jellyfin 12.4 `UserController` (class route `Users`, ASP.NET Core, case-insensitive routing): `POST AuthenticateByName`, `POST {userId}/Authenticate` (`[Obsolete]`, password in the `pw` query, still routed), `POST AuthenticateWithQuickConnect`, `POST ForgotPassword`, `POST ForgotPassword/Pin`, `POST New`, `GET Public`, `POST {userId}/Password` (`[Obsolete]`, still routed).
+
+### Pocket ID registry and lint
+- [fact] `provision/pocket-id/clients.yaml:305-309` holds jellyfin as an `exempt` entry (control: Jellyfin's own login, envoy-internal only). The existing `media_users` group grants the *arr apps and is not for family members.
+- [fact] `just pocket-id apply` writes each confidential client secret to 1Password `pocket-id-clients` as `<app>_client_secret` (`provision/pocket-id/mod.just:65`); for the client key `jellyfin` that is `jellyfin_client_secret`.
+- [fact] `provision/pocket-id/lint.sh` R8: a `gate: native` client on envoy-external must declare `local_auth_deny` and a `framework`; every probe spelling of every listed path must hit a header-free, backend-less `ExtensionRef` deny rule on that route. Probes are literal strings (`probes()`); `RegularExpression` rules are evaluated as a full match. The framework list (`lint.sh:65`) is rails, express, django, fastapi, flask, go — no ASP.NET Core.
+- [fact] R8 is static: it proves that a deny rule matches, not that Envoy selects it. The selection is settled by Envoy Gateway's sort (below) and proven live in Phase 3.
+
+### Envoy Gateway (v1.10.0, Envoy v1.40.2, Gateway API v1.6.1)
+- [fact] Chart `gateway-helm` 1.10.0 (`kubernetes/apps/networking/envoy-gateway/app/ocirepository.yaml`); EG 1.10.0 ships Envoy v1.40.2 and Gateway API v1.6.1.
+- [fact] Route precedence: Exact > RegularExpression > PathPrefix, then the longer match value; a `PathPrefix /` catch-all sorts last. A RegularExpression deny therefore wins over the catch-all. The opt-out `EnvoyProxy.spec.preserveRouteOrder` is not set anywhere in the repo.
+- [fact] Path normalization: EG sets `normalize_path: true` (hardcoded) and by default `merge_slashes: true` and `escapedSlashesAction: UnescapeAndRedirect`; the repo overrides none of them. Envoy's normalizer (pinned googleurl) decodes percent-encoded unreserved characters, so `/Users/%41uthenticateByName` routes as `/Users/AuthenticateByName`; `//` is merged. Envoy does no case normalization — the `(?i)` denies carry that.
+- [fact] Local rate-limit `clientSelectors` support `headers`, `methods`, `path` (Exact / PathPrefix / RegularExpression, `invert`), `sourceCIDR`, `queryParams`; the `path` selector matches `:path`, which includes the query string. A BTP `targetRefs` entry may also name a single HTTPRoute rule via `sectionName`.
+- [fact] envoy-external (`kubernetes/apps/networking/envoy-gateway/config/gateway-policies.yaml`): PROXY v2 required, client IP = PROXY source, client-sent XFF/X-Real-IP stripped and replaced by the single PROXY address; SecurityPolicy `envoy-external-edge` = HU geo + CrowdSec extAuth (with AppSec), fail-closed.
 - [fact] Gateway-wide BackendTrafficPolicy `envoy` (both gateways): per-client default tier 600/min, per-route bucket 30000/min, `requestTimeout: 30m`; ClientTrafficPolicy `requestReceivedTimeout: 30m`.
-- [fact] A route-level BackendTrafficPolicy without `mergeType: StrategicMerge` replaces the gateway one (circuit breaker, compression, retry, timeouts lost). The VAP `securitypolicy-route-strategic-merge` enforces this only for SecurityPolicy, not for BTP. Precedent: `kubernetes/apps/security/pocket-id/app/backendtrafficpolicy.yaml` (StrategicMerge + a shared no-selector bucket).
-- [fact] Precedent for path denies: `HTTPRouteFilter` `pocket-id-deny-403` (directResponse 403) on the separate `pocket-id-external` route in `kubernetes/apps/security/pocket-id/app/httproute.yaml`.
-- [fact] CrowdSec acquisition reads only the `envoy-external-*` and `envoy-internal-*` pods (`kubernetes/apps/crowdsec/crowdsec/app/helmrelease.yaml:153-161`).
+- [fact] A route-level BackendTrafficPolicy without `mergeType: StrategicMerge` replaces the gateway one (circuit breaker, compression, retry, timeouts lost). The VAP `securitypolicy-route-strategic-merge` enforces this only for SecurityPolicy, not for BTP. Precedent: `kubernetes/apps/security/pocket-id/app/backendtrafficpolicy.yaml` (StrategicMerge, per-client tiers for both address families, a shared no-selector bucket).
+- [fact] Precedent for path denies: `HTTPRouteFilter` `pocket-id-deny-403` (directResponse 403) on the separate `pocket-id-external` route (`kubernetes/apps/security/pocket-id/app/httproute.yaml`), with the homepage annotations on that route and a plain `pocket-id-internal` route.
+- [fact] The towonel agent serves `*.${PUBLIC_DOMAIN}` (`kubernetes/apps/networking/towonel-agent/app/helmrelease.yaml:17`): the `media` host needs no towonel change; ExternalDNS creates the DNS-only CNAME to `edge` once a route attaches to envoy-external.
+
+### Access logging and detection
+- [fact] Two EnvoyProxy resources (`kubernetes/apps/networking/envoy-gateway/config/envoy.yaml`: `envoy-external` `:4-6`, `envoy-internal` `:108-110`) each define one JSON access log whose `x-envoy-origin-path` field is `%REQ(X-ENVOY-ORIGINAL-PATH?:PATH)%` — the path with its query string (`:77`). Jellyfin `ApiKey` query tokens already land in the internal log today. The config Kustomization gets Flux substitution (`${PUBLIC_DOMAIN}` is used in `gateway-external.yaml`).
+- [fact] `settings[].matches` takes CEL expressions; several entries are ANDed (the API comment claims OR), so one expression per settings entry. `request.host`, `request.url_path` (no query) and `request.path` (with query) are available.
+- [fact] CrowdSec acquires only the `envoy-external-*` / `envoy-internal-*` pods (`kubernetes/apps/crowdsec/crowdsec/app/helmrelease.yaml:153-161`) with the `yanis-kouidri/envoy` collection plus `crowdsecurity/base-http-scenarios`, `http-dos`, `http-cve-probing`, `http-generic-bf`. Its parser takes `meta.http_path` from the JSON field `x-envoy-origin-path`, the verb from `method`, the status from `response_code`, the host from `:authority`.
+- [fact] Log-based alerting runs on vmalert in vlogs mode over VictoriaLogs (`kubernetes/apps/observability/vmalert-logs/app/rules/`, precedent `pocket-id.yaml`: JSON fields are queryable by name, `_time:5m` window, Alertmanager routing) — the delivery of [[security-event-alerting]].
 
 ## Plan
 
-### Phase 0 — Preconditions (blocking) — DONE 2026-12-10
-- [x] [[cloudflare-tunnel-to-towonel]] done: envoy-external reached via towonel passthrough with PROXY v2 since 2026-12-06, real client IP verified (cutover tests P2, P4, P12), Cloudflare Access retired 2026-12-04, item closed 2026-12-10. Residual: the Cloudflare-side Terraform cleanup is blocked by the HCP incident ([[hcp-terraform-incident-response]]); it does not block this item (the new host is a DNS-only CNAME to `edge`, created by ExternalDNS).
+### Phase 0 — Preconditions (blocking)
+- [x] [[cloudflare-tunnel-to-towonel]] done: envoy-external reached via towonel passthrough with PROXY v2 since 2026-12-06, real client IP verified (cutover tests P2, P4, P12), Cloudflare Access retired 2026-12-04, item closed 2026-12-10. The Cloudflare-side Terraform cleanup is blocked by [[hcp-terraform-incident-response]] and does not block this item.
 - [x] D2 resolved 2026-12-02 (accepted, occasional light use).
-- [ ] Re-check at execution time: SSO plugin fork status (D1), Tizen store app version (fix PR jellyfin-tizen#446), CVE-2026-119549 fix status, latest Jellyfin 12.x.
-- [ ] Confirm on the relatives' TV that the Jellyfin app is in the Samsung store (2021+/Tizen 6+ only, gaps reported in several EU countries; Hungary unverified). Fallback: sideload (Developer Mode; some sets refuse it).
+- [ ] **First, before any repo change:** confirm on the relatives' TV that the Jellyfin app is in the Samsung store (2021+/Tizen 6+ only, gaps reported in several EU countries; Hungary unverified). Fallback: sideload (Developer Mode; some sets refuse it). If neither works, the item stops here and the owner decides whether to continue for the iPad alone.
+- [ ] Freshness pass at execution time, each with its fixed action:
+  - Jellyfin: upgrade to the latest 12.x before Phase 3 (security fixes ship only for the latest stable); re-read `UserController` of that tag and add any new password / user-creation route to the D6 deny set.
+  - CVE-2026-119549: if a fixed release exists it is part of that upgrade; the `POST /UserImage` deny stays either way.
+  - be-nj: pin the latest release; apply the D1 revisit trigger (releases stopped or a security issue unanswered → stop and re-decide D1 before Phase 1).
+  - Tizen store app: record the version; nothing else depends on it (D0b).
 
-### Phase 1 — Lint prerequisite, Pocket ID client, SSO plugin (LAN-only first)
-- Entry: D1 (be-nj) and D3 (ESO → env var) decided 2026-12-11.
-- Lint first: add an `aspnet` framework to `provision/pocket-id/lint.sh` R8 whose probes include case variants of every `local_auth_deny` path (lower, upper, mixed per segment), so a case-sensitive `PathPrefix` deny fails the lint. Test it against a deliberately case-sensitive rule before using it.
-- Hostname rename (D5): route `hostnames` and `JELLYFIN_PublishedServerUrl` (`helmrelease.yaml:48`) to `media.${PUBLIC_DOMAIN}`, homepage link follows; the pocket-id `exempt` key moves from `jellyfin` to `media` in the same commit (R2 resolves ownership by subdomain). Done before any client or callback is configured, so no family device is set up on the old name.
-- `provision/pocket-id/clients.yaml`: replace the `media` exempt entry with a confidential `gate: native` client `jellyfin` (subdomain `media`, callback `/sso/oidc/callback/<providerId>` — the id is printed on the plugin's provider card), PKCE on, `framework: aspnet`, `local_auth_deny` per Phase 3 (D6), new group `jellyfin_users` (+ admins) — not `media_users` (D7), gateways envoy-external + envoy-internal; `just pocket-id apply`, `just pocket-id lint`.
-- Secret (D3): new `kubernetes/apps/media/jellyfin/app/externalsecret.yaml` → Secret `jellyfin-secret` with `JELLYFIN_SSO_SECRET` from `pocket-id-clients` / `jellyfin_client_secret` (pingvin-share-x pattern); the container reads it via `envFrom`. `ks.yaml` already depends on onepassword-connect; reloader restarts the pod on rotation.
+### Phase 1 — Lint prerequisite, Pocket ID client, SSO plugin (LAN-only)
+- Lint: add an `aspnet` framework to `provision/pocket-id/lint.sh` R8. Probes per `local_auth_deny` path: as written, lower case, upper case, mixed case per segment, and with a trailing `/`. Prove it with a deliberately case-sensitive `PathPrefix` deny that must fail the lint before using it. Percent-encoded and double-slash spellings are not lint probes: Envoy normalizes them before routing (decoded unreserved characters, merged slashes), and Phase 3 proves that live.
+- `local_auth_deny` entries are literal strings; templated paths are listed with a fixed sample id (`/Users/00000000000000000000000000000000/Authenticate`, `/Users/00000000000000000000000000000000/Password`) and denied by a regex segment `[^/]+`.
+- Hostname rename (D5): route `hostnames` and `JELLYFIN_PublishedServerUrl` (`helmrelease.yaml:48`) to `media.${PUBLIC_DOMAIN}`, the homepage link follows; the pocket-id `exempt` key moves from `jellyfin` to `media` in the same commit (R2 resolves ownership by subdomain). Done before any client or callback is configured, so no family device is set up on the old name.
+- `provision/pocket-id/clients.yaml`: replace the `media` exempt entry with a confidential `gate: native` client `jellyfin` (subdomain `media`, callback `/sso/oidc/callback/<providerId>` — the id is printed on the plugin's provider card), PKCE on, `framework: aspnet`, `local_auth_deny` = the D6 set (`POST /Users/AuthenticateByName`, the two sample-id paths, `/Users/Password`, `/Users/ForgotPassword`, `/Users/ForgotPassword/Pin`), new group `jellyfin_users` (+ admins) — not `media_users` (D7), gateways envoy-external + envoy-internal; `just pocket-id apply`, `just pocket-id lint`.
+- Secret (D3): new `kubernetes/apps/media/jellyfin/app/externalsecret.yaml` → Secret `jellyfin-secret` with `JELLYFIN_SSO_SECRET` from `pocket-id-clients` / `jellyfin_client_secret` (pingvin-share-x pattern); the container reads it via `envFrom`; reloader restarts the pod on rotation.
 - Install be-nj/jellyfin-sso (D1) from its catalog manifest (manual UI step, like Introskipper); pin the version (plugin auto-update off) and verify the release ZIP's build provenance (`gh attestation verify`). Restart.
-- Plugin settings: one provider, issuer pinned to the Pocket ID issuer, client ID `jellyfin`, groups claim `groups`, confidential client via the admin API (`"ClientType": 1`, `"ConfidentialSecretRef": "env:JELLYFIN_SSO_SECRET"`; the secret has no UI field and never reaches the plugin config file); *Create an account at first login* on and *Refuse logins that match no mapping* on (Pocket ID already restricts the client to the group); group mapping `jellyfin_users` → the family libraries without download/deletion/subtitle/Live TV rights; self-service linking off; public address `https://media.${PUBLIC_DOMAIN}`. Run *Check saved settings* (discovery, keys, secret reference) before enabling. The temporary API key is deleted afterwards.
+- Plugin settings: one provider, issuer pinned to the Pocket ID issuer, client ID `jellyfin`, groups claim `groups`, confidential client via the admin API (`"ClientType": 1`, `"ConfidentialSecretRef": "env:JELLYFIN_SSO_SECRET"`; the secret has no UI field and never reaches the plugin config file); *Create an account at first login* on and *Refuse logins that match no mapping* on; group mapping `jellyfin_users` → the family libraries without download/deletion/subtitle/Live TV rights; self-service linking off; public address `https://media.${PUBLIC_DOMAIN}`. Run *Check saved settings* (discovery, keys, secret reference) before enabling. Delete the temporary API key afterwards.
 - Password login: be-nj refuses Jellyfin passwords for SSO accounts unless excluded from sync; one local admin stays unlinked with a strong password, remote access disabled (break-glass, LAN only). Existing accounts with the same name are refused until linked by the admin.
-- Plugin backchannel to `idm` (hairpin via the envoy VIP): allowed by the `allow-cluster-egress` baseline, no extra label; verify only.
-- Test on LAN: web SSO, Quick Connect from Swiftfin and the Tizen app (`/sso/oidc/start/<providerId>/qc` on a phone), password login refused for a family account (server-side: `POST /Users/AuthenticateByName` must fail), empty-password login refused, a Pocket ID user outside `jellyfin_users` refused. In the envoy access log, confirm that the SSO and Quick Connect logins never call `/Users/AuthenticateByName` (precondition of D6).
-- Measure on LAN (the gateway-wide BTP applies to envoy-internal too): a direct-play stream longer than 30 minutes against `requestTimeout: 30m`, and the peak request rate of browsing + HLS against the 600/min default tier. The results size the Phase 3 BTP.
+- Plugin backchannel to `idm` (hairpin via the envoy VIP): allowed by the `allow-cluster-egress` baseline; verify only.
+- Test on LAN: web SSO; Quick Connect from Swiftfin and the Tizen app (`/sso/oidc/start/<providerId>/qc` on a phone); password login refused for a family account (`POST /Users/AuthenticateByName` must fail server-side); empty-password login refused; a Pocket ID user outside `jellyfin_users` refused. From the envoy access log, record every path the SSO and Quick Connect flows call: they must never call `/Users/AuthenticateByName` (precondition of D6), and the list is the allow-side reference for Phase 3.
+- Measure on LAN (the gateway-wide BTP applies to envoy-internal too): a direct-play stream longer than 30 minutes against `requestTimeout: 30m`; the peak request rate of browsing + HLS against the 600/min default tier; the request rate on `/QuickConnect/*` and `/sso/*` of each client during one complete login (Quick Connect polling included), read from the envoy-internal access log. The results size the Phase 3 BTP (D8).
 
-### Phase 2 — Jellyfin hardening
-- Networking: Known Proxies = envoy pod CIDR only; LAN networks set explicitly; no Base URL (Tizen breaks with one, jellyfin-tizen#390).
+### Phase 2 — Jellyfin hardening (before any external exposure)
+- Networking: Known Proxies = envoy pod CIDR only (also makes the be-nj login rate limiter key on the real client IP instead of the envoy pod); LAN networks set explicitly; no Base URL (Tizen breaks with one, jellyfin-tizen#390).
 - Admin accounts: "Allow remote connections" off. Explicit `LoginAttemptsBeforeLockout` (3-5).
 - Family accounts: non-admin; no upload, subtitle management, content deletion, LiveTV management (closes the post-auth RCE/SSRF classes of 2023-2026); hidden from the login screen; per-user remote bitrate limit.
 - Quick Connect enabled. `EnableLegacyAuthorization` stays false.
-- Verify that the IP in "Authentication request ... denied (IP: ...)" log lines is the public client IP.
+- Verify that the IP in "Authentication request ... denied (IP: ...)" log lines is the client IP, not an envoy pod IP.
 
 ### Phase 3 — External-only route on envoy-external + path denies
-- D4: a second app-template route (e.g. `external`) with the same hostname, parentRefs envoy-external `https` only; the existing route stays on envoy-internal, so LAN administration is untouched. Precedent: `pocket-id-external`.
-- Pod label `ingress.home.arpa/allow-gateway-external: "true"`; update the AD-023 comment (`helmrelease.yaml:16`).
+
+Order inside the phase: access logging (D9) first, then the route and its policies in one commit, then the live verification. The pod label that opens envoy-external → jellyfin goes in the same commit as the route, never earlier.
+
+- Access logging (D9), in `kubernetes/apps/networking/envoy-gateway/config/envoy.yaml`, on both EnvoyProxy resources (the media host is published on both gateways):
+  - Split the single access-log setting into two entries with one CEL expression each: media host `request.host == 'media.${PUBLIC_DOMAIN}' || request.host.startsWith('media.${PUBLIC_DOMAIN}:')`, and its negation for every other host. The `startsWith` arm covers a Host header that carries a port.
+  - The media entry writes `x-envoy-origin-path` as `%REQ_WITHOUT_QUERY(X-ENVOY-ORIGINAL-PATH?:PATH)%` (EG adds the formatter extension itself); every other field and the field names stay identical, so the CrowdSec parser and the vmalert rules read both entries unchanged. Within each EnvoyProxy document the shared JSON map is a YAML anchor, so the two entries cannot drift.
+  - Verify: a request with `?ApiKey=x` to the media host logs the path without the query on both gateways; a request with a query to another host still logs the query; `cscli explain` on one line of each kind parses `http_path`.
+- Route (D4): a second app-template route `external` with the same hostname, parentRefs envoy-external `https` only, no homepage annotations (the tile stays on the internal route). The existing route stays on envoy-internal, so LAN administration is untouched. Precedent: `pocket-id-external`.
+- Pod label `ingress.home.arpa/allow-gateway-external: "true"`; update the AD-023 comment (`helmrelease.yaml:16-17`).
 - No route-level SecurityPolicy (no OIDC gate; the gateway-level geo + CrowdSec policy applies unchanged).
-- Path denies on the external route only, via an `HTTPRouteFilter` `jellyfin-deny-403` (directResponse 403), header-free and backend-less as R8 requires. Every match is `RegularExpression` with `(?i)` and anchored (ASP.NET routes case-insensitively); `PathPrefix` is not used for denies. Paths:
-  - Password login (D6, also in `local_auth_deny`): `POST /Users/AuthenticateByName`, `/Users/{id}/Authenticate` (legacy pw-in-query), `/Users/ForgotPassword*`. Kept open: `/QuickConnect/*`, `/Users/AuthenticateWithQuickConnect`, and of the plugin only `/sso/oidc/start*`, `/sso/oidc/callback/*`, `/sso/oidc/qc/*`, `/sso/oidc/logout*`, `/sso/login-button.js`, `/sso/icon/*`.
-  - Plugin admin and linking (be-nj, D1): `/sso/admin*` (elevated, LAN-only administration), `/sso/link*` (self-service linking is off), `/sso/oidc/backchannel-logout*` (not used).
-  - Setup and admin: `/Startup`, `/metrics`, `/System/Logs*`, `/ClientLog`, `/Library/VirtualFolders*`, `/Plugins*`, `/Packages*`, `/Repositories*`, `/System/Configuration*`, `/Auth/Keys*`, `/Users/New`, `/Users/Public`.
+- Path denies on the external route only, via an `HTTPRouteFilter` `jellyfin-deny-403` (directResponse 403), header-free and backend-less as R8 requires. Every match is an anchored `RegularExpression` with `(?i)` (ASP.NET routes case-insensitively; Envoy does not fold case) and an optional trailing `/?`; `PathPrefix` is not used for denies. Envoy Gateway sorts these regex rules ahead of the `PathPrefix /` catch-all.
+  - Password and account (D6): `POST /Users/AuthenticateByName`, `/Users/[^/]+/Authenticate`, `/Users/([^/]+/)?Password`, `/Users/ForgotPassword(/Pin)?`.
+  - Plugin admin and linking (D1): `/sso/admin.*` (LAN-only administration), `/sso/link.*` (self-service linking is off), `/sso/oidc/backchannel-logout.*` (not used).
+  - Setup and admin: `/Startup.*`, `/metrics`, `/System/Logs.*`, `/ClientLog.*`, `/Library/VirtualFolders.*`, `/Plugins.*`, `/Packages.*`, `/Repositories.*`, `/System/Configuration.*`, `/Auth/Keys.*`, `/Users/New`, `/Users/Public`.
   - `POST /UserImage` (CVE-2026-119549 upload half).
-- Rate limit: a route-level BackendTrafficPolicy on the external route with `mergeType: StrategicMerge` (mandatory — no VAP guards it for BTP). A per-client tier for the media host if the Phase 1 measurement exceeds 600/min; stricter per-client limits on `/QuickConnect/*` and `/sso/*` (`:path` header selector, check EG support) plus a shared bucket on them, so rotating source IPs buys no extra attempts. Keep the no-selector route bucket large enough for streaming. Same BTP raises `requestTimeout` if the Phase 1 long-stream test was cut.
-- websocket `/socket` and transcoding start work through envoy-external.
-- Mask `ApiKey` query values in envoy access logs (12.x accepts only `Authorization: MediaBrowser Token=` and `ApiKey`).
-- Verify policies `Accepted=True`, no `Conflicted` / `Overridden`; `just pocket-id lint` green (R8 with `aspnet`).
+  - Kept open: `/QuickConnect/*`, `/Users/AuthenticateWithQuickConnect`, `/System/Info/Public`, `/Branding/*`, and of the plugin only `/sso/oidc/start*`, `/sso/oidc/callback/*`, `/sso/oidc/qc/*`, `/sso/oidc/logout*`, `/sso/login-button.js`, `/sso/icon/*`.
+- Rate limit (D8): one route-level BackendTrafficPolicy `jellyfin-external` on the external route, `mergeType: StrategicMerge` (mandatory, no VAP guards it for BTP). Rules, each tier for both address families as in the pocket-id precedent:
+  - Login paths, per client: `path` selector `RegularExpression` `(?i)/(sso|quickconnect)/.*` (the trailing `.*` also absorbs the query string, which `:path` carries) plus `sourceCIDR` `Distinct`; limit = 3 × the per-client peak per minute measured in Phase 1.
+  - Login paths, shared: the same `path` selector without `sourceCIDR`; limit = 3 × the per-client limit, so rotating source IPs buys no extra attempts while two relatives can log in at once.
+  - Rest of the host: no extra per-client tier if the Phase 1 browsing + HLS peak stays under the gateway's 600/min default; otherwise a per-client tier at 2 × the measured peak. The no-selector route bucket (it replaces the gateway's under StrategicMerge) stays at the gateway's 30000/min.
+  - `requestTimeout`: unchanged if the Phase 1 long stream survived 30 minutes; otherwise raised in this BTP to the longest expected direct-play session (4h).
+- Verify (live, through envoy-external from an outside HU address; R8 alone proves only that a rule matches):
+  - Policies `Accepted=True`, no `Conflicted` / `Overridden`; `just pocket-id lint` green (R8 with `aspnet`).
+  - Every denied path answers 403 in its as-written, lower-case, upper-case, mixed-case and trailing-`/` spelling.
+  - `/Users/%41uthenticateByName` and `//Users//AuthenticateByName` answer 403 (normalization before routing). If either reaches the backend, add one rule to `jellyfin-deny-403`: any path containing a percent-encoded unreserved character (`(?i).*%(3[0-9]|4[1-9a-f]|5[0-9a]|6[1-9a-f]|7[0-9a]|2d|2e|5f|7e).*`) — no Jellyfin client encodes those.
+  - Every kept-open path from the Phase 1 flow list works: web SSO, Quick Connect from the iPad and the TV over mobile data, websocket `/socket`, transcoding start, a direct-play stream.
+  - A login burst above the per-client limit gets 429 on `/QuickConnect/*` while playback continues.
 
 ### Note — certificate issuance on the public path
-- The media hostname is a CNAME'd ExternalDNS host. CAA Phase 1 of [[cloudflare-tunnel-to-towonel]] is applied (2026-12-05, issuer allow-list Let's Encrypt). D6 there is decided (B): CNAME'd hosts inherit the unpinned apex `issue`. Phase 5a pinning waits on the Universal SSL switch-off, blocked by the HCP incident. No Jellyfin-specific CAA record and no CT alerting (owner: no routine notifications).
+- The media hostname is a CNAME'd ExternalDNS host. CAA Phase 1 of [[cloudflare-tunnel-to-towonel]] is applied (2026-12-05, issuer allow-list Let's Encrypt); CNAME'd hosts inherit the unpinned apex `issue` (D6 there). Phase 5a pinning waits on the Universal SSL switch-off, blocked by the HCP incident. No Jellyfin-specific CAA record and no CT alerting (owner: no routine notifications).
 
-### Phase 4 — Detection
-- CrowdSec: add an acquisition entry for the jellyfin pod (`namespace: media`, `podName: jellyfin-*`, `program: jellyfin`) next to the envoy ones, and the `LePresidente/jellyfin` collection (parser `jellyfin-logs`, scenarios `jellyfin-bf`, `jellyfin-bf_user-enum`, `crowdsecurity/jellyfin-whitelist`). Check that the parser matches after `crowdsecurity/cri-logs`. It does not see failed SSO / Quick Connect attempts; denied paths surface in the envoy logs already acquired.
-- Alerts via [[security-event-alerting]]: lockouts, admin login from non-LAN IP, new device.
+### Phase 4 — Detection (D10, edge-log based)
+- No Jellyfin pod acquisition and no `LePresidente/jellyfin` collection: after D6 the Jellyfin password endpoints answer 403 at the edge, so Jellyfin's own failed-login lines come only from the LAN, and be-nj's login limiter answers 429 at an `/sso/*` path that the envoy log already records.
+- CrowdSec: the existing envoy acquisition and `base-http-scenarios` already score denied-path probing (bursts of 403 per source IP) on the media host; payloads stay with AppSec in the extAuth path. Verify with `cscli explain` on a media-host 403 line that the parser fills `http_path`, `http_status` and `target_fqdn`.
+- vmalert-logs: new `kubernetes/apps/observability/vmalert-logs/app/rules/jellyfin.yaml` on the envoy-external access log (pocket-id.yaml pattern: `_time:5m`, one group, `type: vlogs`), added to the app kustomization:
+  - `JellyfinEdgeDenyBypass` (critical): `:authority` is the media host, `x-envoy-origin-path` matches a D6 / admin deny regex, `response_code` is not 403 — the edge deny regressed (route order, a new route, a filter change).
+  - `JellyfinRemoteSignIn` (warning): `response_code` 2xx on `POST /Users/AuthenticateWithQuickConnect` or on `/sso/oidc/callback/*` — a device signed in from the internet. Device tokens persist, so this fires on new devices and re-logins, not on daily use.
+  - `JellyfinLoginRateLimited` (warning): `response_code` 429 on `/sso/*` or `/QuickConnect/*` — the BTP or the be-nj limiter is throttling someone.
+- Verify each alert once by replaying its trigger from an outside address (a denied path is triggered by temporarily pointing the rule at a kept-open path), then restore the rule.
 
 ### Phase 5 — Optional, later: Jellyfin-token extAuth gate
 - Envoy extAuth authorizer validating `Authorization: MediaBrowser Token=` / `ApiKey` against Jellyfin `GET /Users/Me`; unauthenticated rules only for login, Quick Connect, `/sso/*`, `/web/*`, `/System/Info/Public`, `/Branding/*`, possibly images.
@@ -167,12 +214,15 @@ related_areas:
 - [decision] D0 Ingress: envoy-external after the towonel cutover, no new gateway (owner, 2026-12-02).
 - [decision] D0b Tizen limitation accepted; legacy auth stays off (owner, 2026-12-01).
 - [decision] D1 Plugin: be-nj/jellyfin-sso (owner, 2026-12-11). State re-checked 2026-12-11: be-nj v1.12.26 (2026-11-26, weekly releases, last push 2026-12-07, 7 stars); MaxRink v6.4.0.0 (2026-11-24, 32 stars, 2 open issues); K0lin still stalled at v5.1.1. Why be-nj: narrow OIDC-only surface (`/sso/oidc/*`, admin under `/sso/admin` behind elevation), the client secret is only ever read from an env var or file and never stored in the plugin config, built-in login rate limiter (60/min default), published threat model and hostile-provider e2e tests, SSO accounts refused for password login, existing names refused until linked, release provenance attestations. MaxRink would have needed external denies on its `/sso/OID/Add|Del|Get`, `Unregister`, `Link` and SAML endpoints. Accepted risk: bus factor 1, AI-authored, young project. Revisit if releases stop or a security issue goes unanswered.
-- [decision] D2 Video over the managed towonel edge: ACCEPTED (owner, 2026-12-02) — family traffic is occasional and light, not "heavy or sustained" in the sense of the towonel community guidelines (which ask heavy users to self-host an edge and may rate-limit persistent over-use). No self-hosted edge for this item. Revisit only if the edge rate-limits us or the usage pattern changes; supporting the operator via Open Collective `ow-ops` is the courtesy for the shared capacity.
+- [decision] D2 Video over the managed towonel edge: ACCEPTED (owner, 2026-12-02) — family traffic is occasional and light, not "heavy or sustained" in the sense of the towonel community guidelines. No self-hosted edge for this item. Revisit only if the edge rate-limits us or the usage pattern changes; supporting the operator via Open Collective `ow-ops` is the courtesy for the shared capacity.
 - [decision] D3 Client secret: 1Password `pocket-id-clients` / `jellyfin_client_secret` → ExternalSecret → env var `JELLYFIN_SSO_SECRET` on the jellyfin container, referenced by the plugin as `env:JELLYFIN_SSO_SECRET` (owner, 2026-12-11). Same pattern as pingvin-share-x, mealie, sure. Rejected: manual UI entry (be-nj has no secret field; with another plugin it would land in the plugin XML on the VolSync-backed config PVC, i.e. in the S3 backups) and an ESO-rendered plugin XML (Jellyfin rewrites plugin config on save).
 - [decision] D4 Path denies on a separate external-only route (owner, 2026-12-10). Shared rules would also deny the admin APIs on the LAN, where administration runs; R8 checks the denies per route; same pattern as `pocket-id-external`.
 - [decision] D5 Hostname: rename `jellyfin.${PUBLIC_DOMAIN}` to the generic `media.${PUBLIC_DOMAIN}` on both gateways; the old name is dropped, not kept as an alias (owner, 2026-12-06). Reason: function-named like the other hosts (`books`, `docs`, `share`), not tied to the software, not a `jellyfin.*` CT-log target.
-- [decision] D6 Password login denied at the edge on the external route (owner, 2026-12-10): `/Users/AuthenticateByName`, `/Users/{id}/Authenticate`, `/Users/ForgotPassword*` answer 403 from envoy-external instead of only being rate-limited. No remote client needs them (Quick Connect and SSO use their own endpoints); defense-in-depth against an SSO-only enforcement regression in the plugin. Break-glass admin stays LAN-only.
+- [decision] D6 Password login denied at the edge on the external route (owner, 2026-12-10): `/Users/AuthenticateByName`, `/Users/{id}/Authenticate` (still routed in 12.4, `[Obsolete]`), `/Users/ForgotPassword` and `/Users/ForgotPassword/Pin` answer 403 from envoy-external instead of only being rate-limited. The owner extended the set on 2026-12-13 (review) with the password-change routes `/Users/Password` and `/Users/{id}/Password`: family accounts have no Jellyfin password, and a password set remotely would be the first step back to password login. No remote client needs them (Quick Connect and SSO use their own endpoints); defense-in-depth against an SSO-only enforcement regression in the plugin. Break-glass admin stays LAN-only.
 - [decision] D7 Family access group: new `jellyfin_users`, not the existing `media_users`, which grants the *arr apps (owner, 2026-12-10).
+- [decision] D8 Login rate limit via the BTP `path` client selector (owner, 2026-12-13, from the review): one route-level BTP with a regex `path` selector for `/sso/*` and `/QuickConnect/*`, per-client and shared, sized at 3 × the measured login-flow rate so Quick Connect polling never trips it. Rejected: separate BTPs per named route rule via `sectionName` (works in EG 1.10, but needs split route rules and more objects for the same effect); a `:path` header selector (the dedicated `path` selector is the supported form).
+- [decision] D9 Media-host access log without query (owner, 2026-12-13, from the review): on both EnvoyProxy resources the media host logs `x-envoy-origin-path` without the query string through a host-matched second log entry; every other host keeps the full path. Reason: Jellyfin clients carry `ApiKey` tokens in the query (ASP.NET reads the key in any casing), and a gateway-wide strip would blind CrowdSec's query-based scenarios on every host, because its parser takes `http_path` from that field. Cost: query-based log scenarios no longer see the media host; AppSec still inspects the full request. Rejected: gateway-wide strip; regex redaction of one parameter (Envoy has no per-parameter redaction in the formatter); accepting tokens in the log.
+- [decision] D10 Detection from the edge logs only (owner, 2026-12-13, from the review): CrowdSec envoy scenarios + three vmalert-logs rules on the envoy-external log; no Jellyfin log acquisition. Reason: after D6 the remote auth failures and throttling all surface as envoy status codes on known paths, while Jellyfin's own auth log sees only the LAN. Lockout and "admin login from outside" alerts are replaced by `JellyfinEdgeDenyBypass`, which fires on the precondition of either.
 
 ## Research findings (2026-12-01, verified items marked)
 
@@ -211,6 +261,7 @@ Verbatim research reports (2026-12-01), the basis of the findings above:
 - [evidence] [[jellyfin-family-access-research-clients-20261201]] — Samsung Tizen / iPad clients, Quick Connect mechanics
 - [evidence] [[jellyfin-family-access-research-security-20261201]] — CVE history, unauthenticated endpoints, hardening checklist, CrowdSec, Cloudflare terms
 - [evidence] [[jellyfin-family-access-research-alternatives-20261201]] — rejected identity-aware patterns, token-gate design
+- [evidence] [[jellyfin-family-access-research-gateway-20261213]] — EG 1.10.0 / Envoy 1.40.2 route order, path normalization, rate-limit selectors, access-log matches; Jellyfin 12.4 user routes; CrowdSec envoy parser fields
 
 ## Sources
 
@@ -235,3 +286,7 @@ Verbatim research reports (2026-12-01), the basis of the findings above:
 - https://pocket-id.org/docs/client-examples/jellyfin
 - https://www.cloudflare.com/service-specific-terms-application-services/
 - https://www.pomerium.com/docs/guides/jellyfin
+- https://github.com/envoyproxy/gateway/tree/v1.10.0 (internal/gatewayapi/sort.go, internal/gatewayapi/listener.go, api/v1alpha1/ratelimit_types.go, internal/xds/translator/accesslog.go)
+- https://github.com/envoyproxy/envoy/blob/v1.40.2/docs/root/configuration/advanced/substitution_formatter.rst
+- https://github.com/jellyfin/jellyfin/blob/v12.4/Jellyfin.Api/Controllers/UserController.cs
+- https://github.com/crowdsecurity/hub/blob/master/parsers/s01-parse/yanis-kouidri/envoy-logs.yaml
