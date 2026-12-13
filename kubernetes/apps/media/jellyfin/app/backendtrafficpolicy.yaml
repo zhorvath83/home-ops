@@ -1,0 +1,17 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.envoyproxy.io/backendtrafficpolicy_v1alpha1.json
+# The gateway's 30m requestTimeout cuts a direct-play stream mid-film. StrategicMerge keeps the
+# rest of the gateway-level `envoy` policy (without it this policy would replace it for the route).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: jellyfin
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: jellyfin
+  mergeType: StrategicMerge
+  timeout:
+    http:
+      requestTimeout: 4h
