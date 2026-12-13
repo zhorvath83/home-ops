@@ -214,6 +214,7 @@ Order inside the phase: access logging (D9) first, then the route and its polici
 - [measured] 2026-12-13 request rate (envoy-internal log, 60 h): peak 119 req/min per client (web UI load), TV peak 17 req/min — under the 600/min default tier, so no extra media tier (D8). No Quick Connect login in the window; its polling rate is measured during the Phase 1 device tests.
 - [blocked] Pocket ID client `jellyfin`, ExternalSecret, plugin provider config: need `just pocket-id apply` (HCP Terraform workspace `pocket-id`).
 - [measured] 2026-12-13 long direct-play stream on envoy-internal (4.59 GB film, `static=true`, curl at 2100 KB/s): cut at 1803 s after 3.87 GB; envoy line `response_code 200`, `response_flags UT`, `response_code_details response_timeout`, `duration_ms 1800005` — the gateway BTP `requestTimeout: 30m`. It cuts LAN direct play today as well; the Phase 3 external BTP therefore raises `requestTimeout` to 4h. The same line logged the path without its query (D9 live).
+- [done] 2026-12-13 route-level BTP `jellyfin` (StrategicMerge, `timeout.http.requestTimeout: 4h`) on the internal `jellyfin` HTTPRoute, commit `cbf645c1f`; live: BTP Accepted+Merged on envoy-internal, Envoy config_dump shows the jellyfin route at `14400s` and the other 29 routes unchanged at `1800s`. Phase 3 `jellyfin-external` repeats the same timeout on the public route.
 
 ## Client matrix (researched 2026-12-01)
 
