@@ -322,3 +322,9 @@ Needs `dangerouslyDisableSandbox: true` like every other cluster command here.
 - [observation] No manifest change; plugin + SQLite cache live on the /config PVC (VolSync-covered),
   so future snapshots capture them. Upgrade = re-download release zip + re-copy DLL; watch the repo
   for a future catalog manifest that would supersede the manual path.
+
+## Session 2026-12-13 — family access groundwork ([[jellyfin-family-access]])
+
+- [change] Hostname `media.${PUBLIC_DOMAIN}` (d444ec59b), query-free access log for the media host (76351c522), route-level 4h `requestTimeout` (cbf645c1f).
+- [change] Server settings via the API: KnownProxies `10.244.0.0/16`, LocalNetworkSubnets LAN + IoT + pod CIDR, admin remote access off, lockout 5; be-nj/jellyfin-sso v1.12.26 installed (provenance verified), not configured yet.
+- [status] Remaining steps blocked on the Pocket ID client (HCP Terraform); full record in the roadmap implementation log.

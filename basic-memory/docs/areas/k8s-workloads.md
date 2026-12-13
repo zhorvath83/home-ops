@@ -258,3 +258,7 @@ Full re-verification against the repo at HEAD and the live cluster, closing the 
 ## Update — 2026-12-10: exposure wording
 
 - [fact] "Cloudflare Tunnel" in the exposure lines above is superseded: public traffic reaches `envoy-external` only through the towonel TLS-passthrough agent (since 2026-12-06; tunnel decommissioned 2026-12-10, [[cloudflare-tunnel-to-towonel]]). The HTTPRoute pattern itself is unchanged.
+
+## Update — 2026-12-13: jellyfin host media, stream timeout
+
+- [change] jellyfin route hostname `media.${PUBLIC_DOMAIN}` (d444ec59b), still envoy-internal only; new `app/backendtrafficpolicy.yaml` raises the route's `requestTimeout` to 4h (cbf645c1f) because the gateway's 30m cut direct-play streams. Public exposure is in progress: [[jellyfin-family-access]].

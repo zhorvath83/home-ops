@@ -74,7 +74,7 @@ related_areas:
 
 ## Long term
 
-10. [todo] Keep secrets out of state: generate the S3 credential and OIDC client secrets outside Terraform or use write-only/ephemeral attributes where the providers support them; state then holds identifiers only.
+10. [todo] Keep secrets out of state (planned in [[terraform-secret-free-state]]): generate the S3 credential and OIDC client secrets outside Terraform or use write-only/ephemeral attributes where the providers support them; state then holds identifiers only.
 11. [todo] Backup bucket hardening: versioning/object lock or a separate delete-protected copy, so a leaked S3 key cannot destroy backups.
 12. [todo] Fold [[cloudflare-api-token-migration]] in: scoped tokens limit the blast radius of the next credential leak.
 13. [todo] Provider supply chain: keep .terraform.lock.hcl hashes committed; verify provider checksums on upgrades while the HashiCorp CI investigation (HCSEC-2026-64) is open.
@@ -85,3 +85,7 @@ related_areas:
 2. The S3 credential and object-store user password in the old state are revoked; backups run green on the new key.
 3. Every confidential Pocket ID client has a new secret; all OIDC logins work.
 4. Every stack plans "No changes" on the chosen backend; the HCP token is rotated or the org removed.
+
+## Dependents
+
+- [blocks] [[jellyfin-family-access]] — the Pocket ID client `jellyfin` needs `just pocket-id apply` (2026-12-13); every later Jellyfin phase waits on it.

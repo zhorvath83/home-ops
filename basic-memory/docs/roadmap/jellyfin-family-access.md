@@ -5,7 +5,7 @@ permalink: docs/roadmap/jellyfin-family-access
 topic: Expose Jellyfin to 2-3 family members over the public envoy-external path with
   Pocket ID SSO (Jellyfin SSO plugin) and Quick Connect, password login disabled for
   family accounts
-status: planned
+status: in-progress
 priority: medium
 scope: 'Attach a separate, external-only media HTTPRoute to envoy-external (towonel
   path), install the be-nj Jellyfin 12 SSO plugin against Pocket ID with server-side
@@ -45,7 +45,7 @@ related_areas:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Expose Jellyfin to 2-3 family members via envoy-external with Pocket ID SSO and Quick Connect
-- [status] in-progress — Phase 0 done (TV store check confirmed by the owner 2026-12-13); lint prerequisite, D5 rename and D9 access logging live 2026-12-13; Phase 2 server settings applied; be-nj installed (unconfigured). Blocked: Pocket ID client (`just pocket-id apply`) until HCP Terraform is back ([[hcp-terraform-incident-response]])
+- [status] in-progress — Phase 0 done (TV store check confirmed by the owner 2026-12-13); lint prerequisite, D5 rename and D9 access logging live 2026-12-13; Phase 2 server settings applied; be-nj installed (unconfigured); LAN stream timeout lifted to 4h; Phase 4 rules and CrowdSec check done (rules idle until the external route); D6 amended (remote access Quick Connect only). Blocked: Pocket ID client (`just pocket-id apply`) until HCP Terraform is back ([[hcp-terraform-incident-response]])
 - [priority] medium
 - [researched_at] 2026-12-01
 - [decided_at] 2026-12-02
@@ -216,7 +216,7 @@ Order inside the phase: access logging (D9) first, then the route and its polici
 - [measured] 2026-12-13 long direct-play stream on envoy-internal (4.59 GB film, `static=true`, curl at 2100 KB/s): cut at 1803 s after 3.87 GB; envoy line `response_code 200`, `response_flags UT`, `response_code_details response_timeout`, `duration_ms 1800005` — the gateway BTP `requestTimeout: 30m`. It cuts LAN direct play today as well; the Phase 3 external BTP therefore raises `requestTimeout` to 4h. The same line logged the path without its query (D9 live).
 - [done] 2026-12-13 route-level BTP `jellyfin` (StrategicMerge, `timeout.http.requestTimeout: 4h`) on the internal `jellyfin` HTTPRoute, commit `cbf645c1f`; live: BTP Accepted+Merged on envoy-internal, Envoy config_dump shows the jellyfin route at `14400s` and the other 29 routes unchanged at `1800s`. Phase 3 `jellyfin-external` repeats the same timeout on the public route.
 - [finding] 2026-12-13 be-nj v1.12.26 source: browser SSO ends in `POST /Users/AuthenticateByName` with a single-use secret; owner decision: remote access is Quick Connect only, D6 unchanged (D6 amendment).
-- [done] 2026-12-13 Phase 4 vmalert-logs rules `rules/jellyfin.yaml` (commit `7094746b1`): each expr run against VictoriaLogs with the gateway swapped to envoy-internal — the deny-bypass expr matched this session's LAN admin calls (`/Auth/Keys`, `/Repositories`, `/System/Configuration`, lower-case `/users/public`), the sign-in path regex matched three probe POSTs, IPv4 and IPv6 client addresses extracted; `vmalert -dryRun` in the running pod parses the file and rejects a broken template. Quiet until the external media route exists; the live replay from outside moves to Phase 3 verification.
+- [done] 2026-12-13 Phase 4 vmalert-logs rules `rules/jellyfin.yaml` (commit `7094746b1`): each expr run against VictoriaLogs with the gateway swapped to envoy-internal — the deny-bypass expr matched this session's LAN admin calls (`/Auth/Keys`, `/Repositories`, `/System/Configuration`, lower-case `/users/public`), the sign-in path regex matched three probe POSTs, IPv4 and IPv6 client addresses extracted; `vmalert -dryRun` in the running pod parses the file and rejects a broken template. Quiet until the external media route exists; the live replay from outside moves to Phase 3 verification. Live after push (`91de2a43d`): ConfigMap `vmalert-logs-rules` carries `jellyfin.yaml`, vmalert `/api/v1/rules` lists the three rules with health `ok`.
 - [done] 2026-12-13 Phase 4 CrowdSec: `cscli explain --type envoy` on an envoy-external format media-host 403 line: `yanis-kouidri/envoy-logs` sets `http_path`, `http_status` 403, `target_fqdn` media host, `source_ip` from `downstream_remote_address`.
 
 ## Client matrix (researched 2026-12-01)

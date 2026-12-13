@@ -400,3 +400,9 @@ Implements [[grafana-victorialogs-datasource]]; supersedes D13 of [[grafana-oper
 - [claim] "hubble_policy_denied_increase5m counts a series younger than 5m with its full value, so a short-lived pod's first drops page" (evidence: repo + promtool + back-test on live data where the old rule yielded nothing for 30 drops, ref: prometheusrules/hubble-policy-deny.yaml, 7e1d0f014, verified: 2026-12-10)
 - [fact] Exclusions (qbittorrent ICMP ingress, towonel-agent UDP to 10/8) match on series existence, not on increase(), so they also hold for a brand-new series; the towonel exclusion no longer requires an empty destination_pod, which had paged twice when an edge candidate IP collided with a volsync mover's pod IP (05dafc88a).
 - [gap] A pod whose drops appear and vanish within one scrape (60s) leaves no metric; only the flow log records it.
+
+## Update — 2026-12-13: vmalert-logs jellyfin rules
+
+- [change] `vmalert-logs/app/rules/jellyfin.yaml` (7094746b1), ConfigMap key `jellyfin.yaml`: `JellyfinEdgeDenyBypass` (critical — a path the external media route denies reached Jellyfin, detected as `upstream_host` set, since local replies log none), `JellyfinRemoteSignIn` (warning — 2xx on Quick Connect redemption/approval), `JellyfinLoginRateLimited` (warning — any 429 on the media host). All over the envoy-external access log; idle until the external media route exists ([[jellyfin-family-access]] Phase 3).
+- [fact] Validation without Docker: pipe the rules file into the running pod, `kubectl exec -i … -c vmalert -- /vmalert-prod -rule=/dev/stdin -rule.defaultRuleType=vlogs -dryRun` (the pod filesystem is read-only; a broken template makes it exit fatal). LogsQL exprs were run against VictoriaLogs directly.
+- [fact] Client IP from `downstream_remote_address` for both families: `extract_regexp "^\\[?(?P<ip>[^\\]]*?)\\]?:[0-9]+$"` (IPv6 is logged as `[addr]:port`).
