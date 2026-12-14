@@ -70,6 +70,9 @@ related_areas:
 - [verified] Re-inventory: no tunnel, no proxied record, no zone-kind ruleset, no account list; remaining policies dos_attack_l7, abuse_report_alert, billing budget. DoH apex CAA = `issue letsencrypt.org` + `issuewild letsencrypt.org` only (injected CAs gone).
 - [fact] Left as is: proxy-only zone settings (harmless in DNS-only mode); a Cloudflare-owned managed ruleset `rulesets-pdx-production-…-pytest-…` (http_response_firewall_custom) appeared in the zone listing — not ours, not touchable.
 - [fact] AC1 and AC4 are met. The state rebuild in [[tofu-encrypted-state-migration]] starts from this account state.
+- [verified] (2026-12-14, broad sweep) Account otherwise clean: no Access apps/policies/groups/IdPs/service tokens, no Gateway rules or lists, Workers, Pages, R2, page rules, cert packs, origin or custom certs, load balancers, Spectrum, account rulesets. Only API token: the cert-manager + ExternalDNS token (in use). Left: the empty Zero Trust organization (not removable via API, harmless).
+- [done] (2026-12-14) Deleted 26 orphan ExternalDNS registry TXT records (`k8s.` prefix, each verified `heritage=external-dns`): 12 with no main record (`a-*`, `a-photos`, `photos`, `backup`, `bt`, `echo-server`, `indexers`, `movies`, `plex`, `requests`, `shows`, `subtitles`), 9 `a-<host>` for hosts that are CNAMEs now, 5 old-format `k8s.<host>` with a `cname-` twin. Remaining: exactly the 11 `k8s.cname-<host>` matching the 11 ExternalDNS CNAMEs.
+- [open] ExternalDNS log check after the TXT purge (cluster unreachable off-LAN on 2026-12-14): expect no ownership error and no recreation.
 
 ## Recovery and de-risk
 
