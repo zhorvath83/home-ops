@@ -5,7 +5,7 @@
 
 variable "dns_mx_records" {
   type = map(object({
-    host = string
+    host     = string
     priority = number
   }))
   description = "Permitted MX hosts"

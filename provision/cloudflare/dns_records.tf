@@ -80,13 +80,13 @@ resource "cloudflare_dns_record" "www" {
 resource "cloudflare_dns_record" "mx_record" {
   # count = length(var.dns_mx_records)
   for_each = var.dns_mx_records
-  name    = local.domain_name
-  zone_id = local.cf_zone_id
+  name     = local.domain_name
+  zone_id  = local.cf_zone_id
   # content = var.dns_mx_records[count.index].server
-  content = each.value.host
-  proxied = false
-  type    = "MX"
-  ttl     = 1
+  content  = each.value.host
+  proxied  = false
+  type     = "MX"
+  ttl      = 1
   priority = each.value.priority
 }
 
@@ -106,13 +106,13 @@ resource "cloudflare_dns_record" "txt_record_spf" {
 # DKIM record
 #
 resource "cloudflare_dns_record" "dkim_record" {
-  for_each  = var.dns_dkim_records
-  name      = each.value.name
-  zone_id   = local.cf_zone_id
-  content   = replace(each.value.value, "domain_name_to_replace", var.CF_DOMAIN_NAME)
-  proxied   = false
-  type      = each.value.type
-  ttl       = 1
+  for_each = var.dns_dkim_records
+  name     = each.value.name
+  zone_id  = local.cf_zone_id
+  content  = replace(each.value.value, "domain_name_to_replace", var.CF_DOMAIN_NAME)
+  proxied  = false
+  type     = each.value.type
+  ttl      = 1
 }
 
 #

@@ -34,14 +34,14 @@ terraform {
 }
 
 provider "cloudflare" {
-  email       = var.CF_USERNAME
-  api_key     = var.CF_GLOBAL_APIKEY
+  email   = var.CF_USERNAME
+  api_key = var.CF_GLOBAL_APIKEY
 }
 
 resource "cloudflare_zone" "domain" {
   account = {
-      id = var.CF_ACCOUNT_ID
-    }
+    id = var.CF_ACCOUNT_ID
+  }
   name = var.CF_DOMAIN_NAME
-  type   = "full"
+  type = "full"
 }

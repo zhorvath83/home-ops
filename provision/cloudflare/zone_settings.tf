@@ -2,8 +2,8 @@
 
 # DNSSEC
 resource "cloudflare_zone_dnssec" "enable_dnssec" {
-  zone_id             = cloudflare_zone.domain.id
-  status              = "active"
+  zone_id = cloudflare_zone.domain.id
+  status  = "active"
 }
 
 # Universal SSL off: nothing is proxied, and it drops Cloudflare's injected CAA issuers.
