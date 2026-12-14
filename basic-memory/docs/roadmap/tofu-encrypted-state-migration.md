@@ -9,33 +9,27 @@ status: proposed
 priority: high
 created: 2026-12-13
 scope: Move the three provider stacks (cloudflare, ovh, pocket-id) off HCP Terraform
-  onto an OpenTofu S3 backend we control with enforced client-side state+plan encryption,
-  rebuilding state by import so the migration does not depend on HCP coming back.
-  Pair it with backup-bucket hardening and rotation runbooks. A fully enforced secret-free
-  state is explicitly out of scope.
+  onto an OpenTofu S3 backend on a new, dedicated OVH bucket with enforced client-side
+  state+plan encryption, rebuilding state by import so the migration does not depend
+  on HCP coming back. A fully enforced secret-free state is explicitly out of scope.
 rationale: HCP Terraform (HCSEC-2026-64) disclosed every state stored there. Client-side
   encryption removes the backend as a disclosure path. Once the state is ciphertext,
   the residual risk sits in 1Password and the workstation, which a secret-free state
-  would not reduce; its cost (custom OVH API recipes, Pocket ID secret minting, a
-  hard gate) is out of proportion. Narrowed by the owner 2026-12-13.
+  would not reduce. Narrowed by the owner 2026-12-13, decisions closed 2026-12-14.
 options:
-- 'Engine: (A) OpenTofu >= 1.11 - client-side state+plan encryption - RECOMMENDED,
-  pending the compatibility spike; (B) Terraform + S3 without encryption - fallback
-  only if the spike fails'
-- 'State bucket: (A) OVH Object Storage, dedicated bucket + dedicated least-privilege
-  user, versioning; (B) self-hosted S3 on the NAS (MinIO/Garage), as buroa/k8s-gitops
-  and joryirving/home-ops do - state never leaves the LAN, NAS availability and offsite
-  backup become our job; (C) Cloudflare R2 - no versioning or Object Lock, not recommended'
-- 'Execution: just recipes on the workstation (current) - KEEP; tofu-controller in
-  Flux - deferred, separate decision (cluster would auto-apply IdP and backup-bucket
-  changes, recovery would depend on the cluster, and the encryption key would have
-  to live in-cluster)'
+- 'Engine: OpenTofu ~> 1.10 with client-side state+plan encryption - CHOSEN, pending
+  the Phase 0 spike; Terraform + S3 without encryption is the fallback only if the
+  spike fails'
+- 'State bucket: new dedicated OVH Object Storage bucket + dedicated least-privilege
+  user, versioning - CHOSEN (owner 2026-12-14); NAS-hosted S3 and Cloudflare R2 rejected'
+- 'Execution: just recipes on the workstation - KEEP; tofu-controller in Flux deferred
+  (separate decision, see revisit_when)'
 related_areas:
 - cloudflare
 - ovh-storage
 - iam
 - external-secrets
-- volsync-backup
+updated: 2026-12-14
 ---
 
 # Encrypted IaC state after HCP Terraform - encryption first, secret-light, rebuilt by import
@@ -52,91 +46,197 @@ related_areas:
 
 ## Ownership
 
-- [scope] This note owns everything after containment: engine, backend, encryption, state rebuild, tooling, backup-bucket hardening, scoped credentials, provider supply chain, HCP teardown.
+- [scope] This note owns everything after containment: engine, backend, encryption, state rebuild, tooling, provider supply chain, HCP teardown.
 - [scope] [[hcp-terraform-incident-response]] owns the trigger, the exposure inventory and the short-term containment.
+- [scope] Scoped Cloudflare credentials are owned by [[cloudflare-api-token-migration]], not by this note. Its permission list predates the 66e144401 decommission (tunnel, Access, WAF, cache rules, bot management, managed transforms are gone) and must be narrowed when it is picked up.
 
-## Decision record (owner, 2026-12-13)
+## Decision record
 
-- [decision] Client-side state encryption is the primary control; a fully enforced secret-free state is dropped as overkill.
-- [decision] Existing secrets may stay in the encrypted state (OVH S3 credential, new Pocket ID clients); no custom OVH API minting, no hard check-state gate.
-- [decision] Migration path is import-based; pulling the old state from HCP is an optional shortcut only.
-- [reason] After encryption, the dominant exposure is 1Password and the workstation. A secret-free state does not reduce either; it only covers a passphrase leak without a 1Password leak, or a stray plaintext copy.
+- [decision] (2026-12-13) Client-side state encryption is the primary control; a fully enforced secret-free state is dropped as overkill.
+- [decision] (2026-12-13) Existing secrets may stay in the encrypted state (OVH S3 credential, newly created Pocket ID client secrets); no custom OVH API minting, no hard check-state gate.
+- [decision] (2026-12-13) Migration path is import-based; pulling the old state from HCP is an optional shortcut only.
+- [decision] (2026-12-14) State bucket: a new, dedicated OVH Object Storage bucket, `<state-bucket>` (`tofu-state` was refused with 409: the S3 namespace is shared across OVH customers).
+- [decision] (2026-12-14) The encryption passphrase and the state bucket credential live in the 1Password Private vault, not in HomeOps: HomeOps is readable by the in-cluster 1Password Connect, and neither item has a cluster consumer.
+- [decision] (2026-12-14) No Object Lock and no S3 versioning on the backup buckets: Kopia/restic keep their own snapshot history, so the backup buckets stay as they are and this note does not touch them.
+- [decision] (2026-12-14) No rollback path to HCP; the migration is forward-only.
+- [reason] After encryption, the dominant exposure is 1Password and the workstation. A secret-free state does not reduce either.
 - [revisit_when] State or passphrase would move into the cluster or CI (tofu-controller, GitHub Actions): then re-evaluate secret-free state, because the key would sit next to the data.
 
 ## Control set
 
-1. **Enforced client-side encryption**: OpenTofu `encryption` block, pbkdf2 + aes_gcm, `state` and `plan` both `enforced = true` so an unencrypted write is refused.
-2. **Passphrase separated from the secrets it protects**: its own 1Password item, preferably in a vault other than HomeOps, injected through the existing `op run --env-file` pattern. Losing it means a full re-import, so it is backed up with the vault.
-3. **Secret-light where it is free**: importing existing Pocket ID clients leaves `client_secret` null in state (provider Read never fills it, `client_resource.go:572`; Update keeps state unless config sets a value). Not enforced for new clients.
-4. **Backup bucket hardening** instead of moving the S3 key out of Terraform: versioning and/or Object Lock on the VolSync/restic buckets protects against a leaked key from any source (state, cluster, 1Password).
-5. **Scoped credentials**: fold in [[cloudflare-api-token-migration]].
-6. **Rotation runbook** on the existing recipes (`just pocket-id rotate`, `just ovh apply` after a credential taint), so any leaked secret is replaced in minutes.
-7. **Optional inventory**: a non-failing `just <stack> state-inventory` listing sensitive attributes in state, for awareness only.
+1. **Enforced client-side encryption**: OpenTofu `encryption` block, pbkdf2 + aes_gcm, `state` and `plan` both `enforced = true`, so an unencrypted write is refused.
+2. **Passphrase separated from the secrets it protects**: its own item in the 1Password Private vault, injected through the existing `op run --env-file` pattern. One passphrase for all three stacks. Losing it means a full re-import, so it is backed up with the 1Password account.
+3. **Secret-light where it is free**: imported Pocket ID clients keep `client_secret` null in state; the OVH user password stays null after import. The OVH S3 credential secret is always in state (see Evidence). Not enforced for newly created clients.
+4. **Rotation runbook** on the existing recipes (`just pocket-id rotate`, the out-of-band OVH credential rotation from the incident note), so a leaked secret is replaced in minutes.
+5. **Optional inventory**: a non-failing `just <stack> state-inventory` listing sensitive attributes in state, for awareness only.
 
 ## State bucket design
 
-- [design] Dedicated bucket for IaC state only, one object key per stack (`cloudflare/`, `ovh/`, `pocket-id/`); never a VolSync/restic backup bucket.
-- [reason] Least privilege: the backup user has `s3:*` on the backup buckets, the state user gets access to the state bucket only, so neither credential reaches the other's data.
-- [reason] No bootstrap loop: the bucket is created by hand outside every stack; the ovh stack keeps managing only the backup buckets (`S3_BUCKET_NAMES`) and does not hold its own state's home.
-- [reason] Separate lifecycle: state wants versioning plus noncurrent-version expiry and constant small writes (lockfile); backups want Object Lock and long retention.
-- [design] Versioning on, lifecycle rule expiring noncurrent versions after a fixed window. No Object Lock on the state bucket: the `.tflock` churn would accumulate retained versions; Object Lock belongs to the backup buckets (control 4).
-- [design] Bucket name, endpoint and the state user's keys are not committed: like `S3_BUCKET_NAMES` today, they come from 1Password through `.env` and `op run` (OpenTofu early-evaluated variables in the backend block, or `-backend-config`).
-- [design] Same OVH project and region as the backups is acceptable; on option B the bucket lives on the NAS and needs its own offsite copy (ciphertext only).
+- [design] Dedicated OVH bucket for IaC state only, one object key per stack (`cloudflare/terraform.tfstate`, `ovh/...`, `pocket-id/...`); never a VolSync/restic backup bucket.
+- [design] Created by hand outside every stack (no bootstrap loop); the ovh stack keeps managing only the backup buckets (`S3_BUCKET_NAMES`).
+- [design] Dedicated OVH object-store user (created by hand, not in the ovh stack) with an S3 policy on this bucket only: `s3:ListBucket` on the bucket, `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on `bucket/*`. The backup user's policy does not reach it, and it does not reach the backup buckets.
+- [design] Versioning on, lifecycle rule expiring noncurrent versions after 90 days. No Object Lock (the `.tflock` churn would accumulate retained versions).
+- [design] Same OVH project and region (DE) as the backups.
+- [design] Not committed: bucket name and the state user's keys. 1Password Private vault item `ovh-tofu-state` (category API Credential) holds the bucket name, region, endpoint, user ID and the state user's access/secret key; the Private vault item `tofu-state-passphrase` holds the passphrase. The endpoint (`s3.de.io.cloud.ovh.net`) is already public in `provision/ovh/buckets.tf` and may be committed.
 
-## Evidence (verified 2026-12-13)
+## Backend and encryption shape (per stack, draft for the spike)
 
-- [fact] OpenTofu 1.13.11 is the latest stable. State+plan encryption since 1.7; external key provider since 1.10; native S3 lockfile since 1.10.
-- [fact] Every provider at the pinned version is on registry.opentofu.org: ovh 2.26.0, trozz/pocketid 2.5.0, cloudflare 5.30.0, integrations/github 6.13.0, hashicorp null/external/random.
-- [fact] Committed lock hashes match the OpenTofu registry artifacts (darwin_arm64, linux_amd64) for ovh, pocketid, cloudflare and github. The hashicorp/* providers resolve to opentofu/terraform-provider-* forks with different hashes, so the lock files need regenerating.
-- [fact] hashicorp/null (ovh), external and random (cloudflare) are declared but never referenced; hashicorp/http exists only in the cloudflare lock. These are cleanup candidates.
+```hcl
+variable "TOFU_STATE_BUCKET" {
+  type = string
+}
+
+variable "TOFU_STATE_PASSPHRASE" {
+  type      = string
+  sensitive = true
+}
+
+terraform {
+  required_version = "~> 1.10"
+
+  backend "s3" {
+    bucket                      = var.TOFU_STATE_BUCKET
+    key                         = "<stack>/terraform.tfstate"
+    region                      = "de"
+    endpoints                   = { s3 = "https://s3.de.io.cloud.ovh.net" }
+    use_path_style              = true
+    use_lockfile                = true
+    skip_credentials_validation = true
+    skip_region_validation      = true
+  }
+
+  encryption {
+    key_provider "pbkdf2" "state" {
+      passphrase = var.TOFU_STATE_PASSPHRASE
+    }
+    method "aes_gcm" "state" {
+      keys = key_provider.pbkdf2.state
+    }
+    state {
+      method   = method.aes_gcm.state
+      enforced = true
+    }
+    plan {
+      method   = method.aes_gcm.state
+      enforced = true
+    }
+  }
+}
+```
+
+- [design] Backend credentials come only from `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` in each stack's `.env` (op:// references to `ovh-tofu-state`), never from a variable: the OpenTofu docs advise against secrets in backend variables. No stack uses the AWS provider, so these variables reach only the backend.
+- [design] `TF_VAR_TOFU_STATE_BUCKET` and `TF_VAR_TOFU_STATE_PASSPHRASE` are added to each `.env` as op:// references; both are early-evaluated (backend and key provider).
+- [tradeoff] The encryption block is repeated in three root modules (~15 lines each). Root modules cannot share a block, and `TF_ENCRYPTION` would move the `enforced` flag out of the reviewed code, so the repetition is kept on purpose.
+- [design] (2026-12-14, spike step 4) Only two skip flags are needed: without `skip_credentials_validation` init fails calling STS (`sts.de.amazonaws.com`: no such host), without `skip_region_validation` init fails with "Invalid region value". `skip_requesting_account_id`, `skip_metadata_api_check` and `skip_s3_checksum` were dropped: init, a state-writing apply and a plan all pass without them.
+
+## Evidence
+
+### Verified 2026-12-13
+
+- [fact] OpenTofu 1.13.11 is the latest stable. State+plan encryption since 1.7; early-evaluated variables in backend and encryption since 1.8; native S3 lockfile since 1.10.
+- [fact] Every provider at the pinned version is on registry.opentofu.org: ovh 2.26.0, trozz/pocketid 2.5.0, cloudflare 5.30.0.
+- [fact] Committed lock hashes match the OpenTofu registry artifacts (darwin_arm64, linux_amd64) for ovh, pocketid, cloudflare. hashicorp/* providers resolve to opentofu forks with different hashes; they are removed anyway (step 11).
 - [fact] No version-sensitive language features in provision/*.tf (moved, removed, import, check, ephemeral, provider functions).
-- [fact] tflint 0.66 accepts `encryption {}` and `backend "s3"` (core rules, rc=0, scratch copy of the ovh stack).
-- [fact] Renovate supports the OpenTofu registry through a packageRules `registryUrls: ["https://registry.opentofu.org"]` override and computes lock hashes via the OpenTofu API (lib/modules/manager/terraform/lockfile/hash.ts:175).
+- [fact] tflint 0.66 accepts `encryption {}` and `backend "s3"`.
+- [fact] Renovate supports the OpenTofu registry through a packageRules `registryUrls` override and computes lock hashes via the OpenTofu API.
 - [fact] mise package `aqua:opentofu/opentofu` exists and verifies the cosign signature.
-- [fact] OpenTofu docs promise reading "Terraform 1.x state files" but do not cover state written by a newer Terraform (ours is 1.17.3). The import path avoids this question.
-- [fact] OVH Object Storage supports If-None-Match conditional writes (needed by use_lockfile), versioning and Object Lock. R2 supports conditional writes, but not versioning or Object Lock.
-- [fact] Import IDs: cloudflare_zone `<zone_id>`, cloudflare_dns_record `<zone_id>/<record_id>`, cloudflare_notification_policy `<account_id>/<policy_id>`, cloudflare_zone_dnssec and cloudflare_universal_ssl_setting `<zone_id>`, ovh_cloud_project_storage `<service>/<region>/<name>`, ovh_cloud_project_user_s3_policy `<service>/<user_id>`, pocketid_client and pocketid_group passthrough `id`.
-- [fact] Community practice (10-repo sample): no repo uses HCP. The most-cited repos (onedr0p, bjw-s) use no Terraform at all. Those that do (buroa, joryirving) run OpenTofu with self-hosted S3 and use_lockfile under tofu-controller, without state encryption; their state stays on the LAN.
-- [gap] The tofu binary has not been executed yet (permission pending), so there is no init, validate or live plan evidence.
+- [fact] OVH Object Storage supports If-None-Match conditional writes (needed by use_lockfile) and versioning.
+- [fact] Import IDs: cloudflare_zone `<zone_id>`, cloudflare_dns_record `<zone_id>/<record_id>`, cloudflare_notification_policy `<account_id>/<policy_id>`, cloudflare_zone_dnssec and cloudflare_universal_ssl_setting `<zone_id>`, ovh_cloud_project_storage `<service>/<region>/<name>`, ovh_cloud_project_user_s3_policy `<service>/<user_id>`, pocketid_group passthrough `id` (UUID).
+
+### Verified 2026-12-14 (provider source at the pinned tags)
+
+- [fact] pocketid 2.5.0: the client's internal `id` IS the `client_id` (`OIDCClientCreateRequest.ClientID` is sent as `json:"id"`, internal/client/models.go:79). Our `client_id` is the map key in clients.yaml, so the import ID of `pocketid_client.this["<app>"]` is the app name, and a secret regeneration never changes it.
+- [fact] pocketid 2.5.0: Read never touches `client_secret` (client_resource.go:572); the attribute is Optional+Computed with UseStateForUnknown, and Update rotates only when the config sets a different value (client_resource.go:786). After import the secret stays null, and a secret regenerated in the UI is never seen by the provider.
+- [fact] Pocket ID 2.19.3 runs in the cluster; from 2.14 a client can hold several secrets (`POST /api/oidc/clients/{id}/secrets`, `DELETE .../secrets/{secretId}`, `GET .../secrets` lists them without values). A new secret does not revoke the old one by itself.
+- [fact] ovh 2.26.0: `ovh_cloud_project_user_s3_credential` import ID is `<service>/<user_id>/<access_key>`; its Read POSTs `/cloud/project/{s}/user/{u}/s3Credentials/{access}/secret` on every refresh, so the secret key is in state after import and `just ovh apply`'s output sync keeps working.
+- [fact] ovh 2.26.0: `ovh_cloud_project_user` import ID is `<service>/<user_id>`; Read does not set `password` (stays null) nor `role_names`, so the first plan after import shows an in-place `role_names` update. `description` is ForceNew but is read back, so it does not force a replacement.
+- [fact] `just pocket-id sync-secrets` reads every client's secret with `jq -er` and aborts on null; it also refuses when no secret exists. After an import every client's secret is null, so the recipe (and therefore `just pocket-id apply`) fails until it is changed (step 8).
+- [fact] Unused providers: cloudflare declares integrations/github, hashicorp/external and hashicorp/random with no reference; its lock also carries hashicorp/http and hashicorp/null. ovh declares hashicorp/null with no reference. pocket-id is clean.
+- [fact] The root `.tflint.hcl` is NOT applied by the pre-commit hook: `tflint --recursive` from the repo root looks for a config in each module directory and falls back to defaults. When forced with `--config`, it fails: plugins `cloudflare` and `ovh` declare no `source` and do not exist. The hook hides this, because `tflint --init` output goes to /dev/null. The default preset does not include `terraform_unused_required_providers`, which is why the unused providers were never flagged.
+- [fact] `required_version = "~> 1.0"` in all three stacks. The features used need: encryption 1.7, early-evaluated variables 1.8, S3 use_lockfile 1.10.
+
+### Open
+
+- [gap] tofu has not been executed yet: no init, validate, round-trip or live plan evidence (Phase 0).
+- [fact] (2026-12-14) The existing OVH consumer key (1Password Private/OVHcloud, used by the ovh stack) is validated, never expires, and grants GET/PUT/PATCH/POST/DELETE on `/cloud/project/*`.
+- [fact] (2026-12-14) OVH consumer key access rules match paths without the API version: `/publicCloud/project/*` grants v2 `/v2/publicCloud/project/...`, while a rule written `/v2/...` is accepted and grants nothing.
+- [design] Account identifiers stay out of git: the state bucket name, the object-store user ID, the OVH application ID and the consumer key credential IDs live in 1Password (Private `ovh-tofu-state`, Private `OVHcloud`). This note uses labels: `<state-bucket>`, `<state-user-id>`, the `terraform` application, and `old-key` (created 2026-04-19, v1 rules only), `v2-test-key` (`/v2/...` rule form, granted nothing), `current-key` (v1 + `/publicCloud/project/*`, the only key left), `temp-key` (1-hour credential-revoke key).
+- [fact] (2026-12-14) OVH API v1 (`/cloud.json`): `POST /cloud/project/{s}/region/{r}/storage` (model `cloud.StorageContainerCreation`) takes `versioning`, `lifecycle` (rules with `noncurrentVersionExpiration.noncurrentDays`) and `encryption` in one call; `PUT .../storage/{name}/lifecycle` exists separately. Users: `POST /cloud/project/{s}/user`, `POST .../user/{id}/s3Credentials`, `POST .../user/{id}/policy`.
+- [gap] Whether the S3 side honours the lifecycle rule is only provable by reading it back (Phase 0 step 3).
 
 ## Plan
 
-### Phase 0 - spike (blocking)
+### Phase 0 - spike (blocking; read-only towards every managed resource)
 
-1. [todo] Install tofu via mise (cosign-verified). Run `tofu init`, `validate` and `fmt -check` on scratch copies of all three stacks without a backend; regenerate the lock files.
-2. [todo] Run a local encryption round-trip: the state file is ciphertext, and `enforced` refuses a plaintext write.
-3. [todo] Run a read-only import plan per stack (`import {}` blocks plus `op run` credentials, no apply). Target: only import actions and 0 changes for ovh and pocket-id (proves the pocket-id null-secret behaviour); for cloudflare, only the intended Universal SSL change.
-4. [todo] Decide the state bucket location (option A or B) and whether to use Object Lock.
+All spike runs use `mise exec aqua:opentofu/opentofu@1.13.11 -- tofu` without touching `.mise.toml`, on scratch copies under `$TMPDIR`, never in the repo tree.
+
+1. [done] (2026-12-14) Static check on scratch copies (`/tmp/claude/spike`, repo layout mirrored), tofu 1.13.11 installed by mise (aqua cosign/slsa verification on): `init -backend=false`, `providers lock` (darwin_arm64, linux_amd64), `validate` rc=0 on all three stacks. Results:
+   - Lock files: only the used provider remains per stack, and every hash (h1 + zh) regenerated from registry.opentofu.org is identical to the committed lock: cloudflare 17/17, ovh 26/26, pocketid 21/21. The cut-over keeps the same artifacts.
+   - Signatures: ovh and cloudflare install "signed"; trozz/pocketid installs with "Signature validation was skipped" because the OpenTofu registry holds no GPG key for it. Today's artifacts are identical to the ones Terraform verified, but future pocketid upgrades are not signature-checked by tofu (step 15).
+   - Deprecation: `ovh_cloud_project_storage` is deprecated in ovh 2.26.0 ("Use ovh_cloud_storage_object_bucket instead"); already true under Terraform. Owner decision 2026-12-14: import the backup buckets straight into `ovh_cloud_storage_object_bucket` during the rebuild (step 7).
+   - Cloudflare: 3 "Relative DNS record name" warnings (e.g. `towonel_edge` name "edge"); the import plan (step 5) shows whether they cause a diff.
+   - fmt: cloudflare `dns_records.tf`, `main.tf`, `variables.tf`, `zone_settings.tf` fail `fmt -check`; pre-existing (`terraform fmt -check` fails on the repo files too); no fmt hook exists in pre-commit. ovh and pocket-id pass. Owner decision 2026-12-14: fix it in a separate `🎨 style(cloudflare)` commit before the cloudflare cut-over.
+1b. [done] Prerequisite for the new bucket type: a new OVH consumer key. `ovh_cloud_storage_object_bucket` calls the Public Cloud API v2 (`/v2/publicCloud/project/{s}/storage/object/bucket`, resource_cloud_storage_object_bucket.go:506), and the current key is granted only `/cloud/project/*` on v1: `GET /v2/publicCloud/project/{s}/storage/object/bucket` answers 403 "This call has not been granted" (measured 2026-12-14). Request a key with the v1 rules kept (`ovh_cloud_project_user*` stay on v1) plus GET/POST/PUT/DELETE on the v2 project path, validate it in the browser (owner), store it in Private/OVHcloud, prove the v2 call returns 200, then revoke the old key.
+   - (2026-12-14) Requested: same application, rules GET/POST/PUT/PATCH/DELETE `/cloud/project/*` + GET/POST/PUT/DELETE `/v2/publicCloud/project/*`; state pendingValidation. The pending consumer key sits in the Private/OVHcloud field `terraform-consumer-key-pending`; after validation it replaces `terraform-consumer-key` (the field `.env` references), the pending field is removed, and the owner revokes the old key in the OVH web console (the new key gets no `/me` rights on purpose).
+   - (2026-12-14) Validated by the owner: new credentialId `v2-test-key` (the `terraform` application, unlimited, rules as requested) answers 200 on v1 `GET /cloud/project/{s}/user` but still 403 "This call has not been granted" on `GET /v2/publicCloud/project/{s}/storage/object/bucket`, `/v2/publicCloud/project/{s}` and `/v2/publicCloud/project`. So the rule form `/v2/publicCloud/project/*` does not grant v2 calls; neither the OVH docs (first-steps, apiv2 guide), the go-ovh README nor the provider docs state the correct v2 rule form. Old key: credentialId `old-key` (created 2026-04-19). Nothing swapped yet: `terraform-consumer-key` still holds the old key, the new one sits in `terraform-consumer-key-pending`.
+    - (2026-12-14) Root cause: consumer key rule paths carry no API version. A rule written `/v2/...` is accepted at creation and grants nothing; `/publicCloud/project/*` grants `/v2/publicCloud/project/...` (stated in ovh/terraform-provider-ovh issue #1419, reproduced here). New key credentialId `current-key` (the `terraform` application, unlimited), rules GET/POST/PUT/DELETE on `/cloud/project/*` and `/publicCloud/project/*`: v1 user list 200, v2 bucket list 200. PATCH dropped on purpose: in provider 2.26.0 only resource_cloud_managed_database_analytics.go calls PATCH, and the ovh stack's resources call only `/cloud/project/` and `/v2/publicCloud/project/`. Swapped: `terraform-consumer-key` holds the new key, the pending field is removed; read through provision/ovh/.env it identifies as `current-key` and the v2 call answers 200. Revoked (2026-12-14) with a temporary key (credentialId `temp-key`, 1-hour validity, rules only GET `/me/api/credential`, GET/DELETE `/me/api/credential/*`): the script checked the credential set first ([`old-key`, `v2-test-key`, `current-key`, `temp-key`]), deleted `old-key` and `v2-test-key` (HTTP 200 each), confirmed [`current-key`, `temp-key`], then the temp key deleted itself (afterwards: 403 "This credential does not exist"); its 1Password field was removed. The `terraform` application now has exactly one consumer key, `current-key`, which still answers 200 on v2.
+   - New type facts (ovh 2.26.0 source + docs/guides/public_cloud_resources_migration.md): import ID `<service_name>/<bucket_id>`, bucket_id = name on a single-region deployment, `<REGION>_<name>` on a multi-region one; `region` upper case; `encryption = { algorithm }` ("AES256"/"PLAINTEXT") and `versioning = { status = "ENABLED" }` are optional, non-computed attributes; an absent `object_lock` counts as DISABLED and a status change replaces the bucket. Read through the v2 API (2026-12-14): bucket ids have the `DE_<name>` form, so the import ID is `<service_name>/DE_<name>`; both backup buckets report no `encryption` block, `versioning.status = DISABLED`, `objectLock.status = DISABLED`, targetSpec equal to currentState. The config therefore sets no `encryption` and no `object_lock`; whether `versioning` must be written as `{ status = "DISABLED" }` or omitted is decided by the step 5 import plan (no bucket change allowed).
+2. [done] (2026-12-14) Encryption round-trip on a local backend (tofu 1.13.11, the encryption block above, a random throwaway passphrase, one `terraform_data` carrying a marker string):
+   - (a) state top-level keys are `encrypted_data, encryption_version, lineage, meta, serial`; the marker occurs 0 times. `meta` holds only the public pbkdf2 parameters (salt, 600000 iterations, sha512, key_length 32).
+   - (b) `tofu plan -out` writes a file that is not a readable zip; the marker occurs 0 times.
+   - (c) a different passphrase fails: "decryption failed for all attempted decryption failed for state", rc=1.
+   - (d) a `TF_ENCRYPTION` override to `method.unencrypted` fails: "Unencrypted method is forbidden ... since the enforced flag is set", rc=1, and the state stays ciphertext.
+3. [done] (2026-12-14) Bucket settings verified through the OVH API: versioning enabled, SSE AES256, lifecycle rule `expire-noncurrent-90d` (noncurrent versions after 90 days, incomplete multipart uploads after 7 days). The S3-side `get-bucket-*` calls are not possible with the state user by design (its policy grants no bucket-config action, AccessDenied observed), so the OVH API read-back is the evidence.
+4. [done] Backend round-trip on that bucket under the key `spike/terraform.tfstate` with the shape above: (a) init + apply a `terraform_data`; (b) the downloaded object is ciphertext; (c) lock test: while an apply holds the lock (`local-exec sleep 60`), a second plan fails with "Error acquiring the state lock", and the `.tflock` object disappears afterwards; (d) remove skip_* flags one by one and keep only the ones OVH needs; (e) delete the spike key and all its versions.
+   - (2026-12-14) Results (tofu 1.13.11): (a) init + apply pass; (b) the object holds only `encrypted_data`, `encryption_version` v0, `lineage`, `meta` (key `key_provider.pbkdf2.state`), `serial`, no plaintext; (c) while an apply held the lock, `spike/terraform.tfstate.tflock` existed and a second plan failed with "Error acquiring the state lock" (S3 PutObject 412, conditional write refused, Lock Info shows the holder); after the apply the `.tflock` object was gone; (d) see the skip flag design line; (e) deviation: the state user cannot list or delete object versions (`?versions` answers AccessDenied, the `TofuState` policy grants no version action, which is the desired least privilege: the tofu credential cannot purge state history). The current spike object was deleted (204, bucket KeyCount 0); its noncurrent versions (ciphertext of one `terraform_data`) expire through the 90-day lifecycle rule.
+5. [in progress] Read-only import plan per stack on a local encrypted backend (no apply), with `imports.tf` (shape: step 7):
+   - ovh: imports only + one in-place `role_names` update.
+   - pocket-id: imports only + creates for clients not yet in the IdP; `client_secret` null on every imported client.
+   - cloudflare: imports only + the Universal SSL change if it is still pending.
+   - (2026-12-14) ovh [done]: `Plan: 5 to import, 0 to add, 1 to change, 0 to destroy`, the change is the expected `role_names` on the user. Two config facts found: the buckets need `versioning = { status = "DISABLED" }` written out (without it the plan removes the attribute, an in-place update on both buckets); the access key used in the credential import ID must be a non-sensitive variable ("The import id cannot be sensitive"). The imported credential's `secret_access_key` is populated (32 chars) and equals the 1Password `ovh` item value, so the post-apply sync rewrites identical values. The saved plan file is ciphertext.
+   - (2026-12-14) cloudflare [done]: `Plan: 22 to import, 0 to add, 0 to change, 0 to destroy` (zone, DNSSEC, Universal SSL, 17 DNS records, 2 notification policies). The Universal SSL change is no longer pending. The import blocks came from one read-only script: zone by name, records matched by type + FQDN (CAA by tag, SPF by `v=spf1`, MX by host from tfvars), policies by name; every address matched exactly one live record. The zone's other 22 records are ExternalDNS-owned (CNAMEs + `k8s.cname-*` TXT ownership records) and stay unmanaged.
+   - pocket-id [blocked]: needs the LAN. Off-LAN, the idm host resolves to the public towonel edge, and the public route answers 403 to X-API-KEY by design (measured 2026-12-14 from a hotspot). Run when the workstation is on the home network.
+6. [done] (2026-12-14) Created through the OVH API with the existing consumer key (one-shot script, secrets only via `op run`, none printed): bucket `<state-bucket>` in DE; object-store user <state-user-id> (description `tofu-state`, role `objectstore_operator`, status ok, password discarded); S3 policy `TofuState` = ListBucket/GetObject/PutObject/DeleteObject on this bucket only; S3 credential stored in Private `ovh-tofu-state` (moved from HomeOps the same day: HomeOps is readable by the in-cluster 1Password Connect) (fields bucket, region, endpoint, user_id, access_key, secret_key); 48-character passphrase generated into Private `tofu-state-passphrase`. Read-back: the new credential lists the empty bucket (KeyCount 0) and is refused GetBucketVersioning.
 
 ### Phase 1 - containment
 
-5. [todo] Done in [[hcp-terraform-incident-response]] (rotations, tunnel deletion, orphan cleanup of 66e144401). Phase 2 starts after it.
-6. [todo] (merged into 5)
+- [pointer] Owned by [[hcp-terraform-incident-response]] (rotations, tunnel deletion, orphan cleanup of 66e144401). Phase 2 starts after it, because the OVH import adopts the credential that containment creates.
 
-### Phase 2 - backend + import
+### Phase 2 - cut-over, one stack per commit (order: ovh, pocket-id, cloudflare)
 
-7. [todo] Create the dedicated state bucket by hand per "State bucket design" (versioning + noncurrent expiry, dedicated user with a policy on this bucket only). Store the bucket coordinates + user keys and the encryption passphrase as separate 1Password items.
-8. [todo] Per stack: replace `cloud {}` with `backend "s3"` (`use_lockfile = true`, skip_* flags per the OVH guide or the NAS endpoint) plus the `encryption` block. A read-only API query collects the IDs and generates `imports.tf`. Then `tofu plan`, `tofu apply`, and delete `imports.tf`.
-9. [todo] Import the OVH user and S3 credential only after the Phase 1 rotation, so that state tracks the new credential (or let `tofu apply` create a fresh one and sync it to 1Password through the existing recipe).
-10. [todo] Cloudflare: the import-time apply also lands the pending tunnel decommission (Universal SSL off); afterwards run the DoH CAA check from [[cloudflare-tunnel-to-towonel]].
-10b. [todo] When HCP returns: delete the org and workspaces and revoke the user token.
+7. [todo] `imports.tf` per stack, never committed (`provision/*/imports.tf` in .gitignore), deleted after the apply:
+   - ovh: built only from variables, no API call. `import { for_each = local.bucket_names ... id = "${var.OVH_CLOUD_SERVICE_NAME}/${local.region}_${each.key}" }` into `ovh_cloud_storage_object_bucket` (buckets.tf switches type: `region` instead of `region_name`, plus `versioning = { status = "DISABLED" }`); user `<service>/<user_id>`, credential `<service>/<user_id>/<access_key>` and policy `<service>/<user_id>`, with the user ID and the access key from the 1Password `ovh` item (fields `ovh_s3_user_id`, `ovh_s3_access_key`) as TF_VAR in the one-off run.
+   - pocket-id: clients `import { for_each = <existing client keys> ... id = each.key }`; the existing key set and the group UUIDs come from one read-only API call (`GET /api/oidc/clients`, `GET /api/user-groups`) over the LAN route already used by the `audit` recipe.
+   - cloudflare: zone, DNSSEC and Universal SSL by zone ID; the 13 DNS records matched by type+name from `GET /zones/{id}/dns_records`; the 2 notification policies by name from `GET /accounts/{id}/alerting/v3/policies`.
+8. [todo] Before the pocket-id cut-over: change `sync-secrets` so it syncs only non-null secrets, treats "nothing to sync" as success, and keeps the post-condition that every client in state has a label in `pocket-id-clients`. TDD in `provision/pocket-id/tests`.
+9. [todo] Per stack, one commit: replace `cloud {}` with the backend+encryption shape; `required_version = "~> 1.10"`; drop the unused providers and regenerate the lock file (step 1 output); switch `tf :=` to `tofu` in its mod.just (+ doc strings); add the new `.env` lines. Then `tofu init -reconfigure` (the local `.terraform/` still points at HCP; no state migration), `just <stack> plan`, `just <stack> apply`, delete `imports.tf`, `just <stack> plan` = "No changes".
+10. [todo] OVH: the credential to import is the one containment created; afterwards `just ovh apply` rewrites the same values into the 1Password `ovh` item (no-op for ESO).
+11. [todo] Cloudflare: after the apply, run the DoH CAA check from [[cloudflare-tunnel-to-towonel]].
 
 ### Phase 3 - tooling and docs
 
-11. [todo] Switch `tf :=` from `terraform` to `tofu` in provision/{cloudflare,ovh,pocket-id}/mod.just (one line each, plus doc strings). Add the passphrase line to each `.env`. Switch `.mise.toml`/`mise.lock` from `aqua:hashicorp/terraform` to `aqua:opentofu/opentofu`.
-12. [todo] Renovate: add a packageRules entry that sets the OpenTofu registryUrls for the terraform-provider and terraform-module datasources.
-13. [todo] Owner action: add `"tofu *"` to `excludedCommands` in `.claude/settings.json` (a protected file).
-14. [todo] Drop the unused providers (null, external, random, http). Keep the regenerated .terraform.lock.hcl hashes committed and verify provider checksums on upgrades while HCSEC-2026-64 is open (supply chain, moved from the incident note).
-15. [todo] Backup bucket hardening (control 4) as its own change in the ovh stack.
-16. [todo] Write an ADR for engine, backend and encryption, closing options A/B/C of [[hcp-terraform-incident-response]]. Update provision/*/CLAUDE.md, the cloudflare-terraform skill, and the cloudflare, ovh-storage and iam area notes.
+12. [todo] `.mise.toml`/`mise.lock`: replace `aqua:hashicorp/terraform` with `aqua:opentofu/opentofu` = "1.13.11" (after the last stack is cut over).
+13. [todo] Renovate: a packageRules entry setting `registryUrls: ["https://registry.opentofu.org"]` for the terraform-provider datasource; check the next provider PR regenerates the lock hashes from the OpenTofu registry. Remove the meaningless `# renovate:disablePlugin` comment in provision/cloudflare/main.tf only if Renovate confirms it has no effect.
+14. [todo] tflint: remove the non-existent `cloudflare` and `ovh` plugin blocks from `.tflint.hcl`; make the hook apply it (`tflint --recursive --config "$(pwd)/.tflint.hcl"`) and stop discarding `--init` output; enable `terraform_unused_required_providers`; re-enable `terraform_required_version`. Pass: the hook fails on a scratch stack with an unused provider.
+15. [todo] Supply chain: keep the regenerated lock hashes committed; while HCSEC-2026-64 is open, verify the provider checksums on every upgrade PR against registry.opentofu.org.
+16. [todo] Write an ADR (engine, backend, encryption, passphrase location) closing the options of [[hcp-terraform-incident-response]]. Update provision/*/CLAUDE.md, the cloudflare-terraform skill, the root CLAUDE.md technology stack line, and the cloudflare, ovh-storage and iam area notes.
+- [done] (was 13) `"tofu *"` in `excludedCommands` of .claude/settings.json — commit 6b5bc5d01.
+
+### Phase 4 - HCP teardown (when HCP is reachable again)
+
+17. [todo] Read the final HCSEC-2026-64 bulletin; record whether org zhorvath83 is named, in [[hcp-terraform-incident-response]].
+18. [todo] Do not download the old state: everything in it is rotated or rebuilt. Delete the workspaces `cloudflare`, `ovh`, `pocket-id` (this deletes their state versions), then delete the organization `zhorvath83`.
+19. [todo] Revoke every user API token (User settings -> Tokens) and any org/team token; run `terraform logout` or delete `~/.terraform.d/credentials.tfrc.json`, and remove `~/.terraform.d/` once terraform is gone from mise.
+20. [todo] Decide whether to delete the HashiCorp account itself (no remaining use).
+21. [todo] If HCP never comes back: record the org and token as an accepted residual (everything they could reach is already rotated) and close the item.
 
 ## Acceptance criteria
 
 1. Every stack plans "No changes" on the new backend.
 2. The state objects in the bucket are ciphertext, and an unencrypted write is refused.
 3. A second concurrent plan fails on the lockfile.
-4. The passphrase lives in its own 1Password item, outside the HomeOps vault or with documented access separation.
-5. The pre-incident secrets are rotated, and backups and all OIDC logins are green.
-6. No orphan from 66e144401 is left in the Cloudflare account.
-7. Versioning (and Object Lock, if chosen) is active on the backup buckets.
-8. The HCP org is deleted and the token revoked once HCP is reachable.
+4. The passphrase lives in its own item in the 1Password Private vault.
+5. `just pocket-id apply` succeeds after the import and `pocket-id-clients` has a field for every client.
+6. `.tflint.hcl` is applied by the pre-commit hook, and an unused provider fails it.
+7. Neither the repo nor the lock files reference registry.terraform.io-only providers, and mise no longer installs terraform.
+8. The HCP org is deleted and the token revoked once HCP is reachable (or the residual is recorded).
