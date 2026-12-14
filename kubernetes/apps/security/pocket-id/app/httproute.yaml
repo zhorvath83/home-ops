@@ -105,7 +105,21 @@ spec:
             group: gateway.envoyproxy.io
             kind: HTTPRouteFilter
             name: pocket-id-deny-403
-            # TEMPORARY: X-API-KEY deny lifted for the off-LAN tofu pocket-id import; restore after the cut-over.
+    # Standing admin API token — never usable from the public gateway.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+          headers:
+            - type: RegularExpression
+              name: X-API-KEY
+              value: .+
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: pocket-id-deny-403
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.networking.k8s.io/httproute_v1.json
 apiVersion: gateway.networking.k8s.io/v1
