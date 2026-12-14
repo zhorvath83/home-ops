@@ -505,3 +505,5 @@ Source: all 70 releases via the git.ow-ops.eu Forgejo API (2026-12-06). Mapped a
 | Second plan "No changes", DoH CAA = letsencrypt.org only | open |
 
 - [risk] Until the tunnel is gone, its secret (in the HCP-held state, treated as disclosed) can register a connector for the proxied `external` record. Out-of-band deletion is short-term item 1 of [[hcp-terraform-incident-response]].
+
+- [done] 2026-12-14: the Cloudflare side was removed out-of-band through the API (no Terraform): tunnel, proxied `external` CNAME, WAF + cache rulesets, GitHub hooks list, the two tunnel notification policies; managed transform, Bot Fight Mode and Universal SSL off. DoH apex CAA shows only letsencrypt.org. No foreign tunnel connector since the cutover. Details: [[hcp-terraform-incident-response]], section "Result — 2026-12-14". Remaining: the encrypted state rebuild in [[tofu-encrypted-state-migration]], then plan "No changes".

@@ -56,11 +56,20 @@ related_areas:
 
 ## Short term (now, while HCP is down)
 
-1. [todo] Cloudflare tunnel out-of-band: delete the tunnel (and its proxied `external` record) through the Cloudflare API/dashboard, without Terraform; check the tunnel's connector history and the account audit log for foreign connectors since 2026-12-09. Terraform's refresh drops them from state later.
-   - [todo] Also delete the other resources removed from code by commit 66e144401 but never applied, since the state rebuild cannot see them: the WAF and cache-bypass rulesets, the GitHub hooks list and its items, managed transforms, bot management, and the two tunnel notification policies. The proxy-only zone_settings are harmless in DNS-only mode and can stay.
+1. [done] (2026-12-14) Cloudflare tunnel out-of-band: delete the tunnel (and its proxied `external` record) through the Cloudflare API/dashboard, without Terraform; check the tunnel's connector history and the account audit log for foreign connectors since 2026-12-09. Terraform's refresh drops them from state later.
+   - [done] (2026-12-14) Also delete the other resources removed from code by commit 66e144401 but never applied, since the state rebuild cannot see them: the WAF and cache-bypass rulesets, the GitHub hooks list and its items, managed transforms, bot management, and the two tunnel notification policies. The proxy-only zone_settings are harmless in DNS-only mode and can stay.
 2. [todo] OVH S3 key: create a new S3 credential for the object-store user in the OVH console/API, write it to 1Password `ovh`, let ESO refresh (force-sync the 4 ExternalSecrets), verify one VolSync and one resticprofile run, then delete the old credential. Also reset the object-store user password. Terraform state drifts until the medium-term reconcile.
-3. [todo] Pocket ID client secrets: regenerate the secret of each confidential client (Pocket ID admin UI) and update `pocket-id-clients` in 1Password; restart/verify each consumer login. [NEEDS CLARIFICATION: does regeneration keep the client ID, and does the pocketid provider detect the changed secret or silently keep the old one in state?]
+3. [todo] Pocket ID client secrets: regenerate the secret of each confidential client (Pocket ID admin UI) and update `pocket-id-clients` in 1Password; restart/verify each consumer login. Pocket ID 2.19 keeps several secrets per client, so a new secret does NOT revoke the old one: after the login check, delete the old secret and confirm with `GET /api/oidc/clients/{id}/secrets` that exactly one remains. Resolved 2026-12-14: the client ID never changes (the internal id IS the client_id, our app name), and the provider never reads secrets back, so the old HCP state would keep the stale value silently; irrelevant, because the state is rebuilt by import with a null secret (see [[tofu-encrypted-state-migration]] Evidence).
 4. [todo] Watch the HashiCorp bulletin; record whether our org is named as impacted.
+
+### Result — 2026-12-14 (Cloudflare API, global key via op run)
+
+- [verified] No foreign connector: tunnel home-ops-tunnel was `down` with 0 connections, `conns_inactive_at` 2026-12-06 05:47 UTC (the towonel cutover); account audit log since 2026-12-01 has no tunnel event, only owner DNS changes.
+- [done] Deleted: proxied `external` CNAME, tunnel home-ops-tunnel (`deleted_at` 2026-12-14 15:56 UTC), rulesets "Zone custom WAF rules" and "Cache bypass", account list github_hooks_cidr_list, notification policies "Tunnel Health Alert" and "Tunnel Creation or Deletion Alert".
+- [done] Turned off: managed transform add_visitor_location_headers, Bot Fight Mode (fight_mode + enable_js false), Universal SSL (the Terraform target state of cloudflare_universal_ssl_setting).
+- [verified] Re-inventory: no tunnel, no proxied record, no zone-kind ruleset, no account list; remaining policies dos_attack_l7, abuse_report_alert, billing budget. DoH apex CAA = `issue letsencrypt.org` + `issuewild letsencrypt.org` only (injected CAs gone).
+- [fact] Left as is: proxy-only zone settings (harmless in DNS-only mode); a Cloudflare-owned managed ruleset `rulesets-pdx-production-…-pytest-…` (http_response_firewall_custom) appeared in the zone listing — not ours, not touchable.
+- [fact] AC1 and AC4 are met. The state rebuild in [[tofu-encrypted-state-migration]] starts from this account state.
 
 ## Recovery and de-risk
 
