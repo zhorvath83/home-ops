@@ -61,7 +61,7 @@ spec:
           ctrld:
             image:
               repository: docker.io/controldns/ctrld
-              tag: 1.5.12@sha256:b814403022b8f325e2777f9db6014210bb87059b6a52f4b4c5021996a8ea914a
+              tag: 1.5.13@sha256:d098a93272950640cb081288c104c22496633633ff926eadd236c46b9b04b200
             args:
               - --listen
               - 0.0.0.0:53
