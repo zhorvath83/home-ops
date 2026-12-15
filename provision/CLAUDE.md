@@ -34,6 +34,7 @@ For any work under `provision/`, apply guides in this order:
 ## Validation
 
 - For provisioning changes, run the smallest relevant Just-backed validation step available for the touched area (e.g. `just cloudflare plan`, `just ovh plan`, `just pocket-id lint`).
+- After a provider bump, `provision/verify-lock-checksums.sh provision/*/.terraform.lock.hcl` checks every lock hash against the provider's signed SHA256SUMS; CI runs it on every lock file change.
 - If a change touches credentials or secret sourcing, inspect the existing `op run`, `.env`, or 1Password lookup flow before changing command structure.
 - Use repo-local skills for detailed procedures:
   - Cloudflare Terraform: `.claude/skills/cloudflare-terraform/`

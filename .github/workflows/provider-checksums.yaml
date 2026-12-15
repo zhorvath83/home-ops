@@ -1,0 +1,47 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Provider Checksums
+
+# Every zh: hash in the provider lock files must be in the provider's signed SHA256SUMS
+# (HCSEC-2026-64): a Renovate provider bump cannot land registry-only hashes.
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "provision/**/.terraform.lock.hcl"
+      - "provision/verify-lock-checksums.sh"
+      - "provision/tests/verify-lock-checksums-test.sh"
+      - ".github/workflows/provider-checksums.yaml"
+  push:
+    branches:
+      - main
+    paths:
+      - "provision/**/.terraform.lock.hcl"
+      - "provision/verify-lock-checksums.sh"
+      - "provision/tests/verify-lock-checksums-test.sh"
+      - ".github/workflows/provider-checksums.yaml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  verify:
+    name: Provider Checksums
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run verifier tests
+        run: provision/tests/verify-lock-checksums-test.sh
+
+      - name: Verify lock file checksums
+        run: provision/verify-lock-checksums.sh provision/*/.terraform.lock.hcl

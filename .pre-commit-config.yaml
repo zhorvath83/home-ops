@@ -84,6 +84,12 @@ repos:
         entry: provision/pocket-id/tests/sync-secrets-test.sh
         pass_filenames: false
         files: ^provision/pocket-id/(sync-secrets\.sh|tests/sync-secrets-test\.sh)$
+      - id: provider-checksums-tests
+        name: provider-checksums-tests
+        language: system
+        entry: provision/tests/verify-lock-checksums-test.sh
+        pass_filenames: false
+        files: ^provision/(verify-lock-checksums\.sh|tests/verify-lock-checksums-test\.sh)$
       - id: zizmor
         name: zizmor
         language: system
