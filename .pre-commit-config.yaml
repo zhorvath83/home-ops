@@ -101,7 +101,8 @@ repos:
       - id: tflint
         name: tflint
         language: system
-        entry: bash -c 'tflint --init >/dev/null 2>&1; tflint --recursive'
+        # --recursive ignores the root config unless it is passed explicitly.
+        entry: bash -c 'tflint --init --config "$(pwd)/.tflint.hcl" && tflint --recursive --config "$(pwd)/.tflint.hcl"'
         pass_filenames: false
         types:
           - terraform

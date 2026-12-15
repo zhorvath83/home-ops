@@ -1,9 +1,6 @@
-plugin "cloudflare" {
+plugin "terraform" {
   enabled = true
-}
-
-plugin "ovh" {
-  enabled = true
+  preset  = "recommended"
 }
 
 rule "terraform_required_providers" {
@@ -11,5 +8,9 @@ rule "terraform_required_providers" {
 }
 
 rule "terraform_required_version" {
-  enabled = false
+  enabled = true
+}
+
+rule "terraform_unused_required_providers" {
+  enabled = true
 }
