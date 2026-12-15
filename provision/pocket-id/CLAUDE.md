@@ -13,6 +13,7 @@ Terraform files here are the source of truth for the identity objects inside the
 - `lint.sh` — route auth guard layer 1 (static): every hostname under `kubernetes/` is owned by a client or an exemption, gate envoy clients are wired to `gateway-oidc`, and public gate native clients deny their local-auth paths (R8)
 - `lint-rendered.sh` — route auth guard layer 2 (CI): checks a `flate build all -o json` render against layer 1 and proves each gate envoy route carries its OIDC `SecurityPolicy`
 - `tests/run.sh` — fixture tests for both layers (`tests/fixtures/base` plus one mutation per case)
+- `sync-secrets.sh` — pushes the non-null client secrets into `HomeOps/pocket-id-clients` (called by `just pocket-id sync-secrets`); an imported client has a null secret, so it is skipped but its field must already exist. Tests: `tests/sync-secrets-test.sh` (stubbed `op`)
 
 The client secrets produced here are consumed downstream by `kubernetes/components/gateway-oidc/` and by the natively OIDC-speaking apps, through the `HomeOps/pocket-id-clients` 1Password item.
 
