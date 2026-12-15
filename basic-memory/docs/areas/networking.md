@@ -59,8 +59,8 @@ Gateway API with Envoy Gateway v1.10.0 (Envoy v1.40.2) provides cluster ingress,
 `envoy-internal` for LAN traffic (Cilium L2-announced LoadBalancer VIP, `externalTrafficPolicy: Local`, RFC1918-restricted).
 Public path since 2026-12-06: client → towonel managed edge (TLS passthrough, reads only SNI) → `towonel-agent` pod
 (outbound session, forwards `*.${PUBLIC_DOMAIN}` to envoy-external:443 with PROXY v2) → envoy-external. Certificates and
-plaintext never leave the cluster. The former Cloudflare Tunnel is scaled to 0 and awaits decommission
-([[cloudflare-tunnel-to-towonel]], D5 rollback window until 2027-01-03).
+plaintext never leave the cluster. The former Cloudflare Tunnel was decommissioned on 2026-12-10 (repo) and 2026-12-14
+(Cloudflare side, out-of-band API); there is no Cloudflare rollback path ([[cloudflare-tunnel-to-towonel]]).
 Each Gateway exposes a single HTTP/80 listener (Same-namespace routes only, serving the shared https-redirect) and a
 single HTTPS/443 listener named `https` (All-namespace routes, SNI-restricted to `*.${PUBLIC_DOMAIN}`). Routes outside
 the wildcard pattern (apex, multi-label, unrelated domain) are rejected with `NoMatchingParent`; the apex stays at an
@@ -85,7 +85,7 @@ come from the `cluster-settings` ConfigMap (`kubernetes/components/common/vars/c
 - [component] EnvoyProxy/envoy-internal — LoadBalancer Service (80/443 TCP only) with externalTrafficPolicy: Local, replicas=1, envoy v1.40.2, JSON access log to stdout (envoy.yaml second doc)
 - [component] Gateway/envoy-external — HTTP/80 (Same-ns, redirect only) + HTTPS/443 `https` with hostname filter `*.${PUBLIC_DOMAIN}`; ExternalDNS target annotation `edge.${PUBLIC_DOMAIN}` (gateway-external.yaml)
 - [component] Gateway/envoy-internal — same listener layout, LAN VIP pinned to ${ENVOY_INTERNAL_IP} via `lbipam.cilium.io/ips` (gateway-internal.yaml)
-- [component] towonel-agent — app-template, replicas=1, image codeberg.org/towonel/towonel-agent 1.16.0 (digest-pinned), chart from an OCIRepository with cosign `verify` (`towonel-cosign-pub`); one service `*.${PUBLIC_DOMAIN}` → envoy-external.networking.svc.cluster.local:443, `proxy_protocol: v2`; invite token from ExternalSecret (1Password `towonel`); custom-egress CNP without allow-world: envoy-external 10080/10443, toFQDNs towonel.dev + *.towonel.dev on TCP 443/80 and UDP 7842, public IPv4 (LAN excepted) on UDP 51822 only (2026-12-10); alerts TowonelAgentEdgeLinkDown / StreamsNearCap / ReconnectStorm (towonel-agent/app/)
+- [component] towonel-agent — app-template, replicas=1, image codeberg.org/towonel/towonel-agent 1.16.0 (digest-pinned), chart from an OCIRepository with cosign `verify` (`towonel-cosign-pub`); one service `*.${PUBLIC_DOMAIN}` → envoy-external.networking.svc.cluster.local:443, `proxy_protocol: v2`; invite token from ExternalSecret (1Password `towonel`); custom-egress CNP without allow-world: envoy-external 10080/10443, toFQDNs towonel.dev + *.towonel.dev on TCP 443/80 and UDP 7842, public IPv4 (LAN excepted) on UDP 51822 only (2026-12-10); alerts TowonelAgentEdgeLinkDown / StreamsNearCap / ReconnectStorm / EdgePathNotDirect, promtool-tested (towonel-agent/app/); pod hardening from the chart 1.16.0 defaults (uid 10001, runAsNonRoot, read-only root fs, drop ALL, seccomp RuntimeDefault, automountServiceAccountToken false, no RBAC while directConnect is off); end-to-end check through the edge by the blackbox Probe `towonel-edge` (idm SNI + Host against edge-eu.towonel.dev, observability/blackbox-exporter/app/probes.yaml)
 - [component] BackendTrafficPolicy/envoy — compression, retry on reset, circuitBreaker (2048 connections/pending/parallel, 128 retries), tcpKeepalive, Local `rateLimit` per client by exact `:authority` (fenykepek 3000/min, books 1200/min, default 600/min; IPv4 and IPv6 Distinct sourceCIDR each) plus a 30000/min per-route bucket, `timeout.http.requestTimeout: 30m`; one BTP per Gateway, so everything lands here (gateway-policies.yaml:1-112)
 - [component] ClientTrafficPolicy/envoy-external — `proxyProtocol: {}` (required), `clientIPDetection.directSourceIP`, earlyRequestHeaders remove Remote-* identity headers, X-Forwarded-For, X-Real-IP and `x-eg-internal-geoip-*`; lateResponseHeaders, stripTrailingHostDot, HTTP/2 hardening, TLS 1.3, 10s header/handshake timeouts, no HTTP/3 (gateway-policies.yaml:117-200)
 - [component] ClientTrafficPolicy/envoy-internal — `clientIPDetection.directSourceIP`, connectionLimit 1024, earlyRequestHeaders remove Remote-*, X-Forwarded-For, X-Real-IP; same headers/timeouts/TLS 1.3; no HTTP/3 since 2026-12-06 (D9) (gateway-policies.yaml:201-272)
@@ -100,7 +100,6 @@ come from the `cluster-settings` ConfigMap (`kubernetes/components/common/vars/c
 - [component] external-dns v0.24.0 — Cloudflare provider, source `gateway-httproute` with `--gateway-name=envoy-external`, policy sync, domainFilter ${PUBLIC_DOMAIN}, TXT prefix `k8s.`; records are DNS-only (external-dns/app/helmrelease.yaml)
 - [component] k8s-gateway 1.7.0 — LAN split-DNS for ${PUBLIC_DOMAIN}, watches HTTPRoutes of GatewayClass envoy-internal, VIP ${K8S_GATEWAY_IP} (k8s-gateway/app/helmrelease.yaml)
 - [component] echo-server — OIDC-gated test target (gateway-oidc) used by the edge and auth checks (echo-server/app/)
-- [component] cloudflare-tunnel — legacy, replicas 0 since the 2026-12-06 cutover; removed in Phase 5b of [[cloudflare-tunnel-to-towonel]] (cloudflare-tunnel/)
 - [component] CiliumLoadBalancerIPPool/default (${LB_IP_POOL_START}–${LB_IP_POOL_STOP}) + CiliumL2AnnouncementPolicy (kube-system/cilium/config/)
 - [component] CiliumClusterwideNetworkPolicy baseline (AD-023) — 8 CCNPs in kube-system/cilium/netpols/ (allow-cluster-egress, allow-dns-egress, allow-gateways-egress, allow-world-egress, ingress-from-gateway-external, ingress-from-gateway-internal, ingress-from-prometheus, ingress-none) with the 7-label egress.home.arpa / ingress.home.arpa dictionary; per-app CNPs cover app-unique needs (details: Update 2026-07-11 and 2026-08-03)
 
@@ -118,7 +117,7 @@ come from the `cluster-settings` ConfigMap (`kubernetes/components/common/vars/c
 - [claim] "The ValidatingAdmissionPolicy reserves idm for the security namespace, forbids wildcard route hostnames, limits route attachment to the two gateways, and rejects a route-level SecurityPolicy without mergeType StrategicMerge" (evidence: repo, ref: validatingadmissionpolicy.yaml:36-49, 85-90, since 3f0b1f884, verified: 2026-12-06)
 - [claim] "k8s-gateway watches HTTPRoutes of GatewayClass envoy-internal on VIP ${K8S_GATEWAY_IP}" (evidence: repo, ref: k8s-gateway/app/helmrelease.yaml:13, 26-27, 32, verified: 2026-12-06)
 - [claim] "LAN VIPs come from CiliumLoadBalancerIPPool/default ${LB_IP_POOL_START}–${LB_IP_POOL_STOP}" (evidence: repo, ref: kube-system/cilium/config/pool.yaml:10-11, verified: 2026-12-06)
-- [claim] "cloudflare-tunnel is scaled to 0 and carries no traffic" (evidence: repo + live deploy replicas 0, ref: cloudflare-tunnel/app/helmrelease.yaml:39, verified: 2026-12-06)
+- [claim] "No cloudflare-tunnel workload exists: neither the app tree nor any reference to it under kubernetes/" (evidence: repo grep, ref: kubernetes/apps/networking/kustomization.yaml, verified: 2026-12-15, repo only)
 - [claim] "envoy-gateway is split into Kustomizations certificate, app, geoip, config" (evidence: repo, ref: envoy-gateway/{certificate,app,geoip,config}/, verified: 2026-12-06)
 
 ## Drift Risk
@@ -131,7 +130,6 @@ come from the `cluster-settings` ConfigMap (`kubernetes/components/common/vars/c
 - [drift] EnvoyPatchPolicy exists only for zstd tuning missing from the native API; drop both when EnvoyProxy/BTP expose `choose_first` and `remove_accept_encoding_header`. (ref: gateway-policies.yaml:273-331)
 - [drift] The envoy image tag (v1.40.2) is hardcoded in both EnvoyProxy specs, not chart-managed. (ref: envoy.yaml)
 - [drift] Single replicas everywhere on the public path (towonel-agent, envoy-external, CrowdSec bouncer with failOpen false): each is a SPOF for public ingress, covered by alerts rather than redundancy.
-- [drift] The legacy cloudflare-tunnel tree, its CNP/CIDRGroup and the Cloudflare tunnel Terraform stay until Phase 5b; do not build on them.
 
 ## Open Questions / Gaps
 
@@ -139,6 +137,9 @@ come from the `cluster-settings` ConfigMap (`kubernetes/components/common/vars/c
 - [gap] Unrouted requests are not rate limited; the geo gate and CrowdSec are the controls there (Update 2026-11-23).
 - [gap] `xds_nack_total` exists only after the first NACK, so EnvoyGatewayXDSRejected cannot be smoke-tested without a deliberate rejection (Update 2026-08-15).
 - [gap] `geo_country` in the access log is set only on local replies; proxied requests log null because the router strips the internal header.
+- [gap] No tested exit path if the managed towonel service fails: a regional failover is a DNS change of the `edge` record, the full-outage fallback (self-hosted towonel-node) is unplanned.
+- [gap] Cross-tenant hostname precedence on the managed hub (wildcard vs exact claim) is undocumented; with the unpinned apex CAA `issue` this leaves a squat-and-issue path for CNAME'd hosts: a foreign exact claim would route that SNI to a foreign agent, where TLS-ALPN-01/HTTP-01 pass.
+- [gap] The invite token is the tenant's root identity (it signs the tenant's config entries) and never expires; no rotation or revocation procedure is written down.
 
 ## Relations
 
