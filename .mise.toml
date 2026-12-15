@@ -47,6 +47,7 @@ kubectl = "1.37.3"
 
 # Terraform
 "aqua:hashicorp/terraform" = "1.17.3"
+"aqua:opentofu/opentofu" = "1.13.11"
 
 # Linters / formatters / auditors
 "aqua:google/yamlfmt" = "0.21.0"

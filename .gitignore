@@ -16,6 +16,8 @@ bin
 .terraform
 .terraform.tfstate*
 terraform.tfstate*
+# One-off import blocks of the state rebuild; they carry account identifiers.
+provision/*/imports.tf
 # Sops
 .decrypted~*
 *.asc

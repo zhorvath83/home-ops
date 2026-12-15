@@ -78,6 +78,17 @@ variable "CF_GLOBAL_APIKEY" {
   sensitive   = true
 }
 
+variable "TOFU_STATE_BUCKET" {
+  description = "OVH S3 bucket holding the encrypted state."
+  type        = string
+}
+
+variable "TOFU_STATE_PASSPHRASE" {
+  description = "State and plan encryption passphrase."
+  type        = string
+  sensitive   = true
+}
+
 ###########################################################################
 # Notification variables
 
