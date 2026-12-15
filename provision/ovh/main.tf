@@ -14,11 +14,6 @@ terraform {
       source  = "ovh/ovh"
       version = "2.26.0"
     }
-
-    null = {
-      source  = "hashicorp/null"
-      version = "3.3.2"
-    }
   }
 }
 
