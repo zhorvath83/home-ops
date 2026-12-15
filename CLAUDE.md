@@ -25,7 +25,7 @@
 - **Secrets Management**: External Secrets Operator + 1Password Connect
 - **Storage**: democratic-csi (local-hostpath backend)
 - **Backup Planes**: VolSync + Kopia → S3 (PVC snapshots)
-- **Provisioning (cloud)**: Terraform for Cloudflare and OVH Cloud Project Storage (S3)
+- **Provisioning (cloud)**: OpenTofu with client-side encrypted S3 state for Cloudflare; Terraform on HCP (migrating to OpenTofu) for OVH Cloud Project Storage (S3) and Pocket ID
 - **Task Runner**: Just
 - **Version/Tool Management**: mise
 - **Dependency Update Automation**: Renovate

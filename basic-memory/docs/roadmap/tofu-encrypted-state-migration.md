@@ -5,7 +5,7 @@ permalink: docs/roadmap/tofu-encrypted-state-migration
 topic: Encrypted, self-hosted IaC state after HCP Terraform - OpenTofu client-side
   encryption as the primary control, secret-light state where it comes for free, rebuilt
   by import
-status: proposed
+status: in progress
 priority: high
 created: 2026-12-13
 scope: Move the three provider stacks (cloudflare, ovh, pocket-id) off HCP Terraform
@@ -157,7 +157,7 @@ terraform {
 
 ### Open
 
-- [gap] tofu has not been executed yet: no init, validate, round-trip or live plan evidence (Phase 0).
+- [fact] (2026-12-15) Phase 0 executed: init, round-trip, lockfile and all three import plans passed; cloudflare is cut over.
 - [fact] (2026-12-14) The existing OVH consumer key (1Password Private/OVHcloud, used by the ovh stack) is validated, never expires, and grants GET/PUT/PATCH/POST/DELETE on `/cloud/project/*`.
 - [fact] (2026-12-14) OVH consumer key access rules match paths without the API version: `/publicCloud/project/*` grants v2 `/v2/publicCloud/project/...`, while a rule written `/v2/...` is accepted and grants nothing.
 - [design] Account identifiers stay out of git: the state bucket name, the object-store user ID, the OVH application ID and the consumer key credential IDs live in 1Password (Private `ovh-tofu-state`, Private `OVHcloud`). This note uses labels: `<state-bucket>`, `<state-user-id>`, the `terraform` application, and `old-key` (created 2026-04-19, v1 rules only), `v2-test-key` (`/v2/...` rule form, granted nothing), `current-key` (v1 + `/publicCloud/project/*`, the only key left), `temp-key` (1-hour credential-revoke key).
@@ -222,10 +222,10 @@ All spike runs use `mise exec aqua:opentofu/opentofu@1.13.11 -- tofu` without to
 ### Phase 3 - tooling and docs
 
 12. [in progress] `.mise.toml`/`mise.lock`: replace `aqua:hashicorp/terraform` with `aqua:opentofu/opentofu` = "1.13.11" (after the last stack is cut over). (2026-12-15: `aqua:opentofu/opentofu` 1.13.11 added beside terraform in 73cd0bc66; terraform is removed after the last stack.)
-13. [todo] Renovate: a packageRules entry setting `registryUrls: ["https://registry.opentofu.org"]` for the terraform-provider datasource; check the next provider PR regenerates the lock hashes from the OpenTofu registry. Remove the meaningless `# renovate:disablePlugin` comment in provision/cloudflare/main.tf only if Renovate confirms it has no effect.
+13. [in progress] Renovate: a packageRules entry setting `registryUrls: ["https://registry.opentofu.org"]` for the terraform-provider datasource; check the next provider PR regenerates the lock hashes from the OpenTofu registry. Remove the meaningless `# renovate:disablePlugin` comment in provision/cloudflare/main.tf only if Renovate confirms it has no effect. (2026-12-15: packageRule in `.renovate/overrides.json5`, scoped by `matchFileNames` to the stacks already on OpenTofu (cloudflare); widen it at each cut-over and drop the scope after the last. Validator passes; the OpenTofu registry lists cloudflare 5.30.0. Still owed: the next cloudflare provider PR regenerates the lock from registry.opentofu.org. The `renovate:disablePlugin` comment has no effect (Renovate bumped 5.29.0 -> 5.30.0 in 4eb7ca327, and it is no Renovate syntax) but is kept because provision/cloudflare/CLAUDE.md requires it; removal is the owner's call.)
 14. [done] tflint: remove the non-existent `cloudflare` and `ovh` plugin blocks from `.tflint.hcl`; make the hook apply it (`tflint --recursive --config "$(pwd)/.tflint.hcl"`) and stop discarding `--init` output; enable `terraform_unused_required_providers`; re-enable `terraform_required_version`. Pass: the hook fails on a scratch stack with an unused provider. (2026-12-15, c18a277cf: plugin blocks replaced by the bundled `terraform` plugin with the recommended preset; the repo passes; a scratch stack with an unused provider exits 2; one without required_version is flagged.)
-15. [todo] Supply chain: keep the regenerated lock hashes committed; while HCSEC-2026-64 is open, verify the provider checksums on every upgrade PR against registry.opentofu.org.
-16. [todo] Write an ADR (engine, backend, encryption, passphrase location) closing the options of [[hcp-terraform-incident-response]]. Update provision/*/CLAUDE.md, the cloudflare-terraform skill, the root CLAUDE.md technology stack line, and the cloudflare, ovh-storage and iam area notes.
+15. [done] Supply chain: keep the regenerated lock hashes committed; while HCSEC-2026-64 is open, verify the provider checksums on every upgrade PR against registry.opentofu.org. (2026-12-15: `provision/verify-lock-checksums.sh` checks every `zh:` lock hash against the provider's SHA256SUMS, signature-checked with gpgv against the registry's signing keys; 10 stubbed tests (`provision/tests/verify-lock-checksums-test.sh`, pre-commit hook `provider-checksums-tests`); CI `.github/workflows/provider-checksums.yaml` runs it on every lock file change. All three current locks verify: cloudflare 9, ovh 13, pocketid 12 hashes. The zh set includes the signed `manifest.json` entry, identical across goreleaser providers.)
+16. [in progress] Write an ADR (engine, backend, encryption, passphrase location) closing the options of [[hcp-terraform-incident-response]]. Update provision/*/CLAUDE.md, the cloudflare-terraform skill, the root CLAUDE.md technology stack line, and the cloudflare, ovh-storage and iam area notes. (2026-12-15: ADR [[AD-027-opentofu-encrypted-state]] written; root CLAUDE.md stack line, provision/CLAUDE.md (checksum verifier) and the cloudflare area note updated; the cloudflare-terraform skill had no HCP reference. ovh and pocket-id CLAUDE.md and the ovh-storage and iam notes follow their cut-overs.)
 - [done] (was 13) `"tofu *"` in `excludedCommands` of .claude/settings.json — commit 6b5bc5d01.
 
 ### Phase 4 - HCP teardown (HCP reachable again since 2026-12-15; run after the last stack is cut over)

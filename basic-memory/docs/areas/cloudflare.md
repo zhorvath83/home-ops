@@ -9,8 +9,8 @@ verified_at: '2026-12-04'
 summary: 'Cloudflare is the DNS provider only for the public domain: DNS zone (every
   record DNS-only; the towonel `edge` CNAME, CAA letsencrypt.org, mail-stack DNS),
   DNSSEC, Universal SSL off, and notification policies (HTTP DDoS, abuse report),
-  managed by Terraform in `provision/cloudflare/`. State lives in Terraform Cloud
-  (org `zhorvath83`, workspace `cloudflare`). Secrets flow through 1Password via `op
+  managed by OpenTofu in `provision/cloudflare/`. State lives client-side encrypted
+  in the OVH S3 state bucket (key `cloudflare/terraform.tfstate`). Secrets flow through 1Password via `op
   run`. Operational entry points are `just cloudflare init|plan|apply|unlock`. The
   tunnel, WAF and proxy-only settings were removed on 2026-12-10.'
 verified_against:
@@ -25,9 +25,9 @@ verified_against:
 - provision/cloudflare/CLAUDE.md
 - provision/CLAUDE.md
 - .claude/skills/cloudflare-terraform/SKILL.md
-drift_risk: Cloudflare provider has a `renovate:disablePlugin terraform cloudflare/cloudflare`
-  inline annotation pinning the provider version — major bumps (4.x -> 5.x already
-  happened) tend to break schemas; bumping requires a careful manual plan. Removing
+drift_risk: Renovate bumps the Cloudflare provider (the inline `renovate:disablePlugin`
+  annotation has no effect) — major bumps (4.x -> 5.x already happened) tend to break
+  schemas; a major needs a careful manual plan. Removing
   a `cloudflare_zone_setting` from Terraform only drops it from state; the zone keeps
   the last value (harmless while nothing is proxied).
 tags:
@@ -50,15 +50,15 @@ tags:
 
 All Cloudflare-side resources for the public domain are declared as Terraform under `provision/cloudflare/`. The configuration covers one zone (the Terraform variable `CF_DOMAIN_NAME`), one Cloudflared tunnel (`CF_TUNNEL_NAME`), mail-stack DNS (MX/SPF/DKIM/DMARC/SMTP2GO), Cloudflare-managed transforms, WAF rules (GitHub-CIDR allowlist on the Flux webhook; the former non-Hungary country block moved on-prem to Envoy on 2026-11-14), zone hardening (SSL strict, TLS 1.2 floor, TLS 1.3 + 0-RTT, HTTP/3, DNSSEC, Bot Management), and Pushover-email-gateway notification policies.
 
-Terraform state is held in **Terraform Cloud** (organization `zhorvath83`, workspace `cloudflare`). All Cloudflare credentials and Pushover gateway email come in as `TF_VAR_*` environment variables, injected from 1Password through `op run --no-masking --env-file=./.env -- terraform ...`. The four operational entry points are `just cloudflare init|plan|apply|unlock`.
+The engine is OpenTofu; state is held in the OVH S3 state bucket (key `cloudflare/terraform.tfstate`, S3 lockfile), state and plan encrypted client-side with `enforced = true` ([[AD-027-opentofu-encrypted-state]]). All Cloudflare credentials, the Pushover gateway email, the state bucket credential and the passphrase come in as environment variables, injected from 1Password (state items in the Private vault) through `op run --no-masking --env-file=./.env -- tofu ...`. The four operational entry points are `just cloudflare init|plan|apply|unlock`.
 
 A single Kubernetes consumer of the tunnel lives at `kubernetes/apps/networking/cloudflare-tunnel/`; it does not provision Cloudflare resources, it only runs the `cloudflared` daemon and consumes the tunnel credentials from 1Password via ExternalSecret. Tunnel creation/ID/secret remain Terraform-owned here.
 
 ## Components
 
-- [component] Terraform Cloud workspace — org `zhorvath83`, workspace `cloudflare`, `required_version = "~> 1.0"` (provision/cloudflare/main.tf:1-44)
-- [component] Cloudflare provider — `cloudflare/cloudflare` pinned with `# renovate:disablePlugin terraform cloudflare/cloudflare` inline directive (provision/cloudflare/main.tf:18-22)
-- [component] Other providers — `integrations/github`, `hashicorp/http`, `hashicorp/external`, `hashicorp/random`, `hashicorp/null` (provision/cloudflare/main.tf:13-43)
+- [component] OpenTofu S3 backend + encryption — OVH state bucket, key `cloudflare/terraform.tfstate`, `use_lockfile`, pbkdf2 + aes_gcm enforced for state and plan, `required_version = "~> 1.10"` (provision/cloudflare/main.tf:1-41)
+- [component] Cloudflare provider — `cloudflare/cloudflare` from registry.opentofu.org, pinned exactly; Renovate looks it up in the OpenTofu registry (.renovate/overrides.json5) and CI checks the lock hashes against the signed SHA256SUMS (provision/cloudflare/main.tf:34-40)
+- [component] Other providers — none; the unused github, external, random, http and null providers were dropped at the OpenTofu cut-over (73cd0bc66)
 - [component] Cloudflare zone — `cloudflare_zone.domain` with `type = "full"`, name from the `CF_DOMAIN_NAME` variable (value supplied via TF_VAR from 1Password, so the repo cannot confirm it equals the cluster `${PUBLIC_DOMAIN}`), account from `CF_ACCOUNT_ID` (provision/cloudflare/main.tf:51-57)
 - [component] Cloudflared tunnel — `cloudflare_zero_trust_tunnel_cloudflared.home-ops-tunnel` with name `CF_TUNNEL_NAME` and secret `CF_TUNNEL_SECRET`, post-create `null_resource` writes `tunnel_name`/`tunnel_id`/`tunnel_secret` back into 1Password item `cloudflare` in vault `HomeOps` (provision/cloudflare/tunnel.tf:1-16)
 - [component] Tunnel DNS CNAME — `external.${PUBLIC_DOMAIN}` → `<tunnel-id>.cfargotunnel.com` proxied (provision/cloudflare/tunnel.tf:18-26)
@@ -78,8 +78,8 @@ A single Kubernetes consumer of the tunnel lives at `kubernetes/apps/networking/
 
 ## Claims (verified against repo)
 
-- [claim] "Terraform state lives in Terraform Cloud, org `zhorvath83`, workspace `cloudflare`" (evidence: repo, ref: provision/cloudflare/main.tf:5-10, verified: 2026-11-14)
-- [claim] "Cloudflare provider is pinned with an inline `# renovate:disablePlugin terraform cloudflare/cloudflare` directive — Renovate is intentionally not bumping this provider automatically" (evidence: repo, ref: provision/cloudflare/main.tf:18-22, verified: 2026-11-14)
+- [claim] "State lives client-side encrypted in the OVH S3 state bucket, key `cloudflare/terraform.tfstate`; an unencrypted write is refused" (evidence: repo + live, ref: provision/cloudflare/main.tf:5-32, verified: 2026-12-15)
+- [claim] "The inline `# renovate:disablePlugin` directive does not stop Renovate: it bumped the provider 5.29.0 -> 5.30.0 in 4eb7ca327" (evidence: git history, verified: 2026-12-15)
 - [claim] "Cloudflare provider authentication uses Global API Key (`var.CF_GLOBAL_APIKEY`) + account email (`var.CF_USERNAME`), not an API Token" (evidence: repo, ref: provision/cloudflare/main.tf:46-49 + variables.tf:70-79, verified: 2026-12-04)
 - [claim] "The Cloudflared tunnel resource writes its `tunnel_id`/`tunnel_name`/`tunnel_secret` back into 1Password item `cloudflare` (vault `HomeOps`) via a local-exec `op item edit` after creation — the kubernetes-side ExternalSecret reads `account_id`, `tunnel_id` and `tunnel_secret` from that item (not `tunnel_name`; `account_id` is not written by Terraform)" (evidence: repo, ref: provision/cloudflare/tunnel.tf:9-16 + kubernetes/apps/networking/cloudflare-tunnel/app/externalsecret.yaml, verified: 2026-11-14)
 - [claim] "Flux webhook is protected at the edge by a zone-level WAF ruleset that blocks everything not in `github_hooks_cidr_list` on `flux-webhook.${PUBLIC_DOMAIN}`, and on-prem by the `flux-system/github-webhook` SecurityPolicy plus the Flux Receiver HMAC" (evidence: repo, ref: provision/cloudflare/firewall_rules.tf, verified: 2026-12-04)
@@ -104,7 +104,7 @@ A single Kubernetes consumer of the tunnel lives at `kubernetes/apps/networking/
 
 - [gap] Claims are repo evidence. The live state was last confirmed on 2026-12-01, when `just cloudflare plan` reported "No changes. Your infrastructure matches the configuration." Re-run it from a credentialed shell to re-validate.
 - [gap] The relationship between this stack and the in-cluster cloudflare-tunnel deployment was traced only at the contract level (1Password item shape). Detailed cluster wiring is documented in the networking area-reference.
-- [gap] No formal disaster-recovery procedure is captured for the case where Terraform Cloud state is lost. Re-importing would require manual coordination with the live Cloudflare account.
+- [gap] No formal disaster-recovery runbook for a lost state or passphrase; the 2026-12-15 cut-over showed a full rebuild by `import` blocks works (22 resources, plan "No changes").
 
 ## Relations
 
@@ -123,6 +123,7 @@ A single Kubernetes consumer of the tunnel lives at `kubernetes/apps/networking/
 - 2026-12-01 — the caa-ct-monitoring roadmap item was abandoned: the CAA records and `cloudflare_ct_alerting`
   (added in c0b47a64d, already gone from state) were removed from the code in 0749b38e5; plan clean.
 - 2026-12-04 — Cloudflare Access retired ([[cloudflare-access-decommission]]): access.tf and the CF_ACCESS_* variables
+- 2026-12-15 — engine and state moved to OpenTofu with encrypted OVH S3 state ([[tofu-encrypted-state-migration]], 73cd0bc66); state/provider claims updated.
   removed, 19 resources destroyed, the hand-made WARP enrollment app deleted via API so the last group could go; plan clean.
 
 ## Cloudflare Access retired (2026-12-04)
