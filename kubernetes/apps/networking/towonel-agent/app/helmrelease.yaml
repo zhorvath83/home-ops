@@ -20,6 +20,9 @@ spec:
       inviteTokenSecret:
         name: towonel-agent-secret
     defaultPodOptions:
+      annotations:
+        # Change the value to restart the agent through GitOps.
+        restart.home.arpa/at: "2026-12-15T06:15:50+01:00"
       labels:
         egress.home.arpa/custom-egress: "true"
         ingress.home.arpa/allow-prometheus: "true"
