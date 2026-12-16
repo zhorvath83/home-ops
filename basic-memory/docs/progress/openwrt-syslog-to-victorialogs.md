@@ -42,5 +42,9 @@ status: in-progress
 
 ## Phase 3 — Optional alerting
 
-- [decision] In scope, after Phase 2 (human, 2026-12-16): write the LogsQL once real router logs are ingested.
+- [decision] In scope, after Phase 2 (human, 2026-12-16). Validation option 1 chosen: no synthetic pppd line (it would page via Pushover and leave a fake record for 14 d).
+- [step] vmalert-logs/app/rules/openwrt.yaml, group openwrt (type vlogs, 1m): OpenWrtPPPoEDiscoveryFailing = `_time:10m {hostname="openwrt",app_name="pppd"} "Timeout waiting for PADO" | stats count() as timeouts | filter timeouts:>=3`, severity warning; wired into the vmalert-logs-rules configMapGenerator. Commit 28e9a3506.
+- [fact] Threshold basis: the 2026-12-15 pendrive log shows pppd retrying every ~35 s with "Timeout waiting for PADO packets" (daemon.warn), "Unable to complete PPPoE Discovery phase 1", "Exit." per attempt, about 17 timeouts per 10m during the outage; >= 3 skips a lone timeout around the 03:30 reboot.
+- [verified] The live VictoriaLogs query runs without error (empty result); a same-shape analog on the vltest line returns {"timeouts":"1"} at >= 1 and nothing at >= 3. After push + reconcile, vmalert-logs /api/v1/rules shows the openwrt group: health ok, lastError empty, lastSamples 0.
+- [limit] There is no historic PADO data in VictoriaLogs (the incident predates the stream), so the roadmap acceptance "returns results for a known past window" cannot be met; the first real match will come from the next PPPoE outage.
 - [commit] Phase 1 code: 6e6c330a8
