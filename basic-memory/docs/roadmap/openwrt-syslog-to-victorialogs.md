@@ -38,7 +38,7 @@ related_areas:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Stream the OpenWrt router syslog into VictoriaLogs, pendrive log kept as fallback
-- [status] in-progress — Phases 1-3 delivered and verified live 2026-12-16 (6e6c330a8, router uci, 28e9a3506); router config declared in provision/openwrt/uci (feeace743); open: early-boot check after the 03:30 reboot. Execution in [[docs/progress/openwrt-syslog-to-victorialogs]]
+- [status] in-progress — Phases 1-3 delivered and verified live 2026-12-16 (6e6c330a8, router uci, 28e9a3506); router config declared in provision/openwrt/uci (feeace743); rc.local and the root crontab declared in provision/openwrt/files (fd0b8d79d, 603d8876b; reboot now weekly, Sunday 03:30); open: early-boot check after the Sunday 03:30 reboot. Execution in [[docs/progress/openwrt-syslog-to-victorialogs]]
 - [priority] medium
 - [researched_at] 2026-12-16
 - [effort] S
@@ -51,7 +51,7 @@ related_areas:
 
 - [fact] 2026-12-15 02:05–17:24 the router (ASUS TUF-AX6000, OpenWrt 25.12.6) lost its whole wired Ethernet data plane: WAN PPPoE got no PADO for 15 h, the cluster could not reach the router or the NAS (by IP), and the node's DHCP went unanswered; CPU, logging and Wi-Fi kept working. A router reboot fixed it. Evidence in [[router-reachability-probes]] (Background).
 - [fact] The onset (02:05) was lost: the pendrive log (/mnt/sda1/syslog/system.log) rotated at log_size=1024 KB with one .old, about 2–3 h of history.
-- [fact] Fixed on the router on 2026-12-15 (not in git yet): log_size=20480, log_buffer_size=1024, cronloglevel=8, rc.local log reload guarded by a /mnt/sda1 mount check, daily reboot at 03:30. Backups of the previous files: /mnt/sda1/backups/manual-20261215-pre-log-reboot/ on the router.
+- [fact] Fixed on the router on 2026-12-15 (declared in git since 2026-12-16, reboot changed to weekly): log_size=20480, log_buffer_size=1024, cronloglevel=8, rc.local log reload guarded by a /mnt/sda1 mount check, daily reboot at 03:30. Backups of the previous files: /mnt/sda1/backups/manual-20261215-pre-log-reboot/ on the router.
 
 ## Requirements
 
