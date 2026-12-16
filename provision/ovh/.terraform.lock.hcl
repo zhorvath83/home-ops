@@ -1,7 +1,7 @@
-# This file is maintained automatically by "terraform init".
+# This file is maintained automatically by "tofu init".
 # Manual edits may be lost in future updates.
 
-provider "registry.terraform.io/ovh/ovh" {
+provider "registry.opentofu.org/ovh/ovh" {
   version     = "2.26.0"
   constraints = "2.26.0"
   hashes = [

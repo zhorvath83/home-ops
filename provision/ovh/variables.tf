@@ -35,3 +35,14 @@ variable "OVH_S3_USER" {
   description = "OVH object store username (description field on the cloud project user)."
   type        = string
 }
+
+variable "TOFU_STATE_BUCKET" {
+  description = "OVH S3 bucket holding the encrypted state."
+  type        = string
+}
+
+variable "TOFU_STATE_PASSPHRASE" {
+  description = "State and plan encryption passphrase."
+  type        = string
+  sensitive   = true
+}

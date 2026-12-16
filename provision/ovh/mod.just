@@ -4,32 +4,32 @@ set script-interpreter := ['bash', '-euo', 'pipefail']
 set shell := ['bash', '-euo', 'pipefail', '-c']
 
 tf_dir := justfile_dir() + '/provision/ovh'
-# Shared `op run + terraform` prefix — every recipe wraps a single
-# terraform subcommand with the same 1Password env injection.
-tf := "op run --no-masking --env-file=./.env -- terraform"
+# Shared `op run + tofu` prefix — every recipe wraps a single
+# tofu subcommand with the same 1Password env injection.
+tf := "op run --no-masking --env-file=./.env -- tofu"
 
 [private]
 [script]
 default:
     just -l ovh
 
-[doc('terraform init -upgrade (TF_VAR_* injected from ./.env via op run)')]
+[doc('tofu init -upgrade (TF_VAR_* injected from ./.env via op run)')]
 [script]
 init:
     cd {{ tf_dir }} && {{ tf }} init -upgrade
 
-[doc('terraform plan (TF_VAR_* injected from ./.env via op run)')]
+[doc('tofu plan (TF_VAR_* injected from ./.env via op run)')]
 [script]
 plan:
     cd {{ tf_dir }} && {{ tf }} plan
 
-[doc('terraform apply (TF_VAR_* injected from ./.env via op run) + sync S3 outputs back to HomeOps/ovh 1Password item')]
+[doc('tofu apply (TF_VAR_* injected from ./.env via op run) + sync S3 outputs back to HomeOps/ovh 1Password item')]
 [script]
 apply:
     cd {{ tf_dir }}
     {{ tf }} apply
     # Pull all outputs in one shot — replaces six separate
-    # `op run -- terraform output -raw <name>` invocations.
+    # `op run -- tofu output -raw <name>` invocations.
     outputs="$({{ tf }} output -json)"
     # Pre-fetch into variables so jq's non-zero exit (missing/null value)
     # aborts the recipe instead of being swallowed by `$(…)` substitution
@@ -49,7 +49,7 @@ apply:
       "ovh_s3_secret_key[password]=${s3_secret_key}" \
       "ovh_s3_endpoint[text]=${s3_endpoint}"
 
-[doc('terraform force-unlock <id> (TF_VAR_* injected from ./.env via op run)')]
+[doc('tofu force-unlock <id> (TF_VAR_* injected from ./.env via op run)')]
 [script]
 unlock id:
     cd {{ tf_dir }} && {{ tf }} force-unlock {{ id }}
