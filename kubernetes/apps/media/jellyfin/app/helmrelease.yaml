@@ -131,7 +131,7 @@ spec:
               - path: {type: RegularExpression, value: "(?i)/Users/ForgotPassword(/Pin)?/?"}
               - path: {type: RegularExpression, value: "(?i)/Users/(New|Public)/?"}
               - path: {type: RegularExpression, value: "(?i)/sso/(admin|link|oidc/backchannel-logout).*"}
-              - path: {type: RegularExpression, value: "(?i)/(Startup|System/Logs|ClientLog|Library/VirtualFolders|Plugins|Packages|Repositories|System/Configuration|Auth/Keys).*"}
+              - path: {type: RegularExpression, value: "(?i)/(Startup|System/Logs|Library/VirtualFolders|Plugins|Packages|Repositories|Auth/Keys).*"}
               - path: {type: RegularExpression, value: "(?i)/metrics/?"}
             filters:
               - type: ExtensionRef
@@ -139,9 +139,11 @@ spec:
                   group: gateway.envoyproxy.io
                   kind: HTTPRouteFilter
                   name: jellyfin-deny-403
-          # CVE-2026-119549 upload half; GET /UserImage stays open for avatars.
+          # Clients GET /UserImage (avatars) and /System/Configuration/encoding; writes stay LAN-only (CVE-2026-119549, admin config).
           - matches:
               - path: {type: RegularExpression, value: "(?i)/UserImage/?"}
+                method: POST
+              - path: {type: RegularExpression, value: "(?i)/System/Configuration.*"}
                 method: POST
             filters:
               - type: ExtensionRef
