@@ -37,7 +37,7 @@ updated: 2026-12-14
 ## Metadata (observation-form, schema validation)
 
 - [topic] Encrypted, self-hosted IaC state, rebuilt by import, independent of HCP's return
-- [status] in progress (2026-12-16): Phase 0 done; cloudflare and ovh cut over; pocket-id next (LAN); Phase 1 OVH rotation done, Pocket ID secret rotation open; Phase 3 partly done; Phase 4 after the last stack
+- [status] in progress (2026-12-16): Phase 0 done; cloudflare and ovh cut over; pocket-id next (LAN); Phase 1 OVH rotation done, Pocket ID secret rotation done (2026-12-16); Phase 3 partly done; Phase 4 after the last stack
 - [priority] high
 - [created] 2026-12-13
 - [relates_to] [[hcp-terraform-incident-response]]
