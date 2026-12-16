@@ -27,6 +27,8 @@ cluster_settings := justfile_directory() / "kubernetes/components/common/vars/cl
 # Remote ash snippets: refuse to mix with someone's uncommitted uci edits; drop whatever was staged.
 uci_require_clean := '[ -z "$(uci changes)" ] || { echo "Router has uncommitted uci changes, resolve them first:" >&2; uci changes >&2; exit 1; }'
 uci_revert_staged := 'for config in $(uci changes | sed "s/^-//" | cut -d. -f1 | sort -u); do uci revert "${config}"; done'
+# Declared whole files: files/<path> mirrors /<path> on the router.
+openwrt_files_dir := justfile_directory() / "provision/openwrt/files"
 
 [private]
 [script]
@@ -53,27 +55,42 @@ uci-changes:
       printf "%s" "${changes}"
     '
 
-[doc('Show what applying the declared uci config (provision/openwrt/uci) would change on the router')]
+# Prints a unified diff (router -> git) for every declared file that differs; empty when converged.
+[private]
+[script]
+files-diff:
+    cd "{{ openwrt_files_dir }}"
+    find . -type f | sort | while read -r file; do
+      path="${file#.}"
+      {{ ssh_router }} "cat '${path}' 2>/dev/null || true" < /dev/null \
+        | diff -u --label "router:${path}" --label "git:${path}" - "${file}" || [ $? -eq 1 ]
+    done
+
+[doc('Show what applying the declared config (provision/openwrt/uci and files) would change on the router')]
 [script]
 plan:
     CHANGES="$(just openwrt uci-changes)"
-    if [ -z "${CHANGES}" ]; then
-      echo "Router matches the declared uci config."
-    else
-      printf '%s\n' "${CHANGES}"
+    FILE_DIFF="$(just openwrt files-diff)"
+    if [ -z "${CHANGES}" ] && [ -z "${FILE_DIFF}" ]; then
+      echo "Router matches the declared config."
+      exit 0
     fi
+    [ -z "${CHANGES}" ] || printf '%s\n' "${CHANGES}"
+    [ -z "${FILE_DIFF}" ] || printf '%s\n' "${FILE_DIFF}"
 
-[doc('Apply the declared uci config (provision/openwrt/uci) to the router after confirmation')]
+[doc('Apply the declared config (provision/openwrt/uci and files) to the router after confirmation')]
 [script]
 apply:
     CHANGES="$(just openwrt uci-changes)"
-    if [ -z "${CHANGES}" ]; then
-      echo "Router matches the declared uci config, nothing to apply."
+    FILE_DIFF="$(just openwrt files-diff)"
+    if [ -z "${CHANGES}" ] && [ -z "${FILE_DIFF}" ]; then
+      echo "Router matches the declared config, nothing to apply."
       exit 0
     fi
 
-    printf '%s\n' "${CHANGES}"
-    printf 'Apply these uci changes on {{ openwrt_host }}? [y/N]: '
+    [ -z "${CHANGES}" ] || printf '%s\n' "${CHANGES}"
+    [ -z "${FILE_DIFF}" ] || printf '%s\n' "${FILE_DIFF}"
+    printf 'Apply these changes on {{ openwrt_host }}? [y/N]: '
     read -r CONFIRM
     case "${CONFIRM}" in
       y|Y|yes|YES)
@@ -84,24 +101,35 @@ apply:
         ;;
     esac
 
-    # reload_config restarts only the services whose config changed (procd reload triggers).
-    just openwrt render-uci | {{ ssh_router }} '
-      {{ uci_require_clean }}
-      if ! uci batch >/dev/null; then
-        {{ uci_revert_staged }}
-        echo "uci batch failed, staged changes reverted" >&2
-        exit 1
-      fi
-      uci commit
-      reload_config
-    '
+    if [ -n "${CHANGES}" ]; then
+      # reload_config restarts only the services whose config changed (procd reload triggers).
+      just openwrt render-uci | {{ ssh_router }} '
+        {{ uci_require_clean }}
+        if ! uci batch >/dev/null; then
+          {{ uci_revert_staged }}
+          echo "uci batch failed, staged changes reverted" >&2
+          exit 1
+        fi
+        uci commit
+        reload_config
+      '
+    fi
 
-    REMAINING="$(just openwrt uci-changes)"
+    if [ -n "${FILE_DIFF}" ]; then
+      cd "{{ openwrt_files_dir }}"
+      # Overwrite in place so an existing file keeps its mode and owner.
+      find . -type f | sort | while read -r file; do
+        path="${file#.}"
+        {{ ssh_router }} "mkdir -p \"\$(dirname '${path}')\" && cat > '${path}'" < "${file}"
+      done
+    fi
+
+    REMAINING="$(just openwrt uci-changes)$(just openwrt files-diff)"
     if [ -n "${REMAINING}" ]; then
       printf '%s\n' "Router still differs from the declared config after apply:" "${REMAINING}"
       exit 1
     fi
-    echo "Applied; router matches the declared uci config."
+    echo "Applied; router matches the declared config."
 
 [private]
 [script]

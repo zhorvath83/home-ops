@@ -1,0 +1,7 @@
+# Put your custom commands here that should be executed once
+# the system init finished. By default this file does nothing.
+
+# Reloading because of boot vs USB race condition; backgrounded so boot completion is not delayed.
+(sleep 30 && grep -q " /mnt/sda1 " /proc/mounts && /etc/init.d/log reload) &
+
+exit 0
