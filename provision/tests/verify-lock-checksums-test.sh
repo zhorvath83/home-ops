@@ -33,12 +33,13 @@ passed=0
 failed=0
 
 # fixture <dir> <host> <ns/type> <version> <sums line...>: registry metadata plus SHA256SUMS.
+# KEYS=0 publishes the metadata without signing keys, as registry.opentofu.org does for some providers.
 fixture() {
     local dir="$1" host="$2" addr="$3" ver="$4"
     shift 4
     local base="https://github.com/${addr}/releases/download/v${ver}/sums"
-    jq -n --arg s "${base}" '{shasums_url: $s, shasums_signature_url: ($s + ".sig"),
-        signing_keys: {gpg_public_keys: [{ascii_armor: "KEY"}]}}' \
+    jq -n --arg s "${base}" --argjson k "${KEYS:-1}" '{shasums_url: $s, shasums_signature_url: ($s + ".sig"),
+        signing_keys: {gpg_public_keys: (if $k == 1 then [{ascii_armor: "KEY"}] else null end)}}' \
         >"${dir}/$(tr '/:' '__' <<<"https://${host}/v1/providers/${addr}/${ver}/download/linux/amd64")"
     printf '%s\n' "$@" >"${dir}/$(tr '/:' '__' <<<"${base}")"
     echo sig >"${dir}/$(tr '/:' '__' <<<"${base}.sig")"
@@ -107,6 +108,16 @@ setupSecondFails() {
     fixture "$1" registry.opentofu.org acme/foo 1.2.0 "aa11  foo_1.2.0_linux_amd64.zip"
     fixture "$1" registry.opentofu.org acme/bar 0.3.0 "dd44  bar_0.3.0_linux_amd64.zip"
 }
+setupKeysFallback() {
+    lock registry.opentofu.org acme/foo 1.2.0 aa11 >"$1/lock.hcl"
+    KEYS=0 fixture "$1" registry.opentofu.org acme/foo 1.2.0 "aa11  foo_1.2.0_linux_amd64.zip"
+    fixture "$1" registry.terraform.io acme/foo 1.2.0 "aa11  foo_1.2.0_linux_amd64.zip"
+}
+setupNoKeysAnywhere() {
+    lock registry.opentofu.org acme/foo 1.2.0 aa11 >"$1/lock.hcl"
+    KEYS=0 fixture "$1" registry.opentofu.org acme/foo 1.2.0 "aa11  foo_1.2.0_linux_amd64.zip"
+    KEYS=0 fixture "$1" registry.terraform.io acme/foo 1.2.0 "aa11  foo_1.2.0_linux_amd64.zip"
+}
 
 echo "verify-lock-checksums"
 check good-lock-verifies 0 'Verified 2 zh hashes of registry.opentofu.org/acme/foo 1.2.0' setupGood
@@ -119,6 +130,9 @@ check no-zh-hashes-fails 1 'No zh hashes for registry.opentofu.org/acme/foo' set
 check registry-error-fails 1 'Registry lookup failed for registry.opentofu.org/acme/foo 1.2.0' setupRegistryDown
 check empty-lock-fails 1 'No providers in' setupEmptyLock
 check any-failure-fails-run 1 'not in the signed SHA256SUMS.*ff66' setupSecondFails
+check keys-fall-back-to-terraform-registry 0 'Verified 1 zh hashes of registry.opentofu.org/acme/foo 1.2.0' setupKeysFallback
+check keys-fallback-reported 0 'signing keys of registry.opentofu.org/acme/foo 1.2.0 taken from registry.terraform.io' setupKeysFallback
+check no-signing-keys-fails 1 'No signing keys for registry.opentofu.org/acme/foo 1.2.0' setupNoKeysAnywhere
 
 printf '\n%s passed, %s failed\n' "${passed}" "${failed}"
 [ "${failed}" -eq 0 ]

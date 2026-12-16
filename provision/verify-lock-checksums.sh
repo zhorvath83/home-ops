@@ -11,11 +11,19 @@ fetch() { curl -fsSL --retry 3 "$1"; }
 
 # verifyProvider <host/ns/type> <version> <zh hash...>: 0 when every hash is a signed zip checksum.
 verifyProvider() {
-    local addr="$1" version="$2" host="${1%%/*}" meta sums sig keyring hash missing=()
+    local addr="$1" version="$2" host="${1%%/*}" meta keys sums sig keyring hash missing=()
     shift 2
     [ "$#" -gt 0 ] || { echo "No zh hashes for ${addr} ${version}" >&2; return 1; }
     meta="$(fetch "https://${host}/v1/providers/${addr#*/}/${version}/download/linux/amd64")" \
         || { echo "Registry lookup failed for ${addr} ${version}" >&2; return 1; }
+    keys="$(jq -r '.signing_keys.gpg_public_keys // [] | .[].ascii_armor' <<<"${meta}")"
+    # registry.opentofu.org lacks the author key of some providers; the same release is signed for registry.terraform.io.
+    if [ -z "${keys}" ] && [ "${host}" != registry.terraform.io ]; then
+        keys="$(fetch "https://registry.terraform.io/v1/providers/${addr#*/}/${version}/download/linux/amd64" \
+            | jq -r '.signing_keys.gpg_public_keys // [] | .[].ascii_armor')" || keys=""
+        [ -z "${keys}" ] || echo "Note: signing keys of ${addr} ${version} taken from registry.terraform.io"
+    fi
+    [ -n "${keys}" ] || { echo "No signing keys for ${addr} ${version}" >&2; return 1; }
     sums="${gnupg}/sums" sig="${gnupg}/sums.sig" keyring="${gnupg}/keyring.gpg"
     if ! { fetch "$(jq -r '.shasums_url' <<<"${meta}")" >"${sums}" \
         && fetch "$(jq -r '.shasums_signature_url' <<<"${meta}")" >"${sig}"; }; then
@@ -23,8 +31,7 @@ verifyProvider() {
         return 1
     fi
     # gpgv against a dearmored keyring: no gpg-agent and no trust database involved.
-    if ! { jq -r '.signing_keys.gpg_public_keys[].ascii_armor' <<<"${meta}" \
-        | gpg --batch --yes --dearmor --output "${keyring}" 2>/dev/null \
+    if ! { gpg --batch --yes --dearmor --output "${keyring}" <<<"${keys}" 2>/dev/null \
         && gpgv --keyring "${keyring}" "${sig}" "${sums}" >/dev/null 2>&1; }; then
         echo "Signature check failed for ${addr} ${version}" >&2
         return 1
