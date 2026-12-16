@@ -21,10 +21,87 @@ ssh_opts := "-o ConnectTimeout=10 -o StrictHostKeyChecking=ask"
 ssh_router := "ssh " + ssh_opts + " root@" + openwrt_host
 scp_router := "scp -q " + ssh_opts + " -p root@" + openwrt_host
 
+# Declared uci state: uci/*.uci.j2 rendered with the cluster-settings values, applied by `uci batch`.
+openwrt_uci_dir := justfile_directory() / "provision/openwrt/uci"
+cluster_settings := justfile_directory() / "kubernetes/components/common/vars/cluster-settings.yaml"
+# Remote ash snippets: refuse to mix with someone's uncommitted uci edits; drop whatever was staged.
+uci_require_clean := '[ -z "$(uci changes)" ] || { echo "Router has uncommitted uci changes, resolve them first:" >&2; uci changes >&2; exit 1; }'
+uci_revert_staged := 'for config in $(uci changes | sed "s/^-//" | cut -d. -f1 | sort -u); do uci revert "${config}"; done'
+
 [private]
 [script]
 default:
     just -l openwrt
+
+[private]
+[script]
+render-uci:
+    for file in "{{ openwrt_uci_dir }}"/*.uci.j2; do
+      minijinja-cli --strict --select data "${file}" "{{ cluster_settings }}"
+    done
+
+# Prints the uci delta the declared config would cause (staged, read, reverted); empty when converged.
+[private]
+[script]
+uci-changes:
+    just openwrt render-uci | {{ ssh_router }} '
+      {{ uci_require_clean }}
+      uci batch >/dev/null; batch_status=$?
+      changes="$(uci changes)"
+      {{ uci_revert_staged }}
+      [ "${batch_status}" -eq 0 ] || { echo "uci batch failed with status ${batch_status}" >&2; exit 1; }
+      printf "%s" "${changes}"
+    '
+
+[doc('Show what applying the declared uci config (provision/openwrt/uci) would change on the router')]
+[script]
+plan:
+    CHANGES="$(just openwrt uci-changes)"
+    if [ -z "${CHANGES}" ]; then
+      echo "Router matches the declared uci config."
+    else
+      printf '%s\n' "${CHANGES}"
+    fi
+
+[doc('Apply the declared uci config (provision/openwrt/uci) to the router after confirmation')]
+[script]
+apply:
+    CHANGES="$(just openwrt uci-changes)"
+    if [ -z "${CHANGES}" ]; then
+      echo "Router matches the declared uci config, nothing to apply."
+      exit 0
+    fi
+
+    printf '%s\n' "${CHANGES}"
+    printf 'Apply these uci changes on {{ openwrt_host }}? [y/N]: '
+    read -r CONFIRM
+    case "${CONFIRM}" in
+      y|Y|yes|YES)
+        ;;
+      *)
+        echo "Cancelled."
+        exit 0
+        ;;
+    esac
+
+    # reload_config restarts only the services whose config changed (procd reload triggers).
+    just openwrt render-uci | {{ ssh_router }} '
+      {{ uci_require_clean }}
+      if ! uci batch >/dev/null; then
+        {{ uci_revert_staged }}
+        echo "uci batch failed, staged changes reverted" >&2
+        exit 1
+      fi
+      uci commit
+      reload_config
+    '
+
+    REMAINING="$(just openwrt uci-changes)"
+    if [ -n "${REMAINING}" ]; then
+      printf '%s\n' "Router still differs from the declared config after apply:" "${REMAINING}"
+      exit 1
+    fi
+    echo "Applied; router matches the declared uci config."
 
 [private]
 [script]
