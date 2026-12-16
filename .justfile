@@ -40,13 +40,6 @@ mod openwrt "provision/openwrt"
 default:
     just -l
 
-# OpenWRT provisioning lives in the private my-scripts-and-configs repo
-# (declarative Ansible flow with secret-adjacent topology). This shim forwards `just openwrt <recipe> [args]` to the private repo.
-# [group: 'openwrt']
-# [script]
-# openwrt *args:
-#     cd "${HOME}/Projects/personal/my-scripts-and-configs" && just openwrt {{ args }}
-
 [private]
 [script]
 log lvl msg *args:
