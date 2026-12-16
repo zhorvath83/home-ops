@@ -133,4 +133,4 @@ the audit so far. Every `verified_against` path still existed, the whole summary
 ## Update 2026-12-16 — OpenTofu cut-over and key rotation
 
 - [observation] The backup user's S3 credential was rotated after HCSEC-2026-64 (the old one sat in the HCP state); all 25 ExternalSecrets reading `HomeOps/ovh` were re-synced and VolSync and resticprofile verified before the old key was deleted ([[hcp-terraform-incident-response]] step 2).
-- [observation] The stack moved to OpenTofu with encrypted S3 state ([[tofu-encrypted-state-migration]], e047e91cf); state rebuilt by import, buckets now `ovh_cloud_storage_object_bucket`; `just ovh apply` rewrote identical values into `HomeOps/ovh`.
+- [observation] The stack moved to OpenTofu with encrypted S3 state ([[tofu-encrypted-state-migration]], b1c476730); state rebuilt by import, buckets now `ovh_cloud_storage_object_bucket`; `just ovh apply` rewrote identical values into `HomeOps/ovh`.
