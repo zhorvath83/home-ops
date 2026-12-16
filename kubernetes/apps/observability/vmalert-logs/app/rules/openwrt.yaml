@@ -1,0 +1,19 @@
+---
+# vmalert (vlogs) rules over the OpenWrt router syslog (UDP stream into VictoriaLogs). Pushover leaves
+# through the router WAN, so a WAN-down alert is delivered once the WAN is back: a record, not a page.
+groups:
+  - name: openwrt
+    type: vlogs
+    interval: 1m
+    rules:
+      # pppd retries discovery about every 35s; >= 3 in 10m skips a lone timeout around a reboot.
+      - alert: OpenWrtPPPoEDiscoveryFailing
+        expr: '_time:10m {hostname="openwrt",app_name="pppd"} "Timeout waiting for PADO" | stats count() as timeouts | filter timeouts:>=3'
+        labels:
+          severity: warning
+        annotations:
+          summary: "OpenWrt PPPoE discovery failing ({{ $value }} PADO timeouts in 10m)"
+          description: |-
+            The router got no PADO answer {{ $value }}x in the last 10m, so the WAN PPPoE session is down.
+            Check the ISP side and the router's wired data plane (2026-12-15: only a router reboot fixed it);
+            the pendrive log /mnt/sda1/syslog/system.log holds the full sequence.

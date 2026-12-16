@@ -13,6 +13,7 @@ configMapGenerator:
       - alert-rules.yaml=./rules/pocket-id.yaml
       - recyclarr.yaml=./rules/recyclarr.yaml
       - jellyfin.yaml=./rules/jellyfin.yaml
+      - openwrt.yaml=./rules/openwrt.yaml
 generatorOptions:
   disableNameSuffixHash: true
   annotations:
