@@ -33,7 +33,12 @@ status: in-progress
 
 ## Phase 2 — Router side
 
-- [step] pending
+- [step] Applied 2026-12-16 19:33 CET via SSH: uci system log_ip=192.168.1.20, log_port=514, log_proto=udp, log_hostname=openwrt; uci commit system; /etc/init.d/log restart. Two logread instances now run: the file logger (-F /mnt/sda1/syslog/system.log -S 20480) and the remote one (-h openwrt -r 192.168.1.20 514 -u). No pending uci changes before the edit.
+- [verified] `logger -t vltest` lands in VictoriaLogs as {hostname="openwrt", app_name="vltest"}, _time equal to the router clock (18:33:50Z = 19:33:50 CET, 0 s skew), remote_ip=192.168.1.1, format rfc3164. Timezone handling via the k8tz TZ is confirmed.
+- [verified] ANSI: a synthetic coloured line (logger -t ansitest with ESC[33m...) is stored as plain "WRN colour probe"; decolorizeFields works. ctrld itself had not logged since 08:26, so a real ctrld line is still to be seen.
+- [fact] Lines logged before "Logread connected" are not streamed: a vltest line sent 1 s before the connect was lost (no replay). This confirms the early-line limit of the roadmap.
+- [pending] Early-boot acceptance: after the daily 03:30 reboot, record which boot lines reached VictoriaLogs (query hostname:openwrt around 03:30-03:35). A manual reboot was not done because it would cut WAN.
+- [gap] Persistence in git: the roadmap assumed my-scripts-and-configs OpenWRT/provision, but that directory is an empty, untracked scaffold (no declarative router config anywhere in git). The uci change persists on the router (/etc/config/system survives reboot and sysupgrade); the git copy only exists through `just openwrt backup` tarballs. The root CLAUDE.md openwrt-shim description is also stale: provision/openwrt/mod.just now lives in home-ops. Follow-up, not fixed here.
 
 ## Phase 3 — Optional alerting
 
