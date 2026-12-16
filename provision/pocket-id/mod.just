@@ -6,16 +6,16 @@ set shell := ['bash', '-euo', 'pipefail', '-c']
 
 tf_dir := justfile_dir() + '/provision/pocket-id'
 cluster_settings := justfile_dir() + '/kubernetes/components/common/vars/cluster-settings.yaml'
-# Shared `op run + terraform` prefix — every recipe wraps a single
-# terraform subcommand with the same 1Password env injection.
-tf := "op run --no-masking --env-file=./.env -- terraform"
+# Shared `op run + tofu` prefix — every recipe wraps a single
+# tofu subcommand with the same 1Password env injection.
+tf := "op run --no-masking --env-file=./.env -- tofu"
 
 [private]
 [script]
 default:
     just -l pocket-id
 
-[doc('terraform init -upgrade (TF_VAR_* injected from ./.env via op run)')]
+[doc('tofu init -upgrade (TF_VAR_* injected from ./.env via op run)')]
 [script]
 init:
     cd {{ tf_dir }} && {{ tf }} init -upgrade
@@ -25,12 +25,12 @@ init:
 lint:
     {{ tf_dir }}/lint.sh
 
-[doc('terraform plan (lint runs first)')]
+[doc('tofu plan (lint runs first)')]
 [script]
 plan: lint
     cd {{ tf_dir }} && {{ tf }} plan
 
-[doc('terraform apply + sync client secrets to the HomeOps/pocket-id-clients 1Password item')]
+[doc('tofu apply + sync client secrets to the HomeOps/pocket-id-clients 1Password item')]
 [script]
 apply: lint
     cd {{ tf_dir }} && {{ tf }} apply
@@ -46,14 +46,14 @@ rotate app:
     just pocket-id sync-secrets \
       || { just log error "IdP changed but 1Password is stale - run 'just pocket-id sync-secrets' now"; exit 1; }
 
-[doc('Push the client secrets from terraform state into 1Password (implied by apply/rotate)')]
+[doc('Push the client secrets from tofu state into 1Password (implied by apply/rotate)')]
 [script]
 sync-secrets:
     cd {{ tf_dir }}
     secrets="$({{ tf }} output -json client_secrets)"
     ./sync-secrets.sh <<<"${secrets}"
 
-[doc('Report clients whose group restriction is off — catches clients created outside Terraform')]
+[doc('Report clients whose group restriction is off — catches clients created outside OpenTofu')]
 [script]
 audit:
     cd {{ tf_dir }}
@@ -74,7 +74,7 @@ audit:
         "$(printf "%s" "${clients}" | jq -r ".pagination.totalItems")"
     '
 
-[doc('terraform force-unlock <id> (TF_VAR_* injected from ./.env via op run)')]
+[doc('tofu force-unlock <id> (TF_VAR_* injected from ./.env via op run)')]
 [script]
 unlock id:
     cd {{ tf_dir }} && {{ tf }} force-unlock {{ id }}

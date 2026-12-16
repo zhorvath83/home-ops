@@ -84,9 +84,9 @@
       overridePackageName: "kubernetes/kubernetes",
     },
     {
-      description: "Look up providers of the stacks already on OpenTofu in the OpenTofu registry, which their lock files pin",
+      description: "Look up the providers in the OpenTofu registry, which the lock files pin",
       matchDatasources: ["terraform-provider"],
-      matchFileNames: ["provision/cloudflare/**", "provision/ovh/**"],
+      matchFileNames: ["provision/**"],
       registryUrls: ["https://registry.opentofu.org"],
     },
   ],

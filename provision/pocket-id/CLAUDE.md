@@ -9,7 +9,7 @@ Terraform files here are the source of truth for the identity objects inside the
 - `clients.yaml` — the registry every other file reads: groups, OIDC clients, their subdomains and allowed groups
 - `groups.tf` / `clients.tf` — the resources rendered from that registry
 - `locals.tf` — registry decoding, callback-URL derivation, `PUBLIC_DOMAIN` lookup from `kubernetes/components/common/vars/cluster-settings.yaml`
-- `main.tf` / `variables.tf` / `outputs.tf` — provider, remote state, API token, client-secret outputs
+- `main.tf` / `variables.tf` / `outputs.tf` — provider, encrypted S3 backend, API token, client-secret outputs
 - `lint.sh` — route auth guard layer 1 (static): every hostname under `kubernetes/` is owned by a client or an exemption, gate envoy clients are wired to `gateway-oidc`, and public gate native clients deny their local-auth paths (R8)
 - `lint-rendered.sh` — route auth guard layer 2 (CI): checks a `flate build all -o json` render against layer 1 and proves each gate envoy route carries its OIDC `SecurityPolicy`
 - `tests/run.sh` — fixture tests for both layers (`tests/fixtures/base` plus one mutation per case)
@@ -23,11 +23,12 @@ The client secrets produced here are consumed downstream by `kubernetes/componen
 - **The map key is load-bearing, `friendly_name` is not.** The key becomes the `client_id`, the `<app>_client_secret` field in 1Password, and the `property` an `ExternalSecret` reads — renaming it replaces the client, mints a new secret and orphans the old 1Password field. `friendly_name` is only the label the IdP shows and is safe to change at any time.
 - **Never let a client reach the API with an empty group list.** Pocket ID itself is not permissive here: a client marked group-restricted with no groups denies everyone. The gap is in this provider, which does not expose `isGroupRestricted` and instead derives it as "the list is non-empty" — so an empty list arrives as *not restricted* and every account gets in. The `lifecycle.precondition` in `clients.tf` and the matching check in `lint.sh` are both load-bearing; do not weaken either.
 - **PKCE stays on.** Envoy Gateway always sends a `code_challenge` (it is not configurable in the `SecurityPolicy`), and Pocket ID only *verifies* the challenge when the client has `pkce_enabled`; with it off, a stolen authorization code can be redeemed without the verifier. `locals.tf` defaults it to `true` — override per client in `clients.yaml` only for an app that provably cannot send a challenge, and say why.
-- **Do not enable "skip consent" in the admin UI.** The provider has no `skip_consent` attribute and omits the field from its request body, so Pocket ID resets it to `false` the next time Terraform updates that client — silently, since the field is absent from the schema and never appears in a plan. Enabling it upstream in the provider is the only clean fix.
-- Prefer `just pocket-id init|plan|apply` over raw Terraform; use `just pocket-id unlock <id>` for state unlocks and `just pocket-id rotate <app>` to mint a fresh client secret.
-- `just pocket-id apply` also syncs the client secrets into the `HomeOps/pocket-id-clients` 1Password item — keep that side effect intact. Raw `terraform apply` skips it and leaves every consuming ExternalSecret stale.
-- **A client secret is readable exactly once**, at creation. It lives in Terraform state and in 1Password, nowhere else; losing both means recreating the client (`just pocket-id rotate <app>`).
-- The workspace runs in **local execution mode** on purpose: the admin API is reachable only through `envoy-internal`, because the public HTTPRoute returns 403 for any request carrying `X-API-KEY`. A remote-executed plan can never reach it.
+- **Do not enable "skip consent" in the admin UI.** The provider has no `skip_consent` attribute and omits the field from its request body, so Pocket ID resets it to `false` the next time an apply updates that client — silently, since the field is absent from the schema and never appears in a plan. Enabling it upstream in the provider is the only clean fix.
+- The engine is OpenTofu; state lives in the OVH S3 state bucket (key `pocket-id/terraform.tfstate`), client-side encrypted (state and plan, `enforced`), with the bucket credential and passphrase in the 1Password Private vault.
+- Prefer `just pocket-id init|plan|apply` over raw tofu commands; use `just pocket-id unlock <id>` for state unlocks and `just pocket-id rotate <app>` to mint a fresh client secret.
+- `just pocket-id apply` also syncs the client secrets into the `HomeOps/pocket-id-clients` 1Password item — keep that side effect intact. Raw `tofu apply` skips it and leaves every consuming ExternalSecret stale.
+- **A client secret is readable exactly once**, at creation. A client created by `apply` or `rotate` keeps it in state and in 1Password; an imported client (all 27 at the 2026-12-16 cut-over) has a null secret in state, so 1Password is its only copy. Losing that means minting a new one (`just pocket-id rotate <app>`).
+- Plans and applies must run from the LAN: the admin API is reachable only through `envoy-internal`, because the public HTTPRoute returns 403 for any request carrying `X-API-KEY`.
 - `.env`, `.terraform/`, `.terraform.lock.hcl`, and state files are operational artifacts — do not refactor them as source configuration.
 
 ## Route Auth Guard
@@ -54,7 +55,7 @@ The guard proves that a gate is declared and wired, not that the app enforces it
 
 - `just pocket-id lint` after any `clients.yaml` or `ks.yaml` change; it is also the first dependency of `plan` and `apply`.
 - `provision/pocket-id/tests/run.sh` after changing `lint.sh` or `lint-rendered.sh` (pre-commit runs it too).
-- `just pocket-id audit` queries the running IdP and fails on any client whose group restriction is off — this is what catches a client created in the admin UI behind Terraform's back.
+- `just pocket-id audit` queries the running IdP and fails on any client whose group restriction is off — this is what catches a client created in the admin UI behind OpenTofu's back.
 - Use repo-local skills for detailed procedures:
   - shared recipe-runner conventions: `.claude/skills/just/`
   - downstream OIDC gate and trust-boundary impact: `.claude/skills/security-review/`
