@@ -60,3 +60,10 @@ spec:
         - ports:
             - port: "9428"
               protocol: TCP
+    # OpenWrt router syslog via the victoria-logs-syslog LoadBalancer; syslog is unauthenticated, so the router only.
+    - fromCIDR:
+        - "${ROUTER_IP}/32"
+      toPorts:
+        - ports:
+            - port: "5140"
+              protocol: UDP

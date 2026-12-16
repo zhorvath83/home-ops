@@ -29,6 +29,15 @@ spec:
         enabled: true
         size: 10Gi
       retentionPeriod: 14d
+      # OpenWrt router syslog (RFC3164 local time, parsed via the k8tz-injected TZ); non-root, so :5140 behind the 514/udp LB.
+      # proc_id stays out of the stream fields so every pppd PID does not open a new stream.
+      syslog:
+        udp:
+          - name: syslog-udp
+            value: ":5140"
+            streamFields: '["hostname","app_name"]'
+            decolorizeFields: '["_msg"]'
+            useRemoteIP: true
       # podSecurityContext replicates the chart default (enabled + fsGroup 2000 + runAsNonRoot/
       # runAsUser 1000) and adds seccomp — the chart ships no seccomp default.
       podSecurityContext:

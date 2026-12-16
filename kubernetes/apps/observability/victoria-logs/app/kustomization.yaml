@@ -8,3 +8,4 @@ resources:
   - ./grafanadatasource.yaml
   - ./helmrelease.yaml
   - ./ciliumnetworkpolicy.yaml
+  - ./service-syslog.yaml
