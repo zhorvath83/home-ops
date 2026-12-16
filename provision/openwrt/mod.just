@@ -117,10 +117,16 @@ apply:
 
     if [ -n "${FILE_DIFF}" ]; then
       cd "{{ openwrt_files_dir }}"
-      # Overwrite in place so an existing file keeps its mode and owner.
+      # Push only differing files, in place so an existing file keeps its mode and owner; crond rereads crontabs only on restart.
       find . -type f | sort | while read -r file; do
         path="${file#.}"
+        if {{ ssh_router }} "cat '${path}' 2>/dev/null || true" < /dev/null | cmp -s - "${file}"; then
+          continue
+        fi
         {{ ssh_router }} "mkdir -p \"\$(dirname '${path}')\" && cat > '${path}'" < "${file}"
+        case "${path}" in
+          /etc/crontabs/*) {{ ssh_router }} '/etc/init.d/cron restart' < /dev/null ;;
+        esac
       done
     fi
 

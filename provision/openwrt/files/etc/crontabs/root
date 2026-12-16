@@ -1,0 +1,6 @@
+# not used
+# 0 0 1 * * logrotate /etc/logrotate.conf
+30 3 * * 0 /sbin/reboot
+0 0 * * * /etc/init.d/acme renew
+0 3 * * * /etc/luci-uploads/openwrt-backup-local.sh
+0 2 * * * /etc/luci-uploads/list-installed-user-packages-apk.sh
