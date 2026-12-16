@@ -38,7 +38,7 @@ related_areas:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Stream the OpenWrt router syslog into VictoriaLogs, pendrive log kept as fallback
-- [status] in-progress — Phases 1-3 delivered and verified live 2026-12-16 (6e6c330a8, router uci, 28e9a3506); open: early-boot check after the 03:30 reboot, git persistence of the router config. Execution in [[docs/progress/openwrt-syslog-to-victorialogs]]
+- [status] in-progress — Phases 1-3 delivered and verified live 2026-12-16 (6e6c330a8, router uci, 28e9a3506); router config declared in provision/openwrt/uci (feeace743); open: early-boot check after the 03:30 reboot. Execution in [[docs/progress/openwrt-syslog-to-victorialogs]]
 - [priority] medium
 - [researched_at] 2026-12-16
 - [effort] S
