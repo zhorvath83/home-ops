@@ -70,8 +70,8 @@ verified_against:
 
 ## 4. Provisioning model
 
-- [observation] [terraform] Clients and groups are declared in `provision/pocket-id/clients.yaml` and applied with `just pocket-id apply`. Provider `trozz/pocketid` 2.1.0; state in HCP Terraform, organization `zhorvath83`, workspace `pocket-id`.
-- [observation] [terraform] The workspace runs in **local execution mode** deliberately — the admin API is only reachable from the LAN through `envoy-internal`, so a remote-executed plan can never reach it.
+- [observation] [terraform] Clients and groups are declared in `provision/pocket-id/clients.yaml` and applied with `just pocket-id apply`. Engine OpenTofu (since 2026-12-16, [[AD-027-opentofu-encrypted-state]]); provider `trozz/pocketid` 2.5.0; state in the OVH S3 state bucket, key `pocket-id/terraform.tfstate`, client-side encrypted (state and plan enforced), bucket credential and passphrase in the 1Password Private vault.
+- [observation] [terraform] Plans and applies run from the LAN only: the admin API is reachable only through `envoy-internal`, because the public route answers 403 to any request with `X-API-KEY`.
 - [observation] [terraform] `locals.tf` derives the callback URL per client (`/oauth2/callback` for gateway-gated apps, an app-specific path for native ones) and reads `PUBLIC_DOMAIN` from `kubernetes/components/common/vars/cluster-settings.yaml`, so the domain is not duplicated.
 - [observation] [terraform] `client_id` is set explicitly to the app name and is not secret, which is why manifests can carry it as a literal (`client-id: ${APP}`).
 - [observation] [scope] **Users are not Terraform-managed.** Accounts, passkey enrolment, and group membership are administered in the Pocket ID admin UI. Terraform owns groups and clients only.
@@ -86,7 +86,7 @@ verified_against:
 ## 5. Secret delivery
 
 - [observation] [secret] Client secrets live in the 1Password item `HomeOps/pocket-id-clients`, one `<app>_client_secret` field per client. `just pocket-id apply` writes them from Terraform outputs; raw `terraform apply` skips that sync and leaves consumers stale.
-- [observation] [secret] A Pocket ID client secret is returned by the API **only at creation**. Terraform state and 1Password are the only two copies; losing both means recreating the client (`just pocket-id rotate <app>`).
+- [observation] [secret] A Pocket ID client secret is returned by the API **only at creation**. The 27 clients imported at the OpenTofu cut-over have a null secret in state, so 1Password `pocket-id-clients` is their only copy; a client created later by `apply`/`rotate` also has its secret in the encrypted state. Losing the 1Password copy means minting a new secret (`just pocket-id rotate <app>`, or the admin API `POST /api/oidc/clients/{id}/secrets`).
 - [observation] [secret] `HomeOps/pocket-id` holds the IdP's own `ENCRYPTION_KEY` and the `POCKET_ID_PROVISIONING_API_KEY` used by Terraform.
 - [observation] [secret] Consumers pull their secret through an `ExternalSecret` backed by the `onepassword-connect` ClusterSecretStore. The `gateway-oidc` component ships the template for gated apps; native apps carry their own.
 
@@ -330,3 +330,10 @@ Pocket ID v2.19.3 audits no admin action, exposes no security metric and sends n
 
 - [decision] Guard rule R8 accepts `framework: aspnet` (789a96896): ASP.NET Core routes case-insensitively, so the probes are the path, upper case, lower case and swapped case, each with and without a trailing slash; templated paths are listed with a fixed sample id. 58/58 fixture tests.
 - [change] The jellyfin exemption key is `media` (host rename, d444ec59b). Planned: replace it with a confidential `gate: native` client `jellyfin` (group `jellyfin_users`), blocked on HCP Terraform ([[jellyfin-family-access]]).
+
+## Update — 2026-12-16: OpenTofu cut-over and client secret rotation
+
+- [change] After the HCP Terraform incident ([[hcp-terraform-incident-response]]), every confidential client got a new secret through the admin API on 2026-12-16. All old secrets were deleted, including the unused secret of the public client paperless. Each confidential client now holds exactly one secret.
+- [change] The stack moved off HCP Terraform to OpenTofu with encrypted S3 state ([[tofu-encrypted-state-migration]]). 27 clients and 13 groups were imported. The first apply sent one no-op update per client (`client_id` set to the existing key). After the apply, `plan` shows "No changes", `audit` reports all 27 clients group-restricted, and every client secret still authenticates at the token endpoint.
+- [observation] [supply-chain] registry.opentofu.org has no GPG key for `trozz/pocketid`, so `tofu init` installs it with "Signature validation was skipped". `provision/verify-lock-checksums.sh` (CI) checks the lock hashes against the release's SHA256SUMS. The signature check uses the author key from registry.terraform.io.
+- [observation] [verify-status] verified_at deliberately NOT bumped; only §4, §5 and the claims above were verified 2026-12-16.
