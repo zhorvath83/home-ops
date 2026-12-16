@@ -34,6 +34,10 @@ groups:
     friendly_name: Mealie users
   home-gallery_users:
     friendly_name: Home Gallery users
+  jellyfin_admins:
+    friendly_name: Jellyfin admins
+  jellyfin_users:
+    friendly_name: Jellyfin users
 
 clients:
   bazarr:
@@ -280,6 +284,24 @@ clients:
     callback_path: /api/app-auth/oidc/callback
     groups:
       - media_users
+  # be-nj/jellyfin-sso; the last path segment is the plugin's provider id, set to pocket-id there.
+  jellyfin:
+    friendly_name: Jellyfin
+    gate: native
+    subdomain: media
+    callback_path: /sso/oidc/callback/pocket-id
+    groups:
+      - jellyfin_admins
+      - jellyfin_users
+    framework: aspnet
+    local_auth_deny:
+      - path: /Users/AuthenticateByName
+        method: POST
+      - /Users/00000000000000000000000000000000/Authenticate
+      - /Users/00000000000000000000000000000000/Password
+      - /Users/Password
+      - /Users/ForgotPassword
+      - /Users/ForgotPassword/Pin
 
 # Hostnames published without a Pocket ID gate. reason, control and gateways are mandatory;
 # temporary: true needs tracking: <BM permalink> and warns on every lint run.
@@ -302,8 +324,3 @@ exempt:
       - envoy-external
       - envoy-internal
     redirect_only: true
-  media:
-    reason: TV and mobile clients cannot follow a browser OIDC redirect.
-    control: Jellyfin's own login; LAN-only (envoy-internal).
-    gateways:
-      - envoy-internal
