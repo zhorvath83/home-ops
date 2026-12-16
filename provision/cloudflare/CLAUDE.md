@@ -10,6 +10,7 @@ Terraform files here are the source of truth for Cloudflare resources. The engin
 
 - Prefer `just cloudflare init|plan|apply` over raw tofu commands; use `just cloudflare unlock <id>` for state-lock recovery.
 - Preserve the existing `op run --no-masking --env-file=./.env -- tofu ...` pattern that the recipes wrap unless the entire credential flow is intentionally changing.
+- The provider authenticates with the scoped user token `home-ops-tofu` (`op://Private/Cloudflare/terraform_api_token`), never the Global API Key. A new Cloudflare resource type needs its permission added to that token first, or plan/apply fails with 403.
 - `.env`, `.terraform/`, `.terraform.lock.hcl`, and state files are operational artifacts — do not refactor them as source configuration.
 - Keep existing inline Renovate directives intact, including the provider-specific `# renovate:disablePlugin terraform cloudflare/cloudflare` annotation in `main.tf`.
 - Every record is DNS-only: public traffic goes through the towonel TLS-passthrough edge, so a proxied record breaks passthrough and the PROXY v2 client IP. Universal SSL is off and nothing proxy-only (WAF, bot management, cache rules, transforms, proxy zone settings) is managed here; do not reintroduce them.
