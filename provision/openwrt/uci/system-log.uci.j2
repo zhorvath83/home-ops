@@ -3,7 +3,8 @@ set system.@system[0].log_ip='{{ VICTORIA_LOGS_SYSLOG_IP }}'
 set system.@system[0].log_port='514'
 set system.@system[0].log_proto='udp'
 set system.@system[0].log_hostname='openwrt'
-{# Local log sizing (KiB) and cron verbosity: 8 drops the per-job cron lines. #}
+{# Local pendrive log file, sizing (KiB) and cron verbosity: 8 drops the per-job cron lines. #}
 set system.@system[0].log_size='20480'
 set system.@system[0].log_buffer_size='1024'
+set system.@system[0].log_file='/mnt/sda1/syslog/system.log'
 set system.@system[0].cronloglevel='8'
