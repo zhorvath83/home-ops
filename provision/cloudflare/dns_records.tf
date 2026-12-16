@@ -58,7 +58,7 @@ resource "cloudflare_dns_record" "caa_issuewild_le" {
 #
 resource "cloudflare_dns_record" "towonel_edge" {
   zone_id = local.cf_zone_id
-  name    = "edge"
+  name    = "edge.${local.domain_name}"
   type    = "CNAME"
   content = local.towonel_edge
   proxied = false
@@ -66,7 +66,7 @@ resource "cloudflare_dns_record" "towonel_edge" {
 }
 
 resource "cloudflare_dns_record" "www" {
-  name    = "www"
+  name    = "www.${local.domain_name}"
   zone_id = local.cf_zone_id
   content = local.domain_name
   proxied = false
@@ -107,7 +107,7 @@ resource "cloudflare_dns_record" "txt_record_spf" {
 #
 resource "cloudflare_dns_record" "dkim_record" {
   for_each = var.dns_dkim_records
-  name     = each.value.name
+  name     = "${each.value.name}.${local.domain_name}"
   zone_id  = local.cf_zone_id
   content  = replace(each.value.value, "domain_name_to_replace", var.CF_DOMAIN_NAME)
   proxied  = false
@@ -120,7 +120,7 @@ resource "cloudflare_dns_record" "dkim_record" {
 #
 
 resource "cloudflare_dns_record" "txt_record_dmarc" {
-  name    = "_dmarc"
+  name    = "_dmarc.${local.domain_name}"
   zone_id = local.cf_zone_id
   content = "v=DMARC1; p=reject; rua=${join(",", var.mail_dmarc_rua_dest)}; ruf=${join(",", var.mail_dmarc_ruf_dest)}; sp=reject; adkim=s; aspf=s; pct=100"
   proxied = false
@@ -132,7 +132,7 @@ resource "cloudflare_dns_record" "txt_record_dmarc" {
 # SMTP2GO BEGIN
 #
 resource "cloudflare_dns_record" "txt_record_dmarc_msg" {
-  name    = "_dmarc.msg"
+  name    = "_dmarc.msg.${local.domain_name}"
   zone_id = local.cf_zone_id
   content = "v=DMARC1; p=reject; rua=${join(",", var.mail_dmarc_rua_dest)}; ruf=${join(",", var.mail_dmarc_ruf_dest)}; adkim=s; aspf=r; pct=100"
   proxied = false
@@ -142,7 +142,7 @@ resource "cloudflare_dns_record" "txt_record_dmarc_msg" {
 
 resource "cloudflare_dns_record" "smtp2go_return" {
   zone_id = local.cf_zone_id
-  name    = "em775735.msg"
+  name    = "em775735.msg.${local.domain_name}"
   type    = "CNAME"
   content = "return.smtp2go.net"
   proxied = false
@@ -151,7 +151,7 @@ resource "cloudflare_dns_record" "smtp2go_return" {
 
 resource "cloudflare_dns_record" "smtp2go_dkim" {
   zone_id = local.cf_zone_id
-  name    = "s775735._domainkey.msg"
+  name    = "s775735._domainkey.msg.${local.domain_name}"
   type    = "CNAME"
   content = "dkim.smtp2go.net"
   proxied = false
@@ -160,7 +160,7 @@ resource "cloudflare_dns_record" "smtp2go_dkim" {
 
 resource "cloudflare_dns_record" "smtp2go_tracking" {
   zone_id = local.cf_zone_id
-  name    = "link.msg"
+  name    = "link.msg.${local.domain_name}"
   type    = "CNAME"
   content = "track.smtp2go.net"
   proxied = false
