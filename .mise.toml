@@ -47,8 +47,7 @@ kubectl = "1.37.3"
 # Hooks
 "aqua:pre-commit/pre-commit" = "4.7.0"
 
-# Terraform
-"aqua:hashicorp/terraform" = "1.17.3"
+# OpenTofu
 "aqua:opentofu/opentofu" = "1.13.11"
 
 # Linters / formatters / auditors
