@@ -1,7 +1,7 @@
 ---
 title: hcp-terraform-incident-response
 type: roadmap
-permalink: docs/roadmap/hcp-terraform-incident-response
+permalink: docs/progress/hcp-terraform-incident-response
 topic: Respond to the HCP Terraform (Terraform Cloud) security incident — contain
   the secrets held in our three remote states, restore Terraform operability, and
   remove the dependency
@@ -10,14 +10,14 @@ priority: high
 scope: 'Short term: neutralise every credential that lives in the cloudflare, ovh
   and pocket-id states stored in HCP Terraform (org zhorvath83) and remove the Cloudflare
   resources left live by the unapplied decommission. Recovery and de-risk are owned
-  by docs/roadmap/tofu-encrypted-state-migration.'
+  by docs/progress/tofu-encrypted-state-migration.'
 rationale: HashiCorp reported unauthorized access within HCP Terraform on 2026-12-09
   and suspended the service (status.hashicorp.com, impact critical, HCSEC-2026-64).
   Our states hold plaintext secrets (tunnel secret, S3 keys, OIDC client secrets).
   Until HashiCorp says otherwise, treat them as disclosed. The service outage also
   blocks every plan/apply.
 options:
-- Superseded - backend, engine and encryption options are owned by docs/roadmap/tofu-encrypted-state-migration
+- Superseded - backend, engine and encryption options are owned by docs/progress/tofu-encrypted-state-migration
 related_areas:
 - cloudflare
 - ovh-storage
@@ -26,12 +26,14 @@ related_areas:
 - resticprofile-backup
 ---
 
+> Originally at `docs/roadmap/hcp-terraform-incident-response`. Moved to `docs/progress/` upon completion per the project's "Fully implemented roadmap items → progress/" convention.
+
 # HCP Terraform incident response — contain, recover, de-risk
 
 ## Metadata (observation-form, schema validation)
 
 - [topic] Respond to the HCP Terraform security incident: contain the secrets in our remote states, restore Terraform, remove the dependency
-- [status] done (2026-12-16): containment complete (AC1-AC4 met). Recovery and the HCP teardown were done in [[tofu-encrypted-state-migration]]: all stacks on encrypted OpenTofu state, HCP workspaces and org deleted. Open there: the owner's mailbox check and the HashiCorp account decision.
+- [status] done (2026-12-16): containment complete (AC1-AC4 met). Recovery and the HCP teardown were done in [[tofu-encrypted-state-migration]]: all stacks on encrypted OpenTofu state, HCP workspaces and org deleted. No HashiCorp notice reached the owner; the account is kept with no org, workspace or valid token.
 - [priority] high
 - [created] 2026-12-10
 - [relates_to] [[cloudflare-tunnel-to-towonel]]

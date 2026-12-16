@@ -1,11 +1,11 @@
 ---
 title: tofu-encrypted-state-migration
 type: roadmap
-permalink: docs/roadmap/tofu-encrypted-state-migration
+permalink: docs/progress/tofu-encrypted-state-migration
 topic: Encrypted, self-hosted IaC state after HCP Terraform - OpenTofu client-side
   encryption as the primary control, secret-light state where it comes for free, rebuilt
   by import
-status: in progress
+status: done
 priority: high
 created: 2026-12-13
 scope: Move the three provider stacks (cloudflare, ovh, pocket-id) off HCP Terraform
@@ -32,12 +32,14 @@ related_areas:
 updated: 2026-12-14
 ---
 
+> Originally at `docs/roadmap/tofu-encrypted-state-migration`. Moved to `docs/progress/` upon completion per the project's "Fully implemented roadmap items → progress/" convention.
+
 # Encrypted IaC state after HCP Terraform - encryption first, secret-light, rebuilt by import
 
 ## Metadata (observation-form, schema validation)
 
 - [topic] Encrypted, self-hosted IaC state, rebuilt by import, independent of HCP's return
-- [status] in progress (2026-12-16): Phase 0 done; all three stacks cut over (pocket-id 2026-12-16); Phase 1 OVH rotation done, Pocket ID secret rotation done (2026-12-16); Phase 3 done except step 13 (waits for the next provider PR); Phase 4: workspaces, org and local token gone (2026-12-16); open: the owner's mailbox check (17) and the account decision (20)
+- [status] done (2026-12-16): all phases complete; HCP org, workspaces and token gone. Follow-up: step 13, the first Renovate provider PR on the OpenTofu registry (renovate/ovh-2.x, 2.26.0 -> 2.27.0), must regenerate the lock with registry.opentofu.org addresses and pass Provider Checksums.
 - [priority] high
 - [created] 2026-12-13
 - [relates_to] [[hcp-terraform-incident-response]]
@@ -230,10 +232,10 @@ All spike runs use `mise exec aqua:opentofu/opentofu@1.13.11 -- tofu` without to
 
 ### Phase 4 - HCP teardown (HCP reachable again since 2026-12-15; run after the last stack is cut over)
 
-17. [in progress] Read the final HCSEC-2026-64 bulletin; record whether org zhorvath83 is named, in [[hcp-terraform-incident-response]]. (2026-12-15: read; the bulletin names no organization; whether a direct HashiCorp notice reached the owner's mailbox is open in [[hcp-terraform-incident-response]] step 4.)
+17. [done] Read the final HCSEC-2026-64 bulletin; record whether org zhorvath83 is named, in [[hcp-terraform-incident-response]]. (2026-12-15: read; the bulletin names no organization; whether a direct HashiCorp notice reached the owner's mailbox is open in [[hcp-terraform-incident-response]] step 4.) (2026-12-16: the owner received no direct HashiCorp notice, so the org is taken as not in the notified subset.)
 18. [done] Do not download the old state: everything in it is rotated or rebuilt. Delete the workspaces `cloudflare`, `ovh`, `pocket-id` (this deletes their state versions), then delete the organization `zhorvath83`. (2026-12-16: the owner deleted the three workspaces and the organization `zhorvath83` in the HCP UI, without downloading any state.)
 19. [done] Revoke every user API token (User settings -> Tokens) and any org/team token; run `terraform logout` or delete `~/.terraform.d/credentials.tfrc.json`, and remove `~/.terraform.d/` once terraform is gone from mise. (2026-12-16: the local user token answers 401 on `GET /api/v2/account/details`, `/organizations/zhorvath83` and `/organizations`. It is invalid, and no organization is visible through it. `~/.terraform.d` is removed. No `~/.terraformrc` or `~/.tofurc` exists.)
-20. [todo] Decide whether to delete the HashiCorp account itself (no remaining use).
+20. [done] Decide whether to delete the HashiCorp account itself (no remaining use). (2026-12-16, owner: the HashiCorp account is kept; it holds no organization, workspace or valid token.)
 21. [n/a] If HCP never comes back: record the org and token as an accepted residual (everything they could reach is already rotated) and close the item. (2026-12-16: HCP came back and the org was deleted, so no residual is recorded.)
 
 ## Acceptance criteria
