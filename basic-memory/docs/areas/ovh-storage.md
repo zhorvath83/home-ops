@@ -9,8 +9,8 @@ verified_at: '2026-08-03'
 summary: Terraform in `provision/ovh/` provisions a set of OVH Cloud Project Object
   Storage buckets and one dedicated cloud-project user (`objectstore_operator` role)
   with an S3 credential and an inline bucket-scoped S3 policy. Buckets live in region
-  `DE` and share the endpoint `s3.de.io.cloud.ovh.net`. State is in Terraform Cloud
-  workspace `ovh`. The `just ovh apply` recipe also pushes freshly issued S3 credentials
+  `DE` and share the endpoint `s3.de.io.cloud.ovh.net`. OpenTofu state is client-side
+  encrypted in the OVH S3 state bucket (key `ovh/terraform.tfstate`). The `just ovh apply` recipe also pushes freshly issued S3 credentials
   and metadata back into the `HomeOps/ovh` 1Password item via `op item edit` — that
   item is the single source from which the in-cluster VolSync/Kopia and resticprofile
   consumers read.
@@ -57,29 +57,29 @@ tags:
 - an S3 credential bound to that user
 - an inline S3 policy granting `s3:*` on each bucket (and its objects), scoping the credential to exactly the bucket set
 
-Terraform state lives in Terraform Cloud (org `zhorvath83`, workspace `ovh`). All OVH credentials and the bucket list come in as `TF_VAR_*` env vars rendered from 1Password through `op run --no-masking --env-file=./.env -- terraform ...`.
+The engine is OpenTofu; state lives in the OVH S3 state bucket (key `ovh/terraform.tfstate`, S3 lockfile), state and plan encrypted with `enforced = true` ([[AD-027-opentofu-encrypted-state]]). All OVH credentials, the bucket list, the state bucket credential and the passphrase come in as env vars rendered from 1Password (state items in the Private vault) through `op run --no-masking --env-file=./.env -- tofu ...`.
 
 The `just ovh apply` recipe is the single supported apply path: after `terraform apply` it reads six outputs (`s3_user_id`, `s3_username`, `s3_user_description`, `s3_access_key`, `s3_secret_key`, `s3_endpoint`) as JSON and pushes them back into the 1Password item `HomeOps/ovh` via `op item edit`. That item is the contract surface for the in-cluster consumers — VolSync/Kopia (`kubernetes/components/volsync/` + `kubernetes/apps/volsync-system/`) and the file-level resticprofile workload (`kubernetes/apps/selfhosted/resticprofile/`) — which fetch the values via External Secrets.
 
 ## Components
 
-- [component] Terraform Cloud workspace — org `zhorvath83`, workspace `ovh`, `required_version = "~> 1.0"` (provision/ovh/main.tf:1-23)
+- [component] OpenTofu S3 backend + encryption — OVH state bucket, key `ovh/terraform.tfstate`, `use_lockfile`, pbkdf2 + aes_gcm enforced for state and plan, `required_version = "~> 1.10"` (provision/ovh/main.tf)
 - [component] OVH provider — `ovh/ovh` pinned (provision/ovh/main.tf:12-16)
 - [component] null provider — `hashicorp/null` (provision/ovh/main.tf:18-21)
 - [component] OVH provider auth — `endpoint` from `OVH_ENDPOINT` (default `ovh-eu` per terraform.tfvars), plus the long-lived `application_key` / `application_secret` / `consumer_key` triple (provision/ovh/main.tf:25-30 + terraform.tfvars:1)
-- [component] Buckets — `ovh_cloud_project_storage.backup` `for_each` over `local.bucket_names` (parsed from comma-and-space-separated `S3_BUCKET_NAMES`), region pinned to `DE` (provision/ovh/buckets.tf:1-11)
+- [component] Buckets — `ovh_cloud_storage_object_bucket.backup` (API v2; replaced the deprecated `ovh_cloud_project_storage` at the 2026-12-16 import) `for_each` over `local.bucket_names` (parsed from comma-and-space-separated `S3_BUCKET_NAMES`), region pinned to `DE`, `versioning = { status = "DISABLED" }` written out (provision/ovh/buckets.tf). The consumer key needs `/publicCloud/project/*` for the v2 calls.
 - [component] Endpoint output — `s3_endpoint` = `s3.de.io.cloud.ovh.net` (derived from `local.region`) (provision/ovh/buckets.tf:13-15)
 - [component] Object-store user — `ovh_cloud_project_user.object_store_user` with role `objectstore_operator` and `description` from `OVH_S3_USER` (provision/ovh/user.tf:1-5)
 - [component] Public Cloud project ID — `var.OVH_CLOUD_SERVICE_NAME` (provision/ovh/variables.tf:24-27) is the `service_name` on EVERY managed resource: the buckets (buckets.tf:8), the object-store user (user.tf:2) and the S3 policy (user.tf:13). Required TF_VAR from `.env`; without it nothing in this area resolves.
 - [component] S3 credential — `ovh_cloud_project_user_s3_credential.object_store_user` issued for the user (provision/ovh/user.tf:7-10)
 - [component] S3 policy — `ovh_cloud_project_user_s3_policy.object_store_user`, single statement `FullAccess`, `Effect=Allow`, `Action=["s3:*"]`, `Resource=[arn:aws:s3:::<bucket>, arn:aws:s3:::<bucket>/*]` for each bucket in `local.bucket_names` (provision/ovh/user.tf:12-29)
 - [component] Outputs — `s3_user_id`, `s3_username` (sensitive), `s3_user_description`, `s3_access_key` (sensitive), `s3_secret_key` (sensitive), `s3_endpoint` (provision/ovh/buckets.tf:13-15 + user.tf:31-54)
-- [component] Just recipes — `init`, `plan`, `apply` (with 1P sync), `unlock` — all wrap `op run --no-masking --env-file=./.env -- terraform ...` (provision/ovh/mod.just)
+- [component] Just recipes — `init`, `plan`, `apply` (with 1P sync), `unlock` — all wrap `op run --no-masking --env-file=./.env -- tofu ...` (provision/ovh/mod.just)
 - [component] Post-apply 1Password sync — `just ovh apply` reads `terraform output -json` and runs a single `op item edit ovh --vault HomeOps` updating six fields (`ovh_s3_user_id`, `ovh_s3_username`, `ovh_s3_user_description`, `ovh_s3_access_key`, `ovh_s3_secret_key`, `ovh_s3_endpoint`) (provision/ovh/mod.just:26-50)
 
 ## Claims (verified against repo)
 
-- [claim] "Terraform state lives in Terraform Cloud, org `zhorvath83`, workspace `ovh`" (evidence: repo, ref: provision/ovh/main.tf:5-10, verified: 2026-06-20)
+- [claim] "State lives client-side encrypted in the OVH S3 state bucket, key `ovh/terraform.tfstate`; the object holds only `encrypted_data`" (evidence: repo + live S3 read, ref: provision/ovh/main.tf, verified: 2026-12-16)
 - [claim] "OVH provider `ovh/ovh` is pinned (no Renovate disable annotation observed)" (evidence: repo, ref: provision/ovh/main.tf:12-16, verified: 2026-06-20)
 - [claim] "OVH provider authenticates with the long-lived application_key + application_secret + consumer_key triple plus an endpoint (`ovh-eu` per the in-repo tfvars) — no API token model" (evidence: repo, ref: provision/ovh/main.tf:25-30 + terraform.tfvars:1, verified: 2026-06-20)
 - [claim] "All buckets are created in region `DE` and the derived public endpoint is `s3.de.io.cloud.ovh.net`" (evidence: repo, ref: provision/ovh/buckets.tf:1-15, verified: 2026-06-20)
@@ -101,9 +101,9 @@ The `just ovh apply` recipe is the single supported apply path: after `terraform
 
 ## Open Questions / Gaps
 
-- [gap] No verification was run against the live OVH API or Terraform Cloud workspace in this pass — claims are repo-evidence only. `just ovh plan` from a credentialed shell is the live-state validation path.
+- [gap] Live state last validated 2026-12-16: after the import `just ovh plan` reported "No changes".
 - [gap] The actual bucket name list is supplied through `TF_VAR_S3_BUCKET_NAMES` (1Password-backed `.env`) and is not visible in the repo. Cross-checking that the in-cluster ReplicationSources, repository templates, and resticprofile config all reference exactly the same bucket names is left to a downstream contract review under volsync-backup and resticprofile-backup.
-- [gap] No formal disaster-recovery procedure is captured for the case where Terraform Cloud state is lost. Re-importing the buckets and user would require manual coordination with the live OVH account.
+- [gap] No formal disaster-recovery runbook for a lost state or passphrase; the 2026-12-16 cut-over showed a rebuild by `import` blocks works (2 buckets, user, credential, policy).
 - [gap] No backup of the 1Password `HomeOps/ovh` item itself is captured here — if that item is lost, the only way to restore the in-cluster credentials is to re-run `just ovh apply` (which rotates the S3 credential) and re-sync.
 
 ## Relations
@@ -112,6 +112,7 @@ The `just ovh apply` recipe is the single supported apply path: after `terraform
 - relates_to [[resticprofile-backup]]
 - relates_to [[external-secrets]]
 - part_of [[home-ops-platform]]
+- relates_to [[AD-027-opentofu-encrypted-state]]
 
 ## Update 2026-08-03 — staleness re-verification
 
@@ -128,3 +129,8 @@ the audit so far. Every `verified_against` path still existed, the whole summary
 - [observation] The concrete bucket list stays unverifiable by design: it arrives via
   `TF_VAR_S3_BUCKET_NAMES` from the 1Password-backed `.env`, which this audit does not read. The
   note already flagged that as a gap and the flag is still correct.
+
+## Update 2026-12-16 — OpenTofu cut-over and key rotation
+
+- [observation] The backup user's S3 credential was rotated after HCSEC-2026-64 (the old one sat in the HCP state); all 25 ExternalSecrets reading `HomeOps/ovh` were re-synced and VolSync and resticprofile verified before the old key was deleted ([[hcp-terraform-incident-response]] step 2).
+- [observation] The stack moved to OpenTofu with encrypted S3 state ([[tofu-encrypted-state-migration]], e047e91cf); state rebuilt by import, buckets now `ovh_cloud_storage_object_bucket`; `just ovh apply` rewrote identical values into `HomeOps/ovh`.
