@@ -95,6 +95,15 @@ Inventory of `provision/cloudflare/*.tf`: 1 `cloudflare_zone`, 14 `cloudflare_dn
 | R2 | The token leaks; with no expiry it stays valid until revoked | low / medium | Scope limited to one zone's DNS/SSL and account notifications; revoke and recreate in minutes with the Global Key. |
 | R3 | The Global Key in `Private` leaks | low / high | Outside every workflow; only the 1Password account protects it. |
 
+## Follow-up — dedicated cluster DNS tokens (2026-12-16)
+
+- [fact] The shared `apitoken_1` (cert-manager + ExternalDNS, HomeOps vault) turned out to cover **all zones** (Zone Read, DNS Write) and **all accounts** (Cloudflare Tunnel Write, a leftover of the deleted `delete_stale_tunnels.sh`).
+- [decision] (owner) One dedicated token per consumer, then drop `apitoken_1`. D3 above is superseded: `apitoken_1` no longer exists.
+- [fact] Created by API (Global Key): `home-ops-cert-manager` → `HomeOps/cloudflare/cert_manager_api_token`, `home-ops-external-dns` → `HomeOps/cloudflare/external_dns_api_token`; both Zone Read + DNS Write on the home-ops zone only, no expiry. Each one created and deleted a TXT record through the API before the cut-over.
+- [fact] feccda472: the two ExternalSecret templates read the new fields; Secret names and the `api-token` key are unchanged, so the ClusterIssuer and the ExternalDNS HelmRelease were untouched. After the push both ExternalSecrets synced, Reloader restarted ExternalDNS (clean sync), and a manually triggered renewal of `networking/horvathzoltan-me` issued rev 47 (order valid, challenge TXT cleaned up) with the new cert-manager token.
+- [fact] Token `last_used_on`: `apitoken_1` last at 20:50:39Z, before the ExternalDNS restart; the new tokens took over. Then the `apitoken_1` token and its 1Password field were deleted. Remaining tokens: `home-ops-tofu`, `home-ops-cert-manager`, `home-ops-external-dns`.
+- [observation] DNS-01 propagation takes up to ~1h on this zone (SOA minimum 1800 s negative caching on the 1.1.1.1 DoH resolvers cert-manager checks against); rev 46 took the same with the old token, so it is not token-related.
+
 ## Related
 
 - relates_to [[cloudflare]]

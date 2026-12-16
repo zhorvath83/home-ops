@@ -71,12 +71,14 @@ The engine is OpenTofu with an S3 backend on the OVH state bucket, state and pla
 | Credential | 1Password | Consumers | Scope (API read-back 2026-12-16) |
 |---|---|---|---|
 | `home-ops-tofu` token | `Private/Cloudflare/terraform_api_token` | OpenTofu (`just cloudflare`) | home-ops zone: Zone Read, DNS Write, SSL and Certificates Write; home-ops account: Notifications Write |
-| `apitoken_1` token | `HomeOps/cloudflare/apitoken_1` (cluster-readable) | cert-manager DNS-01 (`cert-manager-issuer` ExternalSecret), ExternalDNS (`external-dns` ExternalSecret) | **all zones**: Zone Read, DNS Write; **all accounts**: Cloudflare Tunnel Write |
+| `home-ops-cert-manager` token | `HomeOps/cloudflare/cert_manager_api_token` (cluster-readable) | cert-manager DNS-01 (`cert-manager-issuer` ExternalSecret → `cert-manager-issuer-secret`) | home-ops zone: Zone Read, DNS Write |
+| `home-ops-external-dns` token | `HomeOps/cloudflare/external_dns_api_token` (cluster-readable) | ExternalDNS (`external-dns` ExternalSecret → `external-dns-secret`) | home-ops zone: Zone Read, DNS Write |
 | Global API Key + username | `Private/Cloudflare/global_apikey`, `username` | none; kept for emergencies and token management (rolled 2026-12-16) | whole user |
 
 ## Claims (verified against repo and live)
 
 - [claim] "`just cloudflare plan` reports no changes with only the `home-ops-tofu` token as Cloudflare credential, and every edit permission was exercised live" (evidence: live, ref: 1b0c1d358 + [[cloudflare-api-token-migration]], verified: 2026-12-16)
+- [claim] "cert-manager and ExternalDNS each use a dedicated token limited to the home-ops zone; the shared all-zones `apitoken_1` is deleted" (evidence: live — certificate `horvathzoltan-me` rev 47 issued through DNS-01 with the new token, ExternalDNS syncs clean, token list shows three tokens, ref: feccda472, verified: 2026-12-16)
 - [claim] "State lives client-side encrypted in the OVH S3 state bucket, key `cloudflare/terraform.tfstate`; an unencrypted write is refused" (evidence: repo + live, ref: provision/cloudflare/main.tf:5-32, verified: 2026-12-15)
 - [claim] "Every record is DNS-only; nothing proxy-only (WAF, bot management, cache rules, transforms, proxy zone settings, tunnel, Access) is managed" (evidence: repo, ref: provision/cloudflare/*.tf, verified: 2026-12-16)
 - [claim] "The inline `# renovate:disablePlugin` directive does not stop Renovate: it bumped the provider 5.29.0 -> 5.30.0 in 4eb7ca327" (evidence: git history, verified: 2026-12-15)
@@ -96,7 +98,6 @@ The engine is OpenTofu with an S3 backend on the OVH state bucket, state and pla
 - [drift] Renovate bumps the provider despite the `renovate:disablePlugin` annotation; major bumps break schemas and need a manual plan.
 - [drift] Removing a zone setting from the code only drops it from state; the zone keeps the last value (the old proxy-only settings stay set, harmless while nothing is proxied).
 - [drift] Mail DNS spans Zoho (primary) and SMTP2GO (`msg`); a provider switch needs coordinated MX/SPF/DKIM/DMARC edits.
-- [drift] `apitoken_1` is wider than its two consumers need (all zones, all accounts, a leftover Cloudflare Tunnel Write from the deleted `delete_stale_tunnels.sh`) and sits in the cluster-readable HomeOps vault. Narrowing it in place (home-ops zone only, no Tunnel Write) keeps its value and needs no cluster change. Open, owner decision pending (2026-12-16).
 
 ## Open Questions / Gaps
 
@@ -123,4 +124,4 @@ The engine is OpenTofu with an S3 backend on the OVH state bucket, state and pla
 - 2026-12-04 — Cloudflare Access retired ([[cloudflare-access-decommission]]): 19 resources destroyed.
 - 2026-12-10 — tunnel, zone WAF + GitHub hooks list, managed transforms, bot management, cache-bypass ruleset, proxy zone settings, the tunnel notification policies and `delete_stale_tunnels.sh` removed (66e144401, [[cloudflare-tunnel-to-towonel]]); Universal SSL off, CAA Let's Encrypt only.
 - 2026-12-15 — engine and state moved to OpenTofu with encrypted OVH S3 state (73cd0bc66, [[tofu-encrypted-state-migration]]).
-- 2026-12-16 — provider auth moved from the Global API Key to the scoped `home-ops-tofu` token (1b0c1d358); Global Key rolled; credential table added; body rewritten to the current stack (the tunnel/WAF/Access-era components and claims dropped, they live in git history).
+- 2026-12-16 — provider auth moved from the Global API Key to the scoped `home-ops-tofu` token (1b0c1d358); Global Key rolled; credential table added; cert-manager and ExternalDNS moved from the shared `apitoken_1` (all zones, all accounts, stale Cloudflare Tunnel Write) to one dedicated zone-scoped token each (feccda472), `apitoken_1` token and 1Password field deleted; body rewritten to the current stack (the tunnel/WAF/Access-era components and claims dropped, they live in git history).
