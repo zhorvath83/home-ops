@@ -6,4 +6,5 @@ resources:
   - ./pvc-metadata.yaml
   - ./backendtrafficpolicy.yaml
   - ./externalsecret.yaml
+  - ./httproutefilter.yaml
   - ./helmrelease.yaml

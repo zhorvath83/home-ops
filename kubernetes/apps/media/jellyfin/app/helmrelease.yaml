@@ -13,9 +13,10 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023 vocabulary: envoy-internal only (ingress-from-gateway-internal CCNP) + internet egress via the allow-world-egress CCNP,
-      # needed for metadata providers and the plugin catalog / Introskipper downloads (same class as the *arr apps).
+      # AD-023 vocabulary: both gateways (the external route serves the family's Quick Connect clients) + internet egress via the
+      # allow-world-egress CCNP, needed for metadata providers and the plugin catalog / Introskipper downloads (same class as the *arr apps).
       labels:
+        ingress.home.arpa/allow-gateway-external: "true"
         ingress.home.arpa/allow-gateway-internal: "true"
         egress.home.arpa/allow-world: "true"
       resourceClaims:
@@ -93,6 +94,8 @@ spec:
             port: *port
     route:
       app:
+        # A second route makes app-template suffix the identifier; keep the name the jellyfin BTP targets.
+        forceRename: jellyfin
         annotations:
           gethomepage.dev/enabled: "true"
           gethomepage.dev/name: Jellyfin
@@ -108,6 +111,44 @@ spec:
           - backendRefs:
               - identifier: app
                 port: *port
+      # Public twin of the internal route: same host, LAN administration stays on envoy-internal (D4).
+      external:
+        hostnames:
+          - "media.${PUBLIC_DOMAIN}"
+        parentRefs:
+          - name: envoy-external
+            namespace: networking
+            sectionName: https
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: *port
+          # Remote access is Quick Connect only (D6); ASP.NET routes case-insensitively, Envoy matches case-sensitively.
+          - matches:
+              - path: {type: RegularExpression, value: "(?i)/Users/AuthenticateByName/?"}
+              - path: {type: RegularExpression, value: "(?i)/Users/[^/]+/Authenticate/?"}
+              - path: {type: RegularExpression, value: "(?i)/Users/([^/]+/)?Password/?"}
+              - path: {type: RegularExpression, value: "(?i)/Users/ForgotPassword(/Pin)?/?"}
+              - path: {type: RegularExpression, value: "(?i)/Users/(New|Public)/?"}
+              - path: {type: RegularExpression, value: "(?i)/sso/(admin|link|oidc/backchannel-logout).*"}
+              - path: {type: RegularExpression, value: "(?i)/(Startup|System/Logs|ClientLog|Library/VirtualFolders|Plugins|Packages|Repositories|System/Configuration|Auth/Keys).*"}
+              - path: {type: RegularExpression, value: "(?i)/metrics/?"}
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: gateway.envoyproxy.io
+                  kind: HTTPRouteFilter
+                  name: jellyfin-deny-403
+          # CVE-2026-119549 upload half; GET /UserImage stays open for avatars.
+          - matches:
+              - path: {type: RegularExpression, value: "(?i)/UserImage/?"}
+                method: POST
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: gateway.envoyproxy.io
+                  kind: HTTPRouteFilter
+                  name: jellyfin-deny-403
     persistence:
       config:
         type: persistentVolumeClaim

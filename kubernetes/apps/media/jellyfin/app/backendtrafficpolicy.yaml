@@ -15,3 +15,41 @@ spec:
   timeout:
     http:
       requestTimeout: 4h
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/gateway.envoyproxy.io/backendtrafficpolicy_v1alpha1.json
+# Public route: the same 4h timeout plus login rate limits (D8). A waiting Quick Connect device
+# polls 12/min; per client 60/min, shared 180/min so rotating source IPs buys nothing.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: jellyfin-external
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: jellyfin-external
+  mergeType: StrategicMerge
+  timeout:
+    http:
+      requestTimeout: 4h
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - clientSelectors:
+            - path: &loginPath {type: RegularExpression, value: "(?i)/(sso|quickconnect)/.*"}
+              sourceCIDR: {value: 0.0.0.0/0, type: Distinct}
+          limit:
+            requests: 60
+            unit: Minute
+        - clientSelectors:
+            - path: *loginPath
+              sourceCIDR: {value: "::/0", type: Distinct}
+          limit:
+            requests: 60
+            unit: Minute
+        - clientSelectors:
+            - path: *loginPath
+          limit:
+            requests: 180
+            unit: Minute
