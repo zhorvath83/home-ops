@@ -5,4 +5,5 @@ kind: Kustomization
 resources:
   - ./pvc-metadata.yaml
   - ./backendtrafficpolicy.yaml
+  - ./externalsecret.yaml
   - ./helmrelease.yaml
