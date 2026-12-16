@@ -5,7 +5,7 @@ permalink: docs/roadmap/hcp-terraform-incident-response
 topic: Respond to the HCP Terraform (Terraform Cloud) security incident — contain
   the secrets held in our three remote states, restore Terraform operability, and
   remove the dependency
-status: proposed
+status: done
 priority: high
 scope: 'Short term: neutralise every credential that lives in the cloudflare, ovh
   and pocket-id states stored in HCP Terraform (org zhorvath83) and remove the Cloudflare
@@ -31,7 +31,7 @@ related_areas:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Respond to the HCP Terraform security incident: contain the secrets in our remote states, restore Terraform, remove the dependency
-- [status] proposed
+- [status] done (2026-12-16): containment complete (AC1-AC4 met). Recovery and the HCP teardown were done in [[tofu-encrypted-state-migration]]: all stacks on encrypted OpenTofu state, HCP workspaces and org deleted. Open there: the owner's mailbox check and the HashiCorp account decision.
 - [priority] high
 - [created] 2026-12-10
 - [relates_to] [[cloudflare-tunnel-to-towonel]]
@@ -74,7 +74,7 @@ related_areas:
 - [fact] AC1 and AC4 are met. The state rebuild in [[tofu-encrypted-state-migration]] starts from this account state.
 - [verified] (2026-12-14, broad sweep) Account otherwise clean: no Access apps/policies/groups/IdPs/service tokens, no Gateway rules or lists, Workers, Pages, R2, page rules, cert packs, origin or custom certs, load balancers, Spectrum, account rulesets. Only API token: the cert-manager + ExternalDNS token (in use). Left: the empty Zero Trust organization (not removable via API, harmless).
 - [done] (2026-12-14) Deleted 26 orphan ExternalDNS registry TXT records (`k8s.` prefix, each verified `heritage=external-dns`): 12 with no main record (`a-*`, `a-photos`, `photos`, `backup`, `bt`, `echo-server`, `indexers`, `movies`, `plex`, `requests`, `shows`, `subtitles`), 9 `a-<host>` for hosts that are CNAMEs now, 5 old-format `k8s.<host>` with a `cname-` twin. Remaining: exactly the 11 `k8s.cname-<host>` matching the 11 ExternalDNS CNAMEs.
-- [open] ExternalDNS log check after the TXT purge (cluster unreachable off-LAN on 2026-12-14): expect no ownership error and no recreation.
+- [done] ExternalDNS log check after the TXT purge (cluster unreachable off-LAN on 2026-12-14): expect no ownership error and no recreation. (2026-12-16: 771 reconcile loops over the last 30h, all "All records are already up to date"; no error, no ownership conflict, no record recreated. The 234 container restarts came from the 2026-12-15 DNS outage (`lookup api.cloudflare.com ... server misbehaving`), the last at 16:21Z; stable since.)
 
 ## Recovery and de-risk
 
@@ -90,4 +90,4 @@ related_areas:
 
 ## Dependents
 
-- [blocks] [[jellyfin-family-access]] — the Pocket ID client `jellyfin` needs `just pocket-id apply` (2026-12-13); every later Jellyfin phase waits on it.
+- [blocks] [[jellyfin-family-access]] — the Pocket ID client `jellyfin` needs `just pocket-id apply` (2026-12-13); every later Jellyfin phase waits on it. (2026-12-16: unblocked: `just pocket-id apply` works again on OpenTofu, from the LAN.)

@@ -37,7 +37,7 @@ updated: 2026-12-14
 ## Metadata (observation-form, schema validation)
 
 - [topic] Encrypted, self-hosted IaC state, rebuilt by import, independent of HCP's return
-- [status] in progress (2026-12-16): Phase 0 done; all three stacks cut over (pocket-id 2026-12-16); Phase 1 OVH rotation done, Pocket ID secret rotation done (2026-12-16); Phase 3 done except step 13 (waits for the next provider PR); Phase 4 (HCP teardown) next
+- [status] in progress (2026-12-16): Phase 0 done; all three stacks cut over (pocket-id 2026-12-16); Phase 1 OVH rotation done, Pocket ID secret rotation done (2026-12-16); Phase 3 done except step 13 (waits for the next provider PR); Phase 4: workspaces, org and local token gone (2026-12-16); open: the owner's mailbox check (17) and the account decision (20)
 - [priority] high
 - [created] 2026-12-13
 - [relates_to] [[hcp-terraform-incident-response]]
@@ -231,18 +231,18 @@ All spike runs use `mise exec aqua:opentofu/opentofu@1.13.11 -- tofu` without to
 ### Phase 4 - HCP teardown (HCP reachable again since 2026-12-15; run after the last stack is cut over)
 
 17. [in progress] Read the final HCSEC-2026-64 bulletin; record whether org zhorvath83 is named, in [[hcp-terraform-incident-response]]. (2026-12-15: read; the bulletin names no organization; whether a direct HashiCorp notice reached the owner's mailbox is open in [[hcp-terraform-incident-response]] step 4.)
-18. [todo] Do not download the old state: everything in it is rotated or rebuilt. Delete the workspaces `cloudflare`, `ovh`, `pocket-id` (this deletes their state versions), then delete the organization `zhorvath83`.
-19. [todo] Revoke every user API token (User settings -> Tokens) and any org/team token; run `terraform logout` or delete `~/.terraform.d/credentials.tfrc.json`, and remove `~/.terraform.d/` once terraform is gone from mise.
+18. [done] Do not download the old state: everything in it is rotated or rebuilt. Delete the workspaces `cloudflare`, `ovh`, `pocket-id` (this deletes their state versions), then delete the organization `zhorvath83`. (2026-12-16: the owner deleted the three workspaces and the organization `zhorvath83` in the HCP UI, without downloading any state.)
+19. [done] Revoke every user API token (User settings -> Tokens) and any org/team token; run `terraform logout` or delete `~/.terraform.d/credentials.tfrc.json`, and remove `~/.terraform.d/` once terraform is gone from mise. (2026-12-16: the local user token answers 401 on `GET /api/v2/account/details`, `/organizations/zhorvath83` and `/organizations`. It is invalid, and no organization is visible through it. `~/.terraform.d` is removed. No `~/.terraformrc` or `~/.tofurc` exists.)
 20. [todo] Decide whether to delete the HashiCorp account itself (no remaining use).
-21. [todo] If HCP never comes back: record the org and token as an accepted residual (everything they could reach is already rotated) and close the item.
+21. [n/a] If HCP never comes back: record the org and token as an accepted residual (everything they could reach is already rotated) and close the item. (2026-12-16: HCP came back and the org was deleted, so no residual is recorded.)
 
 ## Acceptance criteria
 
 1. Every stack plans "No changes" on the new backend. (2026-12-16: met, all three.)
-2. The state objects in the bucket are ciphertext, and an unencrypted write is refused.
-3. A second concurrent plan fails on the lockfile.
-4. The passphrase lives in its own item in the 1Password Private vault.
+2. The state objects in the bucket are ciphertext, and an unencrypted write is refused. (2026-12-16: met. All three objects hold only `encrypted_data`/`encryption_version`/`lineage`/`meta`/`serial` (steps 9, 15). The refusal follows from `enforced = true` and was proven in spike step 2.)
+3. A second concurrent plan fails on the lockfile. (met: spike step 4c, S3 PutObject 412 on the `.tflock`.)
+4. The passphrase lives in its own item in the 1Password Private vault. (met: Private `tofu-state-passphrase`, step 6.)
 5. `just pocket-id apply` succeeds after the import and `pocket-id-clients` has a field for every client. (2026-12-16: met.)
-6. `.tflint.hcl` is applied by the pre-commit hook, and an unused provider fails it.
+6. `.tflint.hcl` is applied by the pre-commit hook, and an unused provider fails it. (met: step 14, c18a277cf.)
 7. Neither the repo nor the lock files reference registry.terraform.io-only providers, and mise no longer installs terraform. (2026-12-16: met. All three locks use registry.opentofu.org addresses, and terraform is gone from mise. The verifier fetches only signing keys from registry.terraform.io.)
-8. The HCP org is deleted and the token revoked once HCP is reachable (or the residual is recorded).
+8. The HCP org is deleted and the token revoked once HCP is reachable (or the residual is recorded). (2026-12-16: met, steps 18 and 19.)
