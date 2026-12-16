@@ -67,13 +67,8 @@ variable "CF_DOMAIN_NAME" {
   type        = string
 }
 
-variable "CF_USERNAME" {
-  description = "Username (mail) @ Cloudflare."
-  type        = string
-}
-
-variable "CF_GLOBAL_APIKEY" {
-  description = "Cloudflare API key."
+variable "CF_API_TOKEN" {
+  description = "Scoped Cloudflare API token (home-ops-tofu)."
   type        = string
   sensitive   = true
 }

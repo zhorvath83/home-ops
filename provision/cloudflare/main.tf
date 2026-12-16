@@ -41,8 +41,7 @@ terraform {
 }
 
 provider "cloudflare" {
-  email   = var.CF_USERNAME
-  api_key = var.CF_GLOBAL_APIKEY
+  api_token = var.CF_API_TOKEN
 }
 
 resource "cloudflare_zone" "domain" {
