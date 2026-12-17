@@ -255,6 +255,8 @@ Order inside the phase: access logging (D9) first, then the route and its polici
 - [done] 2026-12-17 fac2e0d4a — JellyfinEdgeDenyBypass covers the 41b3e00ee deny set. VictoriaLogs check: today's probes all match without upstream_host; 7d with upstream_host matches nothing.
 - [finding] 2026-12-17 remote playback stalls ~10:12-10:19: Moonfin iOS direct-played a 30.6 Mbit/s 1080p remux (RemoteClientBitrateLimit 0). The client link dipped to 3.6 and ~22 Mbit/s and the client reset ranges (envoy DR/DC). There were no server-side errors, UF/UT, 429s, CrowdSec decisions or towonel errors, and upload is 310 Mbit/s. Fix candidate: a remote bitrate cap of ~15-20 Mbit/s (server-wide or per user) so QSV transcodes; optionally raise the envoy-external HTTP/2 stream window.
 
+- [decision] 2026-12-17 (owner) No remote bitrate cap: remote clients keep direct play at the source bitrate; a stall on a slow client link is accepted.
+
 ## Client matrix (researched 2026-12-01)
 
 | Device / app | Quick Connect | SSO | Jellyfin 12.x | Notes |
