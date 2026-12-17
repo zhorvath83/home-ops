@@ -133,18 +133,29 @@ spec:
               - path: {type: RegularExpression, value: "(?i)/sso/(admin|link|oidc/backchannel-logout).*"}
               - path: {type: RegularExpression, value: "(?i)/(Startup|System/Logs|Library/VirtualFolders|Plugins|Packages|Repositories|Auth/Keys).*"}
               - path: {type: RegularExpression, value: "(?i)/metrics/?"}
+              # Admin takeover and SSRF surface, LAN-only now that the admin account has remote access.
+              - path: {type: RegularExpression, value: "(?i)/(Backup|Environment|ScheduledTasks|System/(Restart|Shutdown)|LiveTv/(TunerHosts|ListingProviders|ChannelMapping|Tuners/)).*"}
             filters:
               - type: ExtensionRef
                 extensionRef:
                   group: gateway.envoyproxy.io
                   kind: HTTPRouteFilter
                   name: jellyfin-deny-403
-          # Clients GET /UserImage (avatars) and /System/Configuration/encoding; writes stay LAN-only (CVE-2026-119549, admin config).
+          # Clients GET these (avatars, encoding config, item images) and DELETE items; image uploads (CVE-2026-119549,
+          # incl. the legacy /Users/{id}/Images alias) and admin writes stay LAN-only.
           - matches:
               - path: {type: RegularExpression, value: "(?i)/UserImage/?"}
                 method: POST
+              - path: {type: RegularExpression, value: "(?i)/Users/[^/]+/(Images/.*|Policy/?)"}
+                method: POST
               - path: {type: RegularExpression, value: "(?i)/System/Configuration.*"}
                 method: POST
+              - path: {type: RegularExpression, value: "(?i)/Items/[^/]+(/(Refresh|ContentType|RemoteImages/Download|Images/.*))?/?"}
+                method: POST
+              - path: {type: RegularExpression, value: "(?i)/(Items/RemoteSearch/.*|Library/Refresh/?|Branding/Splashscreen/?)"}
+                method: POST
+              - path: {type: RegularExpression, value: "(?i)/Users/[^/]+/?"}
+                method: DELETE
             filters:
               - type: ExtensionRef
                 extensionRef:
