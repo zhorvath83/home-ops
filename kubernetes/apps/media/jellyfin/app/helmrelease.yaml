@@ -108,6 +108,15 @@ spec:
           - backendRefs:
               - identifier: app
                 port: *port
+          # LocalAccessOrRequiresElevation lets any LAN client restart Jellyfin without a token; roll the pod instead.
+          - matches:
+              - path: {type: RegularExpression, value: "(?i)/System/Restart/?"}
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: gateway.envoyproxy.io
+                  kind: HTTPRouteFilter
+                  name: jellyfin-deny-403
       # Public twin of the internal route: same host, LAN administration stays on envoy-internal (D4).
       external:
         hostnames:
