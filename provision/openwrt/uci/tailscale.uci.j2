@@ -1,0 +1,35 @@
+{# Tailnet interface in its own zone: the router itself is closed to it, forwarding only to the provision/tailscale targets. #}
+set network.tailscale=interface
+set network.tailscale.proto='none'
+set network.tailscale.device='tailscale0'
+set firewall.tailscale=zone
+set firewall.tailscale.name='tailscale'
+set firewall.tailscale.network='tailscale'
+set firewall.tailscale.input='REJECT'
+set firewall.tailscale.output='ACCEPT'
+set firewall.tailscale.forward='REJECT'
+{# Same /32 targets and ports as provision/tailscale/locals.tf; 192.168.1.11 is the Talos control-plane node. #}
+set firewall.tailscale_controlplane=rule
+set firewall.tailscale_controlplane.name='Allow-Tailscale-ControlPlane'
+set firewall.tailscale_controlplane.src='tailscale'
+set firewall.tailscale_controlplane.dest='lan'
+set firewall.tailscale_controlplane.dest_ip='192.168.1.11'
+set firewall.tailscale_controlplane.proto='tcp'
+set firewall.tailscale_controlplane.dest_port='6443 50000'
+set firewall.tailscale_controlplane.target='ACCEPT'
+set firewall.tailscale_envoy_internal=rule
+set firewall.tailscale_envoy_internal.name='Allow-Tailscale-Envoy-Internal'
+set firewall.tailscale_envoy_internal.src='tailscale'
+set firewall.tailscale_envoy_internal.dest='lan'
+set firewall.tailscale_envoy_internal.dest_ip='{{ ENVOY_INTERNAL_IP }}'
+set firewall.tailscale_envoy_internal.proto='tcp'
+set firewall.tailscale_envoy_internal.dest_port='443'
+set firewall.tailscale_envoy_internal.target='ACCEPT'
+set firewall.tailscale_k8s_gateway=rule
+set firewall.tailscale_k8s_gateway.name='Allow-Tailscale-K8s-Gateway-DNS'
+set firewall.tailscale_k8s_gateway.src='tailscale'
+set firewall.tailscale_k8s_gateway.dest='lan'
+set firewall.tailscale_k8s_gateway.dest_ip='{{ K8S_GATEWAY_IP }}'
+set firewall.tailscale_k8s_gateway.proto='tcp udp'
+set firewall.tailscale_k8s_gateway.dest_port='53'
+set firewall.tailscale_k8s_gateway.target='ACCEPT'
