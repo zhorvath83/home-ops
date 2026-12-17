@@ -341,6 +341,23 @@ bootstrap node=controller_node:
 get-kubeconfig node=controller_node:
     talosctl -n {{ node }} kubeconfig -f --force-context-name main {{ justfile_dir() }}/kubeconfig
 
+[doc('Pin the node name in /etc/hosts so talosctl resolves it off the LAN, e.g. over the tailnet (sudo)')]
+[group('setup')]
+[script]
+hosts-entry node=controller_node ip="192.168.1.11":
+    ENTRY="{{ ip }} {{ node }} {{ node }}.lan"
+    if grep -qxF "${ENTRY}" /etc/hosts; then
+      just log info "Hosts entry already present" entry "${ENTRY}"
+      exit 0
+    fi
+    if grep -qE "[[:space:]]{{ node }}([[:space:]]|$)" /etc/hosts; then
+      just log error "Hosts already maps the node differently, fix it by hand" node "{{ node }}"
+      exit 1
+    fi
+    sudo cp /etc/hosts /etc/hosts.bak
+    printf '%s\n' "${ENTRY}" | sudo tee -a /etc/hosts >/dev/null
+    just log info "Hosts entry added" entry "${ENTRY}" backup /etc/hosts.bak
+
 [confirm('Upgrade Talos OS on ' + node + ' [y|N] ?')]
 [doc('Manual fallback. Steady-state: see TalosUpgrade CR in system-upgrade/tuppr')]
 [group('lifecycle')]
