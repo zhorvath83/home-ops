@@ -30,6 +30,9 @@ mod ovh "provision/ovh"
 [group('pocket-id')]
 mod pocket-id "provision/pocket-id"
 
+[group('tailscale')]
+mod tailscale "provision/tailscale"
+
 [group('openwrt')]
 mod openwrt "provision/openwrt"
 
