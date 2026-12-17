@@ -213,3 +213,8 @@ and the note was never re-read against it. Almost every wrong claim follows from
 - [fact] `just talos machine-image` reads `select(.kind == "UnattendedInstallConfig") | .installer.image`; Tuppr (>= 0.4.4) reads the installer image from the same document.
 - [fact] Multi-doc kube-apiserver REQUIRES KubeAuthorizerConfig and KubeAuthenticationConfig documents: without them it exits (empty authorization config / empty authentication file). Details and the outage record: [[talos-multidoc-config-migration]].
 - [fact] Before any render/apply run `eval "$(mise env)"`: a stale shell TALOS_VERSION rewrites the installer tag. `/tmp/` is gitignored (00a4c6590).
+
+## Update — 2026-12-17: talosctl off the LAN
+
+- [change] New recipe `just talos hosts-entry [node] [ip]` (group `setup`, defaults: controller node, 192.168.1.11) pins `<ip> <node> <node>.lan` in the workstation's /etc/hosts. The talosconfig endpoint and the `just talos` recipes use the node name, which otherwise resolves only through the router's `lan` domain. Idempotent; refuses a conflicting mapping; backs up /etc/hosts; needs sudo in a real terminal (a Claude Code `!` command has no TTY for the password).
+- [fact] Remote path for talosctl (tcp 50000) and kubectl (tcp 6443): the private tailnet, [[AD-028-tailscale-remote-access]]. Verified 2026-12-17 from a mobile hotspot: `talosctl version` and `talosctl health` pass.

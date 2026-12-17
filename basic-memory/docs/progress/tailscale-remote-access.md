@@ -1,10 +1,10 @@
 ---
 title: tailscale-remote-access
 type: roadmap
-permalink: docs/roadmap/tailscale-remote-access
+permalink: docs/progress/tailscale-remote-access
 topic: Remote cluster access from the owner's Mac through a private Tailscale tailnet,
   with the OpenWrt router as a least-privilege subnet router
-status: planned
+status: done
 priority: medium
 scope: Tailscale on the OpenWrt router advertising three /32 routes (kube-apiserver
   + Talos API, envoy-internal, k8s-gateway DNS), a dedicated fw4 zone, tailnet policy
@@ -17,12 +17,14 @@ related_areas:
 - networking
 ---
 
+> Originally at `docs/roadmap/tailscale-remote-access`. Moved to `docs/progress/` upon completion per the project's "Fully implemented roadmap items → progress/" convention.
+
 # Tailscale remote access — router as least-privilege subnet router
 
 ## Metadata (observation-form, schema validation)
 
 - [topic] Remote cluster access from the Mac via a private Tailscale tailnet, router as subnet router
-- [status] in progress — P0-P2 done and verified from the LAN through the tailnet 2026-12-17; P3 remote (foreign network) test, /etc/hosts line on the Mac and P4 docs open; nothing committed yet
+- [status] done (2026-12-17): P0-P4 delivered, every acceptance criterion met from a mobile hotspot except sysupgrade survival, which is checked at the next `just openwrt upgrade`
 - [priority] medium
 - [created] 2026-12-17
 - [effort] M
@@ -82,3 +84,6 @@ related_areas:
 - [caveat] With the private tailnet active at home, the Mac reaches the three targets through the router, not directly; a stopped tailscaled on the router cuts them off until Tailscale is disconnected on the Mac.
 - [evidence] 2026-12-17 from a mobile hotspot (en0 172.20.10.2, NAS unreachable): tailscale ping direct via the WAN IP :41641 (34 ms, no DERP); kubectl get nodes OK; talosctl by IP OK, by name fails without the hosts line ("produced zero addresses"); mon.<PUBLIC_DOMAIN> → 192.168.1.18 via split DNS, 302; kubelet 10250, envoy-internal 80 and router tailnet IP :22 blocked.
 - [done] 2026-12-17 P4: [[AD-028-tailscale-remote-access]] written; networking area update appended.
+- [done] 2026-12-17 talosctl by name off the LAN: new recipe `just talos hosts-entry` (idempotent, refuses a conflicting mapping, backs up /etc/hosts, needs sudo in a real terminal) pins `192.168.1.11 k8s-cp0 k8s-cp0.lan`; from the hotspot `talosctl version` and `talosctl health` pass.
+- [pending] Sysupgrade survival: by design (/etc/tailscale/ is a package conffile, the daily package list feeds the reinstall script); verify at the next `just openwrt upgrade` with `tailscale status` on the router.
+- [followup] Owner: delete the used single-use `router_auth_key` field from the 1Password Private/Tailscale item (the CLI cannot edit that item, it has an SSO field).

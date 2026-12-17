@@ -23,6 +23,7 @@ verified_against:
 - provision/tailscale/locals.tf
 - provision/openwrt/uci/tailscale.uci.j2
 - provision/openwrt/mod.just
+- kubernetes/talos/mod.just
 ---
 
 # AD-028 — Remote access through a private Tailscale tailnet, router as subnet router
@@ -48,7 +49,7 @@ verified_against:
 - [decision] Policy file and split DNS (`PUBLIC_DOMAIN` → k8s-gateway) are OpenTofu code in `provision/tailscale/` with encrypted state ([[AD-027-opentofu-encrypted-state]]); the OAuth client has `policy_file`, `dns`, `devices:core:read`, `devices:posture_attributes` and no `auth_keys`.
 - [decision] The policy carries API-run tests (accept the granted targets, deny router/NAS/other ports) that gate every plan.
 - [decision] Separate private tailnet with GitHub login; not Pocket ID (it runs in the cluster).
-- [decision] `talosctl` resolves `k8s-cp0` remotely through a Mac `/etc/hosts` line, not split DNS for `lan` (that would need a router input rule, a tailnet-wide search path and dnsmasq `localservice=0`).
+- [decision] `talosctl` resolves `k8s-cp0` remotely through a Mac `/etc/hosts` line written by `just talos hosts-entry`, not split DNS for `lan` (that would need a router input rule, a tailnet-wide search path and dnsmasq `localservice=0`).
 
 ## Rationale
 
