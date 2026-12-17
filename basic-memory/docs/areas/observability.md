@@ -406,3 +406,9 @@ Implements [[grafana-victorialogs-datasource]]; supersedes D13 of [[grafana-oper
 - [change] `vmalert-logs/app/rules/jellyfin.yaml` (7094746b1), ConfigMap key `jellyfin.yaml`: `JellyfinEdgeDenyBypass` (critical — a path the external media route denies reached Jellyfin, detected as `upstream_host` set, since local replies log none), `JellyfinRemoteSignIn` (warning — 2xx on Quick Connect redemption/approval), `JellyfinLoginRateLimited` (warning — any 429 on the media host). All over the envoy-external access log; idle until the external media route exists ([[jellyfin-family-access]] Phase 3).
 - [fact] Validation without Docker: pipe the rules file into the running pod, `kubectl exec -i … -c vmalert -- /vmalert-prod -rule=/dev/stdin -rule.defaultRuleType=vlogs -dryRun` (the pod filesystem is read-only; a broken template makes it exit fatal). LogsQL exprs were run against VictoriaLogs directly.
 - [fact] Client IP from `downstream_remote_address` for both families: `extract_regexp "^\\[?(?P<ip>[^\\]]*?)\\]?:[0-9]+$"` (IPv6 is logged as `[addr]:port`).
+
+## Update — 2026-12-17: jellyfin rules live
+
+- [change] `JellyfinEdgeDenyBypass` follows the narrowed deny set (b69a9ee1a): `clientlog` dropped, `system/configuration.*` checked for POST only. Parsed with `/vmalert-prod -rule=/dev/stdin -dryRun` in the pod; the expr returns nothing over 2h of VictoriaLogs ([[jellyfin-family-access]]).
+- [verified] `JellyfinLoginRateLimited` fired live at 2026-12-17 00:07 from a 429 burst through the public path. `JellyfinRemoteSignIn` and `JellyfinEdgeDenyBypass` are not replayed live yet.
+- [observation] [verify-status] verified_at deliberately NOT bumped; only the jellyfin rule claims were verified 2026-12-17.

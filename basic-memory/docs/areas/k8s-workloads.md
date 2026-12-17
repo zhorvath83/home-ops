@@ -262,3 +262,11 @@ Full re-verification against the repo at HEAD and the live cluster, closing the 
 ## Update — 2026-12-13: jellyfin host media, stream timeout
 
 - [change] jellyfin route hostname `media.${PUBLIC_DOMAIN}` (d444ec59b), still envoy-internal only; new `app/backendtrafficpolicy.yaml` raises the route's `requestTimeout` to 4h (cbf645c1f) because the gateway's 30m cut direct-play streams. Public exposure is in progress: [[jellyfin-family-access]].
+
+## Update — 2026-12-17: jellyfin public for the family
+
+- [change] jellyfin carries two routes: `jellyfin` (envoy-internal, Homepage annotations, BTP `jellyfin` 4h) and `jellyfin-external` (envoy-external, edge denies, BTP `jellyfin-external` with login rate limits). The "LAN-only route" and "permanent `exempt` entry" lines above are superseded ([[jellyfin-family-access]]).
+- [change] New app files: `externalsecret.yaml` (Secret `jellyfin-secret`, `JELLYFIN_SSO_SECRET`, loaded with `envFrom`) and `httproutefilter.yaml` (`jellyfin-deny-403`); pod label `ingress.home.arpa/allow-gateway-external`.
+- [fact] Auth: Pocket ID through the be-nj SSO plugin (native client `jellyfin`), remote devices sign in with Quick Connect. Server networking: `EnableRemoteAccess` on, KnownProxies = pod CIDR, LAN subnets LAN + IoT + pod CIDR; every user has remote access (owner, 2026-12-17).
+- [fact] app-template appends the route identifier to every route name once a release has two routes; `forceRename` pins a name that a policy targets.
+- [observation] [verify-status] verified_at deliberately NOT bumped; only the jellyfin claims above were verified 2026-12-17.
