@@ -13,12 +13,14 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023 vocabulary: both gateways (the external route serves the family's Quick Connect clients) + internet egress via the
-      # allow-world-egress CCNP, needed for metadata providers and the plugin catalog / Introskipper downloads (same class as the *arr apps).
+      # AD-023: both gateways (family Quick Connect on external); allow-world for metadata and plugins, allow-gateways for Pocket ID;
+      # custom-egress drops the in-cluster grant, so a pre-auth SSRF/RCE cannot reach other pods, the node or the apiserver.
       labels:
         ingress.home.arpa/allow-gateway-external: "true"
         ingress.home.arpa/allow-gateway-internal: "true"
+        egress.home.arpa/custom-egress: "true"
         egress.home.arpa/allow-world: "true"
+        egress.home.arpa/allow-gateways: "true"
       resourceClaims:
         - name: gpu
           resourceClaimTemplateName: "${APP}-gpu"
