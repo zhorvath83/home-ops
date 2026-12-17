@@ -23,8 +23,16 @@ options:
 ## Metadata (observation-form, schema validation)
 
 - [topic] FQDN-scoped egress for internet-facing apps
-- [status] planned — full per-app plan worked out 2026-08-22 (16 workload families audited, waves 1-3 defined); Wave 1 blocked only on decisions D1-D3
+- [status] planned — scope narrowed 2026-12-18 (see Revision 2026-12-18); blocked on [[network-policy-label-vocabulary]] Phase 2 and on D1-D3
 - [priority] medium
+
+## Revision 2026-12-18
+
+- [decision] 2026-12-18 (owner) Keep this item, narrowed and re-sequenced. It depends on [[network-policy-label-vocabulary]]: new labels are born in the to-*/from-* vocabulary (`to-s3` instead of `allow-s3`), and conversions start after that item's Phase 2 (vocabulary in place), so no label is renamed twice.
+- [scope] In scope: Wave 1 (recyclarr, backup plane, alertmanager) and Wave 2 (crosswatch, sonarr, radarr, seerr, maintainerr), the image/git-owned apps. Out of scope: Wave 3 and the deferred UI-owned apps, unchanged; jellyfin stays a documented exception (row updated below).
+- [rule] Translate the per-app work unit to the new vocabulary when executing: drop `to-internet` instead of swapping `allow-world` for `custom-egress`; in-cluster peers stay named CNP rules, never `to-cluster`.
+- [stale] The per-app inventory (2026-08-22) must be refreshed before each wave with the FQDN-cache method below, over several days. plex and plex-trakt-sync are gone since 2026-10-13 (drift line at the end); seerr and maintainerr no longer need plex :32400.
+- [removed] The pre-2026-08-22 sketch sections (Current state, Target state, Implementation steps, Verification, Rollback, Gotchas, Effort M) were deleted: their CNP template re-granted `toEndpoints: [{}]` + `toEntities: cluster`, which the corrected plan above rejects, and they referenced the removed default-deny-ingress-baseline item.
 
 ## What we gain
 
@@ -47,6 +55,8 @@ options:
 
 ## Related
 
+- depends_on [[network-policy-label-vocabulary]]
+- relates_to [[jellyfin-family-access]]
 - relates_to [[networking]]
 - relates_to [[AD-023-cnp-threat-model-audit]]
 
@@ -217,7 +227,7 @@ decision, not an oversight. No CNP, no conversion attempt.
 | isponsorblocktv | DNS-blind | `dnsPolicy: None` + a ctrld DoH sidecar (`nameservers: 127.0.0.1, ${CLUSTER_DNS_IP}`). Names resolved by ctrld never reach Cilium's L7 proxy. The cache did record `www.youtube.com` for this pod (all `source: connection`), so part of the resolution falls through to cluster DNS — but the split is not deterministic, so an allow-list would be non-deterministically enforced. Permanent while the DoH sidecar stays. |
 | prowlarr | UI-owned | The tracker list is the app's purpose and is edited in its UI; several indexers move between mirrors. Keeping prowlarr open is what lets sonarr and radarr close — an accepted, deliberate concentration. |
 | plex | UI-owned + churn | `*.plex.direct` per-server certs plus a large upstream metadata CDN set that Plex changes without notice. |
-| jellyfin | already decided | `docs/progress/jellyfin` records the decision: metadata providers plus the plugin catalog would be "a fragile, high-maintenance list". Cross-referenced here so the two notes cannot drift; revisit only by revisiting that decision. |
+| jellyfin | UI-owned + churn | Decided in `docs/progress/jellyfin` and re-confirmed 2026-12-17 in [[jellyfin-family-access]]: plugin auto-update and UI-installed plugins own the destination list. Since e3628f791 the pod has no in-cluster egress (custom-egress + allow-world + allow-gateways). The 2026-12-17 Hubble host list in that note is the starting point if this is ever revisited. |
 | mealie | UI-owned by design | Recipe import scrapes arbitrary user-supplied URLs — open egress *is* the feature. |
 | speedtest-exporter | churn | The server is chosen per run from speedtest.net's dynamic pool; 13 distinct hosts appeared in a single TTL window. Pinning it would pin the measurement. |
 
@@ -299,7 +309,7 @@ Rollback is `git revert` of the single commit: the label swap and the CNP go bac
 
 ### Open decisions (need a human call before Wave 1)
 
-- **D1 — AD-023 vocabulary extension.** Add a sixth label, `egress.home.arpa/allow-s3`, with a
+- **D1 — AD-023 vocabulary extension.** (2026-12-18: in the new vocabulary this is `egress.home.arpa/to-s3`, recorded in AD-023 rev3 with [[network-policy-label-vocabulary]].) Add a sixth label, `egress.home.arpa/allow-s3`, with a
   shared `allow-s3-egress` CCNP for the four backup-plane pod families? The vocabulary was frozen
   at the first fleet commit, so this is an AD-023 revision (rev4), not a manifest edit. Rule of
   Three is met. Recommend yes — the alternative leaves the credential-holding mover pods on open
@@ -326,59 +336,5 @@ Wave 1 ≈ one session for all three units (recyclarr, backup plane, alertmanage
 are answered. Wave 2 ≈ one app per session, five sessions. Wave 3 is comment-only. Low urgency,
 high ratio: Wave 1 alone removes open egress from the pods holding the S3 backup credentials and
 the Pushover token.
-
-### Current state
-- Open egress is granted by label: `kubernetes/apps/kube-system/cilium/netpols/allow-world-egress.yaml:13-23` — pods labeled `egress.home.arpa/allow-world="true"` get `0.0.0.0/0` (LAN + CGNAT carved out via `except`). A second spec (lines 24-38) grants world to `flux-system`/`cert-manager` namespace pods (unlabelable vendored controllers).
-- Audit: allow-world apps include qbittorrent, prowlarr, sonarr, radarr, bazarr, maintainerr, seerr, plex, isponsorblocktv, mealie, wallos, homepage.
-- The **stricter pattern already exists**: apps that opt out of the baseline (`egress.home.arpa/custom-egress`) plus a per-app CNP with `toFQDNs`. Canonical example: a per-app `ciliumnetworkpolicy.yaml` with `toFQDNs` (e.g. maxmind + smtp2go FQDNs only). The L7 DNS proxy (`allow-dns-egress`, matchPattern:"*") makes toFQDNs resolvable for every pod.
-
-### Target state
-- Apps with bounded outbound needs use `toFQDNs` allow-lists instead of open world egress; only genuinely-open apps (torrent peer traffic) keep `allow-world`, documented as an accepted exception.
-
-### Implementation steps (per app, incremental)
-1. **Classify each allow-world app** by observing real destinations:
-   ```bash
-   just k8s hubble-live-capture 300     # run during normal use
-   just k8s hubble-analyze k8s:app.kubernetes.io/name=<app> FORWARDED egress
-   ```
-   Bounded (convertible): mealie, wallos, homepage, isponsorblocktv, maintainerr, seerr (API/metadata endpoints). Keep-open: qbittorrent (DHT/peer swarm — unbounded IPs), arguably prowlarr/sonarr/radarr/bazarr (many indexer/tracker hosts — evaluate, may be large but enumerable).
-2. **Convert a bounded app.** In the app's `helmrelease.yaml` pod labels, replace `egress.home.arpa/allow-world: "true"` with `egress.home.arpa/custom-egress: "true"`. Then add `kubernetes/apps/<ns>/<app>/app/ciliumnetworkpolicy.yaml` modeled on that pattern:
-   ```yaml
-   ---
-   apiVersion: cilium.io/v2
-   kind: CiliumNetworkPolicy
-   metadata:
-     name: <app>
-   spec:
-     endpointSelector:
-       matchLabels: { app.kubernetes.io/name: <app> }
-     egress:
-       - toEndpoints: [{}]                 # in-cluster (custom-egress removed baseline)
-       - toEntities: [cluster, kube-apiserver]
-       - toFQDNs:
-           - matchName: "api.example.com"
-           - matchPattern: "*.example.com"
-         toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]
-   ```
-   Add it to the app's `app/kustomization.yaml`. (custom-egress removes cluster/world baseline, so the CNP must re-grant cluster egress + DNS is already covered by allow-dns-egress.)
-3. **Leave keep-open apps as-is**, but add a one-line `# renovate`-style comment / BM note documenting them as an accepted open-egress exception.
-4. Commit per app: `🔒 refactor(<app>): scope egress to FQDN allow-list`.
-
-### Verification
-- `kubectl get cnp -n <ns> <app>` present; `cilium endpoint list` shows the pod egress-enforced.
-- App functions normally (exercise its outbound features).
-- `just k8s hubble-analyze k8s:app.kubernetes.io/name=<app> DROPPED egress` → drops only to non-allowed hosts; `FORWARDED` shows the allowed FQDNs. Watch for unexpected DROPs = missing an FQDN.
-
-### Rollback & safety
-- Revert the label swap + delete the CNP → app returns to open egress.
-- **Risk:** a missing FQDN breaks the app's outbound calls. Convert one app at a time, capture first, verify after. FQDN policy depends on DNS going through Cilium's proxy (it does, cluster-wide).
-- toFQDNs matches on observed DNS answers — an app that connects to a raw IP (no DNS) won't be covered; such apps must stay allow-world or use toCIDR.
-
-### Gotchas & dependencies
-- qbittorrent peer traffic is intentionally unbounded — do not attempt to pin it.
-- Shares the Hubble workflow with `default-deny-ingress-baseline`.
-
-### Effort
-M (~0.5 day per batch of apps; spread it out, low urgency).
 
 - [drift] 2026-10-13 — plex and plex-trakt-sync were removed from the cluster (commit 573c7eeb5: app trees, ks entries, PLEX_IP var, Plex Renovate rules, the plex-trakt-sync HubblePolicyDeny tier; PVCs pruned, orphaned Helm releases uninstalled). Drop plex and plex-trakt-sync from every wave/table here; seerr and maintainerr no longer need in-cluster plex :32400.
