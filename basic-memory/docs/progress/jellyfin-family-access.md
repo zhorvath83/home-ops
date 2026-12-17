@@ -47,7 +47,7 @@ related_areas:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Expose Jellyfin to 2-3 family members via envoy-external with Pocket ID SSO and Quick Connect
-- [status] done (2026-12-17) — Phases 0-4 delivered and live: Pocket ID client + be-nj SSO (provider `pocket-id`), Quick Connect as the only remote sign-in, public `media` route on envoy-external with edge denies and login rate limits, edge-log alerting; mobile-data test clean. Closed by the owner with these left open: live replays of `JellyfinRemoteSignIn` and `JellyfinEdgeDenyBypass`, a remote transcoding session, the Tizen app and a family account's first login (skipped). Phase 5 (Jellyfin-token extAuth gate) stays optional and unplanned.
+- [status] done (2026-12-17) — Phases 0-4 delivered and live: Pocket ID client + be-nj SSO (provider `pocket-id`), Quick Connect as the only remote sign-in, public `media` route on envoy-external with edge denies and login rate limits, edge-log alerting; mobile-data test clean. Closed by the owner with these left open: a live replay of `JellyfinRemoteSignIn` (`JellyfinEdgeDenyBypass` and `JellyfinLoginRateLimited` proven live), a remote transcoding session, the Tizen app and a family account's first login (skipped). Phase 5 (Jellyfin-token extAuth gate) stays optional and unplanned.
 - [priority] medium
 - [researched_at] 2026-12-01
 - [decided_at] 2026-12-02
@@ -256,6 +256,7 @@ Order inside the phase: access logging (D9) first, then the route and its polici
 - [finding] 2026-12-17 remote playback stalls ~10:12-10:19: Moonfin iOS direct-played a 30.6 Mbit/s 1080p remux (RemoteClientBitrateLimit 0). The client link dipped to 3.6 and ~22 Mbit/s and the client reset ranges (envoy DR/DC). There were no server-side errors, UF/UT, 429s, CrowdSec decisions or towonel errors, and upload is 310 Mbit/s. Fix candidate: a remote bitrate cap of ~15-20 Mbit/s (server-wide or per user) so QSV transcodes; optionally raise the envoy-external HTTP/2 stream window.
 
 - [decision] 2026-12-17 (owner) No remote bitrate cap: remote clients keep direct play at the source bitrate; a stall on a slow client link is accepted.
+- [verified] 2026-12-17 `JellyfinEdgeDenyBypass` live replay: the rule temporarily also matched the open `/System/Info/Public` (`3fc1d2de9`, `TEMPORARY`); one request through the public edge (200 via_upstream, 08:21:32) took the rule to firing at 08:22 (critical, summary "Jellyfin edge deny bypassed: GET /System/Info/Public"), and Alertmanager held it active on the `pushover` receiver. Reverted in `a5c3bee0a` (a parallel session committed the revert while it held staged work in the same checkout); live rules health ok without the match. A path-scoped Alertmanager silence covered the gap and was expired afterwards. Two of the three D10 alerts are now proven live; `JellyfinRemoteSignIn` waits for the next remote device sign-in.
 
 ## Client matrix (researched 2026-12-01)
 

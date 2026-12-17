@@ -410,5 +410,5 @@ Implements [[grafana-victorialogs-datasource]]; supersedes D13 of [[grafana-oper
 ## Update — 2026-12-17: jellyfin rules live
 
 - [change] `JellyfinEdgeDenyBypass` follows the narrowed deny set (b69a9ee1a): `clientlog` dropped, `system/configuration.*` checked for POST only. Parsed with `/vmalert-prod -rule=/dev/stdin -dryRun` in the pod; the expr returns nothing over 2h of VictoriaLogs ([[jellyfin-family-access]]).
-- [verified] `JellyfinLoginRateLimited` fired live at 2026-12-17 00:07 from a 429 burst through the public path. `JellyfinRemoteSignIn` and `JellyfinEdgeDenyBypass` are not replayed live yet.
+- [verified] `JellyfinLoginRateLimited` fired live at 2026-12-17 00:07 from a 429 burst through the public path. `JellyfinEdgeDenyBypass` fired live at 08:22 the same day (temporary match on `/System/Info/Public`, reverted in `a5c3bee0a`; Alertmanager routed it to the `pushover` receiver). `JellyfinRemoteSignIn` is not replayed live yet.
 - [observation] [verify-status] verified_at deliberately NOT bumped; only the jellyfin rule claims were verified 2026-12-17.
