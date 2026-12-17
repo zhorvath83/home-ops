@@ -1,11 +1,11 @@
 ---
 title: jellyfin-family-access
 type: roadmap
-permalink: docs/roadmap/jellyfin-family-access
+permalink: docs/progress/jellyfin-family-access
 topic: Expose Jellyfin to 2-3 family members over the public envoy-external path with
   Pocket ID SSO (Jellyfin SSO plugin) and Quick Connect, password login disabled for
   family accounts
-status: in-progress
+status: done
 priority: medium
 scope: 'Attach a separate, external-only media HTTPRoute to envoy-external (towonel
   path), install the be-nj Jellyfin 12 SSO plugin against Pocket ID with server-side
@@ -40,12 +40,14 @@ related_areas:
 - observability
 ---
 
+> Originally at `docs/roadmap/jellyfin-family-access`. Moved to `docs/progress/` upon completion per the project's "Fully implemented roadmap items → progress/" convention.
+
 # Jellyfin family access — public envoy-external + Pocket ID SSO + Quick Connect
 
 ## Metadata (observation-form, schema validation)
 
 - [topic] Expose Jellyfin to 2-3 family members via envoy-external with Pocket ID SSO and Quick Connect
-- [status] in-progress — Phases 0-4 done; Phase 3 live since 2026-12-16 (`552eb89fc`, narrowed in `b69a9ee1a`), mobile-data retest clean 2026-12-17, temporary admin API key revoked. Open (non-blocking): live replays of `JellyfinRemoteSignIn` and `JellyfinEdgeDenyBypass`, a remote transcoding session. Skipped by the owner: Tizen app test and a family account's first login. Phase 5 optional.
+- [status] done (2026-12-17) — Phases 0-4 delivered and live: Pocket ID client + be-nj SSO (provider `pocket-id`), Quick Connect as the only remote sign-in, public `media` route on envoy-external with edge denies and login rate limits, edge-log alerting; mobile-data test clean. Closed by the owner with these left open: live replays of `JellyfinRemoteSignIn` and `JellyfinEdgeDenyBypass`, a remote transcoding session, the Tizen app and a family account's first login (skipped). Phase 5 (Jellyfin-token extAuth gate) stays optional and unplanned.
 - [priority] medium
 - [researched_at] 2026-12-01
 - [decided_at] 2026-12-02
