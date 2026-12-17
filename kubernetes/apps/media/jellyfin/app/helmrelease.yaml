@@ -185,6 +185,14 @@ spec:
         path: /media
         globalMounts:
           - path: /media
+      # be-nj reads it as file:/run/secrets/sso/JELLYFIN_SSO_SECRET; a file, unlike env, is not inherited by ffmpeg.
+      sso-secret:
+        type: secret
+        name: jellyfin-secret
+        defaultMode: 0440
+        globalMounts:
+          - path: /run/secrets/sso
+            readOnly: true
       # JELLYFIN_CACHE_DIR=/cache also holds the transcode working directory.
       cache:
         type: emptyDir
