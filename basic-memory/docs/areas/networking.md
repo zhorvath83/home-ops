@@ -555,3 +555,9 @@ Executed from [[onprem-geoip-country-filter]] (roadmap), phases 0–5, directly 
 - [fact] The home router intercepts DNS on port 53 (UDP and TCP), also towards 1.1.1.1 and the Cloudflare authoritative servers; check public records over DoH (`cloudflare-dns.com/dns-query`, `dns.google/resolve`).
 - [finding] CrowdSec's local-deny whitelist covers only RBAC denies and `route_not_found`; a route filter's `direct_response` 403 counts for `crowdsecurity/http-probing`. A Moonfin client was banned for 4h right after signing in over mobile data (alert 1843): its startup mixes companion-plugin 404s (`/Moonfin/*`) with edge 403s. Fix: `/ClientLog` and `GET /System/Configuration` left open (b69a9ee1a); residual: `/Moonfin/*` 404s and `/Plugins/...` 403s still count. Probe a public host's denies paced ~11 s apart.
 - [observation] [verify-status] verified_at deliberately NOT bumped; only the claims above were verified 2026-12-16/17.
+
+## Update — 2026-12-17: remote access through a private tailnet (AD-028)
+
+- [change] The OpenWrt router is a Tailscale subnet router (`tag:router`) advertising 192.168.1.11/32 (tcp 6443, 50000), `ENVOY_INTERNAL_IP`/32 (tcp 443) and `K8S_GATEWAY_IP`/32 (udp/tcp 53); fw4 zone `tailscale` (input/forward REJECT) forwards only those. Policy file and split DNS (`PUBLIC_DOMAIN` → k8s-gateway) are OpenTofu in `provision/tailscale/`. Decision: [[AD-028-tailscale-remote-access]].
+- [fact] Sources reaching the cluster over the tailnet are SNATed to the router's LAN IP, so envoy-internal's RFC1918-only CNP needs no change; Envoy and the access log see 192.168.1.1 for them.
+- [fact] Verified 2026-12-17 from a mobile hotspot: direct tailnet path; kubectl and talosctl (by IP) work; `mon.${PUBLIC_DOMAIN}` resolves to envoy-internal and answers 302; kubelet 10250, envoy-internal 80 and the router's tailnet IP are blocked.
