@@ -249,3 +249,27 @@ tests:
       - eval_time: 15m
         alertname: HubblePolicyDeny
         exp_alerts: []
+  # (14) A colliding series that goes stale inside the 5m window (live 2026-12-12 07:06, ~90s on
+  # volsync-src-qbittorrent): the instant exclusion is empty after the stale marker while increase[5m]
+  # still sees the growth, so the exclusion must match over the window too.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-74b8c6ff5f-2v94g",source_ip="10.244.0.88",destination_namespace="downloads",destination_pod="volsync-src-qbittorrent-chkjn",destination_ip="10.244.0.63",traffic_direction="egress",protocol="UDP"}'
+        values: '_x6 0 36 36 stale'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts: []
+  # (15) The qbittorrent ICMP exclusion holds for a stale series the same way.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_ip="192.168.1.1",destination_namespace="downloads",destination_pod="qbittorrent-7766f98b48-8mtj2",destination_ip="10.244.0.19",traffic_direction="ingress",protocol="ICMPv4"}'
+        values: '_x6 0 2 2 stale'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts: []

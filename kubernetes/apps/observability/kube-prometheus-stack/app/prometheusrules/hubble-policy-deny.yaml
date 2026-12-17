@@ -17,7 +17,8 @@ spec:
         # towonel-agent (iroh/QUIC) probes the edge's own private candidate addresses, which overlap our pod CIDR and
         # can collide with a short-lived local pod's IP; only UDP to 10/8 is excluded — TCP or IPv6 still pages.
         # increase() sees no growth in a series first scraped above zero (a short-lived pod's first drops), so a
-        # series younger than 5m counts with its full value; exclusions match on existence (+ 0 drops __name__).
+        # series younger than 5m counts with its full value; exclusions match over the same 5m window, so a series
+        # that went stale inside it (increase still sees it) stays excluded.
         - record: hubble_policy_denied_increase5m
           expr: |
             sum without (container, endpoint, instance, job, namespace, node, pod, service) (
@@ -27,9 +28,9 @@ spec:
                 increase(hubble_drop_total{reason="POLICY_DENIED"}[5m])
               )
               unless
-              (hubble_drop_total{reason="POLICY_DENIED", destination_namespace="downloads", destination_pod=~"qbittorrent-.*", traffic_direction="ingress", protocol=~"ICMPv[46]"} + 0)
+              last_over_time(hubble_drop_total{reason="POLICY_DENIED", destination_namespace="downloads", destination_pod=~"qbittorrent-.*", traffic_direction="ingress", protocol=~"ICMPv[46]"}[5m])
               unless
-              (hubble_drop_total{reason="POLICY_DENIED", source_namespace="networking", source_pod=~"towonel-agent-.*", destination_ip=~"10\\..+", traffic_direction="egress", protocol="UDP"} + 0)
+              last_over_time(hubble_drop_total{reason="POLICY_DENIED", source_namespace="networking", source_pod=~"towonel-agent-.*", destination_ip=~"10\\..+", traffic_direction="egress", protocol="UDP"}[5m])
             )
         - alert: HubblePolicyDeny
           expr: |
