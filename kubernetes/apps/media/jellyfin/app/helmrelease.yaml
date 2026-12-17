@@ -47,9 +47,6 @@ spec:
               # .NET enforces FileShare with flock(), which is unreliable on the NFS media mount.
               DOTNET_SYSTEM_IO_DISABLEFILELOCKING: "true"
               JELLYFIN_PublishedServerUrl: "https://media.${PUBLIC_DOMAIN}"
-            envFrom:
-              - secretRef:
-                  name: jellyfin-secret
             securityContext:
               privileged: false
               allowPrivilegeEscalation: false
