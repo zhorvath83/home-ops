@@ -86,4 +86,4 @@ related_areas:
 - [done] 2026-12-17 P4: [[AD-028-tailscale-remote-access]] written; networking area update appended.
 - [done] 2026-12-17 talosctl by name off the LAN: new recipe `just talos hosts-entry` (idempotent, refuses a conflicting mapping, backs up /etc/hosts, needs sudo in a real terminal) pins `192.168.1.11 k8s-cp0 k8s-cp0.lan`; from the hotspot `talosctl version` and `talosctl health` pass.
 - [pending] Sysupgrade survival: by design (/etc/tailscale/ is a package conffile, the daily package list feeds the reinstall script); verify at the next `just openwrt upgrade` with `tailscale status` on the router.
-- [followup] Owner: delete the used single-use `router_auth_key` field from the 1Password Private/Tailscale item (the CLI cannot edit that item, it has an SSO field).
+- [done] 2026-12-17 The used single-use key was cleared from `op://Private/Tailscale/router_auth_key` (field kept empty: a future re-join pastes a fresh key there for `just openwrt tailscale-up`). The CLI cannot edit that item (SSO field), so it is edited by hand.
