@@ -273,3 +273,96 @@ tests:
       - eval_time: 10m
         alertname: HubblePolicyDeny
         exp_alerts: []
+  # === unless exclusion — towonel-agent's DNS fallback to its built-in public resolvers is deliberately silenced ===
+  # When CoreDNS answers SERVFAIL (live 2026-12-17 02:30, router reboot) the agent's resolver falls back to
+  # n0-dns-resolver's public list over UDP/TCP 53 and DoH 443; the CNP drops it. A non-towonel source to the same
+  # IPs still pages: (11).
+  # (16) UDP to 1.1.1.1 on an existing series: no recording sample, no alert.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-74b8c6ff5f-2v94g",source_ip="10.244.0.88",destination_ip="1.1.1.1",traffic_direction="egress",protocol="UDP"}'
+        values: '0x6 326x5'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts: []
+  # (17) TCP to 8.8.8.8 on a brand-new series (the live shape: first scraped already above zero).
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-74b8c6ff5f-2v94g",source_ip="10.244.0.88",destination_ip="8.8.8.8",traffic_direction="egress",protocol="TCP"}'
+        values: '_x6 138x4'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts: []
+  # (18) The rest of the IPv4 fallback list is silenced too.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-74b8c6ff5f-2v94g",source_ip="10.244.0.88",destination_ip="1.0.0.1",traffic_direction="egress",protocol="UDP"}'
+        values: '0x6 1x5'
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-74b8c6ff5f-2v94g",source_ip="10.244.0.88",destination_ip="8.8.4.4",traffic_direction="egress",protocol="UDP"}'
+        values: '0x6 1x5'
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-74b8c6ff5f-2v94g",source_ip="10.244.0.88",destination_ip="9.9.9.9",traffic_direction="egress",protocol="TCP"}'
+        values: '0x6 1x5'
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-74b8c6ff5f-2v94g",source_ip="10.244.0.88",destination_ip="149.112.112.112",traffic_direction="egress",protocol="UDP"}'
+        values: '0x6 1x5'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples: []
+  # (19) COUNTER-CASE: an address outside the list (1.1.1.10 also proves the match is anchored) MUST still page.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-74b8c6ff5f-2v94g",source_ip="10.244.0.88",destination_ip="1.1.1.10",traffic_direction="egress",protocol="UDP"}'
+        values: '0x6 1x5'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts:
+          - exp_labels:
+              alertname: HubblePolicyDeny
+              severity: critical
+              source_namespace: networking
+              source_pod: towonel-agent-74b8c6ff5f-2v94g
+              source_ip: 10.244.0.88
+              destination_ip: 1.1.1.10
+              traffic_direction: egress
+              protocol: UDP
+              reason: POLICY_DENIED
+            exp_annotations:
+              summary: Cilium policy denied a packet (Hubble)
+              description: |-
+                1 policy-denied drop(s) in 5m (egress) networking/towonel-agent-74b8c6ff5f-2v94g [10.244.0.88] -> / [1.1.1.10] (proto: UDP).
+                Flow log (VictoriaLogs): {kubernetes.container_name="cilium-agent"} flow.verdict:=DROPPED flow.IP.source:="10.244.0.88" flow.IP.destination:="1.1.1.10"
+  # (20) COUNTER-CASE: ICMP to a listed resolver MUST still page (the exclusion is TCP/UDP only).
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-74b8c6ff5f-2v94g",source_ip="10.244.0.88",destination_ip="1.1.1.1",traffic_direction="egress",protocol="ICMPv4"}'
+        values: '0x6 1x5'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts:
+          - exp_labels:
+              alertname: HubblePolicyDeny
+              severity: critical
+              source_namespace: networking
+              source_pod: towonel-agent-74b8c6ff5f-2v94g
+              source_ip: 10.244.0.88
+              destination_ip: 1.1.1.1
+              traffic_direction: egress
+              protocol: ICMPv4
+              reason: POLICY_DENIED
+            exp_annotations:
+              summary: Cilium policy denied a packet (Hubble)
+              description: |-
+                1 policy-denied drop(s) in 5m (egress) networking/towonel-agent-74b8c6ff5f-2v94g [10.244.0.88] -> / [1.1.1.1] (proto: ICMPv4).
+                Flow log (VictoriaLogs): {kubernetes.container_name="cilium-agent"} flow.verdict:=DROPPED flow.IP.source:="10.244.0.88" flow.IP.destination:="1.1.1.1"
