@@ -71,7 +71,7 @@ tags:
 
 PVC-level cluster backups are handled by VolSync + Kopia + OVH Object Storage. The platform side under `kubernetes/apps/volsync-system/` provides three sub-Kustomizations — `volsync` (the operator, depends on `snapshot-controller`), `volsync-maintenance` (the KopiaMaintenance CR + its ExternalSecret, depends on `onepassword-connect` + `volsync`), and `kopia` (the Kopia repository-server browser UI, depends on `onepassword-connect` + `volsync`). Operator and movers all use the **perfectra1n fork** image `ghcr.io/perfectra1n/volsync` across kopia/restic/rsync/rsync-tls/syncthing variants; `fullnameOverride: volsync` keeps upstream resource names so app components keep working.
 
-A cluster-wide MutatingAdmissionPolicy (`volsync-mover-jitter`) injects a `busybox` initContainer that sleeps 0-300s into every Job whose name starts with `volsync-src-` and whose `app.kubernetes.io/created-by` label is `volsync`, smoothing the herd-effect of the hourly schedules. PrometheusRules fire `VolSyncComponentAbsent` (target down 15m, critical) and `VolSyncVolumeOutOfSync` (any volume out of sync 15m, critical).
+A cluster-wide MutatingAdmissionPolicy (`volsync-mover-jitter`) injects a `busybox` initContainer that sleeps 0-300s into every Job whose name starts with `volsync-src-` and whose `app.kubernetes.io/created-by` label is `volsync`, smoothing the herd-effect of the hourly schedules. PrometheusRules fire `VolSyncComponentAbsent` (target down 15m, critical), `VolSyncVolumeOutOfSync` (a volume out of sync for 7h — i.e. ~8h of failed backups — critical) and `KopiaMaintenanceStale` (no maintenance completion in 12h, warning).
 
 Per-app wiring is a Kustomize **component** at `kubernetes/components/volsync/`, parameterized by the variables `${APP}`, `${VOLSYNC_*}`, and `${APP_UID/APP_GID}` (replaced by Flux's Kustomization `postBuild.substitute` at apply time). The component renders four resources: an ExternalSecret that emits a `${APP}-volsync-secret` carrying the Kopia repository URL + password + S3 credentials (pulled from 1P items `volsync-template` and `ovh`), a PVC `${APP}` whose `dataSourceRef` is the bootstrap RD, a ReplicationSource `${APP}` with a hardcoded hourly `trigger.schedule: "0 * * * *"` (there is NO `${VOLSYNC_SCHEDULE}` substitution variable anywhere in the repo), and a bootstrap ReplicationDestination `${APP}-bootstrap` rendered with `kustomize.toolkit.fluxcd.io/ssa: IfNotPresent` and trigger `manual: restore-once` — Flux applies it once at first reconcile and never re-templates it.
 
@@ -85,7 +85,7 @@ Operational flows are wrapped by `just volsync` recipes: `snapshot` and `snapsho
 - [component] kopia browser — HelmRelease using bjw-s app-template, image `ghcr.io/home-operations/kopia` (digest-pinned), runs read-only (`readOnlyRootFilesystem: true`, drops ALL caps), serves `--without-password` web UI on `${PUBLIC_DOMAIN}`-prefixed hostname via `envoy-internal` ONLY (LAN-internal; there is no `envoy-external` parentRef), persists `/config/repository.config` from `kopia-secret`, cache/logs/tmp on emptyDir (kubernetes/apps/volsync-system/kopia/app/helmrelease.yaml)
 - [component] kopia ExternalSecret — emits Secret `kopia-secret` with both `KOPIA_PASSWORD` env and a templated `repository.config` JSON pointing at the same OVH S3 bucket with `enableActions: false`; pulls from 1P items `volsync-template` and `ovh` (kubernetes/apps/volsync-system/kopia/app/externalsecret.yaml)
 - [component] cluster-wide jitter MutatingAdmissionPolicy — `volsync-mover-jitter` matches `batch/v1` Jobs on CREATE/UPDATE where `metadata.name` starts with `volsync-src-` AND label `app.kubernetes.io/created-by == "volsync"`, injects a `busybox` initContainer that runs `sleep \$(shuf -i 0-300 -n 1)`; binding is via `MutatingAdmissionPolicyBinding` of the same name, `failurePolicy: Fail`, `reinvocationPolicy: IfNeeded` (kubernetes/apps/volsync-system/volsync/app/mutatingadmissionpolicy.yaml)
-- [component] PrometheusRule — group `volsync.rules` with alerts `VolSyncComponentAbsent` (target down 15m, critical) and `VolSyncVolumeOutOfSync` (`volsync_volume_out_of_sync == 1` for 15m, critical) (kubernetes/apps/volsync-system/volsync/app/prometheusrule.yaml)
+- [component] PrometheusRule — group `volsync.rules` with alerts `VolSyncComponentAbsent` (target down 15m, critical), `VolSyncVolumeOutOfSync` (`volsync_volume_out_of_sync == 1` for 7h, critical) and `KopiaMaintenanceStale` (no `kopia-daily-maintenance` Job completion in 12h, for 30m, warning); promtool-tested by the sibling `prometheusrule_test.yaml` (kubernetes/apps/volsync-system/volsync/app/prometheusrule.yaml)
 - [component] Per-app component — `kubernetes/components/volsync/` is a Kustomize `Component` with four resources: externalsecret, pvc, replicationsource, replicationdestination
 - [component] Per-app ExternalSecret — emits `${APP}-volsync-secret` with keys `KOPIA_REPOSITORY=s3://{KOPIA_S3_BUCKET}`, `KOPIA_PASSWORD`, AWS S3 creds (pulled from 1P `volsync-template` + `ovh`), refresh 12h (components/volsync/externalsecret.yaml)
 - [component] Per-app ReplicationSource — name `${APP}`, hardcoded schedule `"0 * * * *"` (hourly; NO `${VOLSYNC_SCHEDULE}` variable exists), Kopia mover with `copyMethod: Snapshot`, `compression: zstd-fastest`, `parallelism: 2`, cacheCapacity 1Gi on `democratic-csi-local-hostpath`, mover security context `runAsUser/Group/fsGroup = ${APP_UID/GID:=10001}`, retain hourly=24 daily=7 weekly=2 monthly=1 (components/volsync/replicationsource.yaml)
@@ -106,7 +106,7 @@ Operational flows are wrapped by `just volsync` recipes: `snapshot` and `snapsho
 - [claim] "VolSync runs the `perfectra1n/volsync` fork across all mover variants (kopia/restic/rclone/rsync/rsync-tls/syncthing), with `fullnameOverride: volsync` to keep upstream resource names" (evidence: repo, ref: kubernetes/apps/volsync-system/volsync/app/helmrelease.yaml:13-22, verified: 2026-05-19)
 - [claim] "The VolSync platform is split into three sub-Kustomizations under `kubernetes/apps/volsync-system/kustomization.yaml`: `volsync` (operator, depends on snapshot-controller), `kopia` (browser UI, depends on onepassword-connect + volsync), and `volsync-maintenance` (depends on onepassword-connect + volsync)" (evidence: repo, ref: kubernetes/apps/volsync-system/kustomization.yaml + volsync/ks.yaml + kopia/ks.yaml, verified: 2026-05-19)
 - [claim] "A cluster-wide `MutatingAdmissionPolicy/volsync-mover-jitter` injects a busybox initContainer running `sleep \$(shuf -i 0-300 -n 1)` into every `batch/v1` Job whose name starts with `volsync-src-` and label `app.kubernetes.io/created-by == volsync`. `failurePolicy: Fail`, `reinvocationPolicy: IfNeeded`" (evidence: repo, ref: kubernetes/apps/volsync-system/volsync/app/mutatingadmissionpolicy.yaml, verified: 2026-05-19)
-- [claim] "The cluster has exactly two VolSync PrometheusRule alerts: `VolSyncComponentAbsent` (job=volsync-metrics absent for 15m) and `VolSyncVolumeOutOfSync` (`volsync_volume_out_of_sync == 1` for 15m); both critical" (evidence: repo, ref: kubernetes/apps/volsync-system/volsync/app/prometheusrule.yaml, verified: 2026-05-19)
+- [claim] "The `volsync.rules` group has exactly three alerts: `VolSyncComponentAbsent` (job=volsync-metrics absent for 15m, critical), `VolSyncVolumeOutOfSync` (`volsync_volume_out_of_sync == 1` for 7h, critical) and `KopiaMaintenanceStale` (warning). There is no `VolSyncMissedInterval` alert" (evidence: repo, ref: kubernetes/apps/volsync-system/volsync/app/prometheusrule.yaml:11-40, verified: 2026-12-18)
 - [claim] "Kopia repository server runs as the browser UI only — `enableActions: false` in `repository.config`, `--without-password` for the web UI, read-only root filesystem, drops all caps, runs as UID/GID 2000. Exposed via Gateway API on a `${PUBLIC_DOMAIN}`-prefixed hostname from `envoy-internal` only (LAN-internal; no `envoy-external` parent)" (evidence: repo, ref: kubernetes/apps/volsync-system/kopia/app/helmrelease.yaml:13-97 + externalsecret.yaml:28-33, verified: 2026-05-19)
 - [claim] "KopiaMaintenance `kopia-daily-maintenance` runs every 6 hours at `30 */6 * * *` (4 runs/day — the CR name still says "daily") against repository alias `volsync-secret` (the maintenance ExternalSecret target name)" (evidence: repo, ref: kubernetes/apps/volsync-system/volsync/maintenance/kopiamaintenance.yaml + externalsecret.yaml, verified: 2026-05-19)
 - [claim] "Per-app wiring is the Kustomize `Component` at `kubernetes/components/volsync/` — four resources rendered from `${APP}`/`${VOLSYNC_*}` substitution variables: `${APP}-volsync` ExternalSecret, PVC `${VOLSYNC_CLAIM:=${APP}}`, ReplicationSource `${APP}`, ReplicationDestination `${APP}-bootstrap`" (evidence: repo, ref: kubernetes/components/volsync/kustomization.yaml + the four resource files, verified: 2026-05-19)
@@ -180,3 +180,27 @@ still existed; 6 were added.
 - [correction] The mover-variant list omitted `rclone`; the `*image` anchor covers six variants.
 - [correction] The body Metadata `[verified_at]` (2026-05-19) disagreed with the frontmatter
   (2026-05-22). Both now read 2026-08-03.
+
+## Update 2026-12-18 — backup alert debounced to 8h, MissedInterval removed
+
+Scope: the alerting section only; the rest of the note was not re-verified in this pass, so
+`verified_at` stays 2026-08-03.
+
+- [change] `VolSyncVolumeOutOfSync` `for: 15m` → `for: 7h`, and `VolSyncMissedInterval`
+  (`increase(volsync_missed_intervals_total[1h]) > 0`, warning) was deleted. Trigger: a ~1h
+  network outage on 2026-12-18 made 11 hourly syncs run 45m–1h50m; every one paged once a single
+  slot was missed (prometheusrule.yaml:19-30).
+- [fact] Upstream semantics (backube/volsync `internal/controller/statemachine/machine.go`):
+  `pastScheduleDeadline` = `schedule.Next(schedule.Next(lastCompleted)) < now`. The
+  `out_of_sync` gauge goes to 1 on the first missed slot and back to 0 when any sync completes.
+  With the hourly schedule, 1 slot of lag + `for: 7h` ≈ 8h of failed backups before paging; a
+  completed sync resets the timer.
+- [fact] `volsync_missed_intervals_total` is incremented at the sync-completion transition,
+  "ideally" once — measured 2026-12-18: one late sync bumped maintainerr 1→4 and paperless 1→2.
+  The counter is not a reliable per-slot count, so no threshold on it was kept.
+- [evidence] Prometheus 14d look-back (2026-12-18): today's blip held `out_of_sync=1` for ~35–46
+  min per app (would not page now); a 2026-12-15 incident held it ~14h on every app (still pages,
+  after ~7h of the flag being set).
+- [test] `prometheusrule_test.yaml` covers the 7h boundary (pending at 419m, firing at 421m), the
+  0 / 2 no-fire values, and a reset case (45m late sync, completion, new run shorter than 7h).
+  `just k8s test-prom-rules` passes; mutation check with `for: 15m` fails it.
