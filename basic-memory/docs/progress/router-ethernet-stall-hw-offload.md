@@ -78,4 +78,4 @@ related_areas:
 
 - [open] Commit firewall-offload.uci.j2 (owner deferred the commit).
 - [open] Alerting gap: during this failure class the syslog stream and Pushover both go through the dead router, so OpenWrtPPPoEDiscoveryFailing cannot fire; only a router-local watchdog or an out-of-band notifier would cover it.
-- [open] [[openwrt-syslog-to-victorialogs]] links [[router-reachability-probes]], which does not exist as a note (dangling relation).
+- [resolved] 2026-12-18 [[openwrt-syslog-to-victorialogs]] linked a router-reachability-probes note that never existed (not in git history either); both links now point to this note.
