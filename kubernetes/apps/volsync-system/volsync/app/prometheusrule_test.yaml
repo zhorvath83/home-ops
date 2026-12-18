@@ -4,9 +4,9 @@
 # VolSyncVolumeOutOfSync. ComponentAbsent is bare `absent(up{job="volsync-metrics"})` — no
 # `up == 0` branch, so it fires only when the series vanishes (an up==0 scrape failure is a
 # present series and must NOT fire). VolumeOutOfSync is `== 1` strict equality, so the
-# boundary pair is 1 fire / 0 no-fire / 2 no-fire (2 proves it is ==, not >=). Both for:15m,
-# so every fire case evals past 15m (eval at 16m). exp_annotations asserted so the
-# $labels.obj_namespace/obj_name template is exercised.
+# boundary pair is 1 fire / 0 no-fire / 2 no-fire (2 proves it is ==, not >=). ComponentAbsent
+# is for:15m (eval at 16m); VolumeOutOfSync is for:7h (eval at 421m, ~8h of failed backups).
+# exp_annotations asserted so the $labels.obj_namespace/obj_name template is exercised.
 # Run via `just k8s test-prom-rules` (recipe copies this test + .extracted_prometheus_rules.yaml into a temp dir).
 rule_files:
   - ./.extracted_prometheus_rules.yaml
@@ -46,14 +46,17 @@ tests:
         alertname: VolSyncComponentAbsent
         exp_alerts: []
   # === VolSyncVolumeOutOfSync ===
-  # (d) Fire: out_of_sync == 1 (boundary low). exp_labels carry obj_namespace + obj_name;
-  # summary renders them via $labels.
+  # (d) Fire: out_of_sync == 1 held past for:7h (eval 421m); at 419m it is still only pending.
+  # exp_labels carry obj_namespace + obj_name; summary renders them via $labels.
   - interval: 1m
     input_series:
       - series: 'volsync_volume_out_of_sync{obj_namespace="backup",obj_name="paperless"}'
-        values: '1x17'
+        values: '1x430'
     alert_rule_test:
-      - eval_time: 16m
+      - eval_time: 419m
+        alertname: VolSyncVolumeOutOfSync
+        exp_alerts: []
+      - eval_time: 421m
         alertname: VolSyncVolumeOutOfSync
         exp_alerts:
           - exp_labels:
@@ -67,63 +70,29 @@ tests:
   - interval: 1m
     input_series:
       - series: 'volsync_volume_out_of_sync{obj_namespace="backup",obj_name="paperless"}'
-        values: '0x17'
+        values: '0x430'
     alert_rule_test:
-      - eval_time: 16m
+      - eval_time: 421m
         alertname: VolSyncVolumeOutOfSync
         exp_alerts: []
   # (f) No-fire: out_of_sync == 2 — proves the alert is == 1, not >= 1.
   - interval: 1m
     input_series:
       - series: 'volsync_volume_out_of_sync{obj_namespace="backup",obj_name="paperless"}'
-        values: '2x17'
+        values: '2x430'
     alert_rule_test:
-      - eval_time: 16m
+      - eval_time: 421m
         alertname: VolSyncVolumeOutOfSync
         exp_alerts: []
-  # === VolSyncMissedInterval ===
-  # expr: increase(volsync_missed_intervals_total[1h]) > 0, for:15m. volsync_missed_intervals_total
-  # is a COUNTER, so increase() is correct (NOT delta — that is the TSDB gauge's rule). The > 0
-  # threshold is robust to increase()'s range-extrapolation: any positive increment fires, and a
-  # flat counter (zero or steady non-zero) extrapolates to 0 and does not. Identity labels are
-  # obj_name/obj_namespace (NOT name — see roadmap correction #2); summary renders them via
-  # $labels. Every fire case evals past for:15m.
-  # (g) Fire: counter increments 0->1 at t=1 (`0x1 1x20`); increase[1h] > 0 from t=1, holds, fires
-  # after for:15m at 16m, eval at 20m -> firing.
+  # (g) No-fire: a late sync completes after 45m (network blip) and resets the for-timer; the
+  # second out-of-sync run (from 51m) is shorter than 7h at eval time.
   - interval: 1m
     input_series:
-      - series: 'volsync_missed_intervals_total{obj_namespace="backup",obj_name="paperless"}'
-        values: '0x1 1x20'
+      - series: 'volsync_volume_out_of_sync{obj_namespace="backup",obj_name="paperless"}'
+        values: '1x45 0x5 1x380'
     alert_rule_test:
-      - eval_time: 20m
-        alertname: VolSyncMissedInterval
-        exp_alerts:
-          - exp_labels:
-              alertname: VolSyncMissedInterval
-              severity: warning
-              obj_namespace: backup
-              obj_name: paperless
-            exp_annotations:
-              summary: backup/paperless missed a scheduled sync interval.
-  # (h) No-fire: counter flat at 0 — no increment, increase[1h] == 0.
-  - interval: 1m
-    input_series:
-      - series: 'volsync_missed_intervals_total{obj_namespace="backup",obj_name="paperless"}'
-        values: '0x21'
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: VolSyncMissedInterval
-        exp_alerts: []
-  # (i) No-fire: counter flat at a steady 5 (a backlog, but NOT growing) — increase[1h] == 0 even
-  # though the absolute value is non-zero. Proves the alert is increase>0, not a threshold on the
-  # absolute missed-interval count.
-  - interval: 1m
-    input_series:
-      - series: 'volsync_missed_intervals_total{obj_namespace="backup",obj_name="paperless"}'
-        values: '5x21'
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: VolSyncMissedInterval
+      - eval_time: 421m
+        alertname: VolSyncVolumeOutOfSync
         exp_alerts: []
   # === KopiaMaintenanceStale ===
   # expr: time() - max(max_over_time(kube_job_status_completion_time{ns=volsync-system,
@@ -133,7 +102,7 @@ tests:
   # (rising) value and time() - value = fixed age. The outer max() drops ALL labels, so the alert
   # carries only alertname + severity (no $labels in the summary — intentional). eval 31m past
   # the 30m for.
-  # (j) Fire: completion age held at 43201s (> 43200) for the whole 30m for-window.
+  # (h) Fire: completion age held at 43201s (> 43200) for the whole 30m for-window.
   - interval: 1m
     input_series:
       - series: 'kube_job_status_completion_time{namespace="volsync-system",job_name="kopia-maint-kopia-daily-maintenance-f1cb754f15a67036-29780310"}'
@@ -148,7 +117,7 @@ tests:
             exp_annotations:
               summary: "Kopia maintenance kopia-daily-maintenance has not completed in over 12h"
               description: "No KopiaMaintenance kopia-daily-maintenance Job has completed in volsync-system in the last 12h (2 of its 4 scheduled 6-hourly runs missed). Compaction/GC may have stopped — slow backup-integrity risk. VolSync sync alerts cover sync, not maintenance."
-  # (k) No-fire boundary: completion age held at exactly 43200s — `> 43200` is strict, 43200 does not fire.
+  # (i) No-fire boundary: completion age held at exactly 43200s — `> 43200` is strict, 43200 does not fire.
   - interval: 1m
     input_series:
       - series: 'kube_job_status_completion_time{namespace="volsync-system",job_name="kopia-maint-kopia-daily-maintenance-f1cb754f15a67036-29780310"}'
@@ -157,7 +126,7 @@ tests:
       - eval_time: 31m
         alertname: KopiaMaintenanceStale
         exp_alerts: []
-  # (l) No-fire absent: no completion-time series (maintenance never ran / fresh install) —
+  # (j) No-fire absent: no completion-time series (maintenance never ran / fresh install) —
   # max_over_time is empty, the expr is empty, no alert.
   - interval: 1m
     input_series: []
