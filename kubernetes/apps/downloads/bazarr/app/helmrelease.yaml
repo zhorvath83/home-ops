@@ -54,7 +54,7 @@ spec:
           app:
             image:
               repository: ghcr.io/home-operations/bazarr
-              tag: 1.6.2@sha256:72ac189c89fc3f5bbd85492dd19ba1a1d49f94c0ce7c373bdf8b01374e373488
+              tag: 1.6.3@sha256:71b94214354e87fc31c9dbfa1b83368a05e8b37fff67dfd7cd451de446337d14
             probes:
               liveness:
                 enabled: true
