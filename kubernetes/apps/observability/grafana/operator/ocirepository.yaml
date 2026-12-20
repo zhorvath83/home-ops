@@ -10,5 +10,6 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 5.26.0
+    # Held at 5.25.0: 5.26.0 flips the plugin env var and restarts Grafana (grafana-operator#3058).
+    tag: 5.25.0
   url: oci://ghcr.io/grafana/helm-charts/grafana-operator
