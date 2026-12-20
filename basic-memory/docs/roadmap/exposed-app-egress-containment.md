@@ -9,7 +9,9 @@ priority: high
 scope: Put egress.home.arpa/custom-egress on pocket-id, mealie, echo-server and wallos
   so a compromised internet-reachable pod no longer reaches every pod, the node and
   the kube-apiserver; grant back only the named peers each one uses (the OIDC hairpin
-  via allow-gateways). Also drop wallos' stale allow-gateway-external grant.
+  via allow-gateways). Also drop the stale allow-gateway-external grant on wallos
+  and actual, and add a three-layer drift guard (static pre-commit, rendered CI, runtime
+  alert) so the invariant cannot regress.
 rationale: These four are the only allow-gateway-external pods still on the allow-cluster-egress
   baseline (live show-cnp-matrix 2026-12-20, e:cluster set). The exposed tier is where
   an attacker lands first; closing its lateral path is the risk-proportionate slice
@@ -33,7 +35,7 @@ options:
 - [status] proposed
 - [priority] high
 - [created] 2026-12-20 - out of the independent network-policy review of 2026-12-18
-- [effort] S - one session, four app commits plus a docs commit
+- [effort] M - the flip is one session (five app commits plus a docs commit); the drift guard is one or two more
 
 ## Why
 
@@ -50,6 +52,7 @@ options:
 | wallos | none - envoy-internal only since 6aaf7bab2 (2026-07-28) | LAN/Tailscale only | cluster + world | medium - not internet-reachable, but its label still claims it is |
 
 - [problem] wallos keeps `ingress.home.arpa/allow-gateway-external` (kubernetes/apps/selfhosted/wallos/app/helmrelease.yaml:18) although commit 6aaf7bab2 removed its envoy-external parentRef. A stale grant: harmless today, wrong the day someone reads the labels as truth.
+- [problem] actual has the same stale grant: `ingress.home.arpa/allow-gateway-external` at kubernetes/apps/selfhosted/actual/app/helmrelease.yaml:20, but its only route has been envoy-internal since 47bb69321 (2026-08-05). Found 2026-12-20 by the static guard prototype (Phase 4). actual already carries custom-egress, so only the label goes.
 - [resolves] The "adjacent finding" in [[egress-fqdn-allowlisting]] (mealie and wallos OIDC discovery without allow-gateways): today their server-side discovery to idm reaches envoy through the cluster baseline (split DNS -> envoy-internal VIP, translated to the envoy pod). After custom-egress they need `allow-gateways`, exactly as actual and paperless carry it (kubernetes/apps/security/CLAUDE.md, trust chain section).
 
 ## Target state
@@ -60,10 +63,11 @@ options:
 | pocket-id | + custom-egress | DNS + chart CNP (MaxMind, SMTP2GO); no in-cluster peer |
 | mealie | + custom-egress, + allow-gateways | DNS + world (recipe scraping, Mistral) + envoy :10443 hairpin |
 | wallos | + custom-egress, + allow-gateways, - allow-gateway-external | DNS + world + envoy :10443 hairpin |
+| actual | - allow-gateway-external | unchanged (already custom-egress + allow-gateways) |
 
 - [rule] No new label, no new CCNP, no AD-023 revision: every grant above exists today.
 - [rule] mealie and wallos keep `allow-world`: mealie scrapes user-supplied URLs, wallos' providers are UI-owned. Narrowing world egress stays with [[egress-fqdn-allowlisting]].
-- [rule] Ingress is unchanged except the wallos label removal.
+- [rule] Ingress is unchanged except the wallos and actual label removals.
 
 ## Phases
 
@@ -77,12 +81,36 @@ options:
 2. pocket-id - highest value. Its only expected peers are already in the chart CNP. A failure breaks every login, so do it in a window where the LAN path to the admin UI is not needed, and verify immediately.
 3. mealie - add custom-egress and allow-gateways together, in the same commit.
 4. wallos - add custom-egress and allow-gateways, remove allow-gateway-external.
-5. Update each pod's AD-023 vocabulary comment so it states the new grants.
+5. actual - remove allow-gateway-external.
+6. Update each pod's AD-023 vocabulary comment so it states the new grants.
 
 ### Phase 3 - Docs
 1. BM docs/areas/networking and docs/areas/k8s-workloads: record that every allow-gateway-external pod is on custom-egress.
 2. [[network-policy-label-vocabulary]] Phase 2 table: these four get no `to-cluster`.
 3. [[egress-fqdn-allowlisting]]: mark its adjacent finding resolved.
+
+### Phase 4 - Drift guard
+
+Two invariants, checked in three layers:
+
+- [rule] I1 - a pod labelled `ingress.home.arpa/allow-gateway-external` also carries `egress.home.arpa/custom-egress`.
+- [rule] I2 - a pod labelled `ingress.home.arpa/allow-gateway-external` is the backend of an envoy-external HTTPRoute (catches the wallos/actual drift).
+- [rule] Exemptions live in a list with `reason` and `control`; a known gap is `temporary: true` with a `tracking` permalink - the provision/pocket-id/clients.yaml `exempt` pattern. Empty after Phase 2.
+
+| Layer | When | Covers | Cannot see |
+|---|---|---|---|
+| L1 static (pre-commit) | every commit touching `^kubernetes/.*\.ya?ml$` | app-template HelmReleases: `defaultPodOptions.labels` + `controllers.*.pod.labels`; routes in `values.route` and in sibling HTTPRoute files of the app directory | non-HelmRelease carriers (the Grafana CR), non-app-template chart podLabels, labels lost in a chart upgrade |
+| L2 rendered (GitHub Actions) | PR and push to main on `kubernetes/**` | the full render: HTTPRoute -> Service selector -> pod template labels, every chart | out-of-band objects |
+| L3 runtime (PrometheusRule) | continuous | live pods: operator-generated pods, manual applies, a forgotten break-glass | - |
+
+1. L1: bash + yq + jq script with fixture tests, a pre-commit hook beside `pocket-id-route-guard`. Offline and deterministic.
+2. L2: reuse the Route Auth Guard rendered job's `flate build all` (widen `--only-kinds` with Service, Deployment, StatefulSet, DaemonSet, CronJob, Job) or a sibling workflow. On Renovate PRs it gates the merge; on direct pushes to main it is post-hoc, which is why L1 exists.
+3. L3: add the two labels to kube-state-metrics `metricLabelsAllowlist` for pods (not set today, kube-prometheus-stack/app/helmrelease.yaml:210), then an alert on `kube_pod_labels` with the external label and no custom-egress, with a promtool test.
+4. Enable L1 after Phase 2, or earlier with the four apps as temporary exemptions.
+
+- [decision] OPEN - where the L1/L2 scripts live: not provision/pocket-id/ (auth guard), not the Flux netpols directory.
+- [observation] 2026-12-20 measurements, flate 0.8.2 on the workstation, outside the sandbox. Full `flate build all` limited to workload kinds: 5.3 s cold, 1-3 s warm, but 19-27 OCI charts failed on every run. With a dead proxy and a warm `--cache-dir`, nothing rendered: flate resolves chart tags against the registry on every run, and the cache does not replace that. `--base HEAD` (changed-only): about 12 s, also network-bound. ghcr.io refused 3 of 8 direct connections from the workstation (curl, same window). A rendered pre-commit would fail or silently skip for network reasons, so the rendered check stays in CI.
+- [observation] 2026-12-20 static prototype (yq + jq over every HelmRelease): 0.13 s. I1 flagged exactly pocket-id, mealie, echo-server and wallos. I2 flagged wallos and actual (real), plus sure and pocket-id (false positives: their route lives in a sibling httproute.yaml, which the script must read).
 
 ## Acceptance criteria
 
@@ -90,7 +118,10 @@ options:
 - [criterion] AC2 Negative check from mealie (the image has python): a TCP connect to prometheus-operated :9090 and to the kube-apiserver is DROPPED (Hubble verdict). For pocket-id, which is distroless, AC1 plus the Hubble verdicts are the check.
 - [criterion] AC3 Functional: OIDC login works on mealie and wallos after a fresh pod restart; a pocket-id login plus a test email succeeds; a mealie URL import and an AI parse succeed; echo answers through the gateway.
 - [criterion] AC4 A day after the last flip, there is no HubblePolicyDeny alert for these four apps caused by legitimate traffic.
-- [criterion] AC5 wallos shows `i:gateway-internal` only.
+- [criterion] AC5 wallos and actual show `i:gateway-internal` only.
+- [criterion] AC6 The L1 hook passes on the tree with an empty exemption list, and fails on a fixture that adds allow-gateway-external without custom-egress, and on one that keeps the label without an envoy-external route.
+- [criterion] AC7 The L2 CI job fails on the same two cases expressed through a non-app-template carrier (a chart podLabels value or a raw manifest).
+- [criterion] AC8 promtool test for the runtime rule: fires on a kube_pod_labels series with the external label and no custom-egress; silent otherwise.
 
 ## Risks and rollback
 
@@ -101,7 +132,6 @@ options:
 
 ## Out of scope - follow-ups
 
-- [followup] A drift guard: fail CI when a HelmRelease with an envoy-external parentRef or an allow-gateway-external label lacks custom-egress, so the next exposed app cannot regress silently. It needs its own decision: where it lives (beside the route auth guard or as a standalone pre-commit check).
 - [followup] wallos runs as root (runAsUser 0), with capabilities not dropped and a writable rootfs (helmrelease.yaml:21-79). A separate hardening item.
 - [followup] Narrowing world egress for mealie and wallos stays in [[egress-fqdn-allowlisting]] (mealie: documented exception; wallos: deferred).
 
