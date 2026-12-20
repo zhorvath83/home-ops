@@ -29,7 +29,7 @@ related_areas:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Silent stall of the router's wired Ethernet data plane (eth0 LAN switch uplink + eth1 WAN), mitigated by turning off hardware flow offloading
-- [status] monitoring — mitigation live on the router since 2026-12-18 (just openwrt apply by the owner; plan reports "Router matches the declared config."). Template not committed yet (owner decision 2026-12-18).
+- [status] monitoring — mitigation live on the router since 2026-12-18 (just openwrt apply by the owner; plan reports "Router matches the declared config."); template committed in 90e78d2a6.
 - [priority] high
 - [created] 2026-12-18
 - [relates_to] [[openwrt-syslog-to-victorialogs]]
@@ -76,6 +76,6 @@ related_areas:
 
 ## Follow-ups
 
-- [open] Commit firewall-offload.uci.j2 (owner deferred the commit).
+- [resolved] 2026-12-18 firewall-offload.uci.j2 committed and pushed (90e78d2a6).
 - [open] Alerting gap: during this failure class the syslog stream and Pushover both go through the dead router, so OpenWrtPPPoEDiscoveryFailing cannot fire; only a router-local watchdog or an out-of-band notifier would cover it.
 - [resolved] 2026-12-18 [[openwrt-syslog-to-victorialogs]] linked a router-reachability-probes note that never existed (not in git history either); both links now point to this note.
