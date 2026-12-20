@@ -366,3 +366,86 @@ tests:
               description: |-
                 1 policy-denied drop(s) in 5m (egress) networking/towonel-agent-74b8c6ff5f-2v94g [10.244.0.88] -> / [1.1.1.1] (proto: ICMPv4).
                 Flow log (VictoriaLogs): {kubernetes.container_name="cilium-agent"} flow.verdict:=DROPPED flow.IP.source:="10.244.0.88" flow.IP.destination:="1.1.1.1"
+  # === unless exclusion — ICMP from any pod to CoreDNS is deliberately silenced ===
+  # A DNS reply that lands after the client closed its UDP socket makes the client kernel answer with ICMP port
+  # unreachable (type 3/3) to the CoreDNS IP; the DNS CCNP allows only port 53, so it drops. Any source, no page.
+  # (21) towonel-agent on an existing series (live 2026-12-18 05:06: 4 drops).
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-74b8c6ff5f-2v94g",source_workload="towonel-agent",source_ip="10.244.0.88",destination_namespace="kube-system",destination_pod="coredns-849ccbf468-ckttw",destination_workload="coredns",destination_ip="10.244.0.76",traffic_direction="egress",protocol="ICMPv4"}'
+        values: '0x6 4x5'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts: []
+  # (22) A short-lived CronJob pod (live 2026-12-15 03:00: crowdsec-blocklist-import, 72 drops) on a brand-new
+  # series first scraped above zero, plus the ICMPv6 form of the same flow.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="crowdsec",source_pod="crowdsec-blocklist-import-29955060-n6vqp",source_workload="crowdsec-blocklist-import",source_ip="10.244.0.140",destination_namespace="kube-system",destination_pod="coredns-849ccbf468-ckttw",destination_workload="coredns",destination_ip="10.244.0.76",traffic_direction="egress",protocol="ICMPv4"}'
+        values: '_x6 72x4'
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="crowdsec",source_pod="crowdsec-blocklist-import-29955060-n6vqp",source_workload="crowdsec-blocklist-import",source_ip="fd00::8c",destination_namespace="kube-system",destination_pod="coredns-849ccbf468-ckttw",destination_workload="coredns",destination_ip="fd00::4c",traffic_direction="egress",protocol="ICMPv6"}'
+        values: '0x6 2x5'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts: []
+  # (23) COUNTER-CASE: UDP to CoreDNS (a non-53 port) MUST still page — the exclusion is ICMP-only. A non-towonel
+  # source, so the towonel UDP-to-10/8 exclusion cannot mask the result.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="media",source_pod="jellyfin-f86c7d798-nzfvx",source_workload="jellyfin",source_ip="10.244.0.243",destination_namespace="kube-system",destination_pod="coredns-849ccbf468-ckttw",destination_workload="coredns",destination_ip="10.244.0.76",traffic_direction="egress",protocol="UDP"}'
+        values: '0x6 1x5'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts:
+          - exp_labels:
+              alertname: HubblePolicyDeny
+              severity: critical
+              source_namespace: media
+              source_pod: jellyfin-f86c7d798-nzfvx
+              source_workload: jellyfin
+              source_ip: 10.244.0.243
+              destination_namespace: kube-system
+              destination_pod: coredns-849ccbf468-ckttw
+              destination_workload: coredns
+              destination_ip: 10.244.0.76
+              traffic_direction: egress
+              protocol: UDP
+              reason: POLICY_DENIED
+            exp_annotations:
+              summary: Cilium policy denied a packet (Hubble)
+              description: |-
+                1 policy-denied drop(s) in 5m (egress) media/jellyfin-f86c7d798-nzfvx [10.244.0.243] -> kube-system/coredns-849ccbf468-ckttw [10.244.0.76] (proto: UDP).
+                Flow log (VictoriaLogs): {kubernetes.container_name="cilium-agent"} flow.verdict:=DROPPED flow.IP.source:="10.244.0.243" flow.IP.destination:="10.244.0.76"
+  # (24) COUNTER-CASE: ICMP to another kube-system workload MUST still page — the exclusion is CoreDNS-only.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="media",source_pod="jellyfin-f86c7d798-nzfvx",source_workload="jellyfin",source_ip="10.244.0.243",destination_namespace="kube-system",destination_pod="hubble-relay-6db6484b88-bhcnz",destination_workload="hubble-relay",destination_ip="10.244.0.149",traffic_direction="egress",protocol="ICMPv4"}'
+        values: '0x6 1x5'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples:
+          - labels: 'hubble_policy_denied_increase5m{source_namespace="media",source_pod="jellyfin-f86c7d798-nzfvx",source_workload="jellyfin",source_ip="10.244.0.243",destination_namespace="kube-system",destination_pod="hubble-relay-6db6484b88-bhcnz",destination_workload="hubble-relay",destination_ip="10.244.0.149",traffic_direction="egress",protocol="ICMPv4",reason="POLICY_DENIED"}'
+            value: 1
+  # (25) COUNTER-CASE: ICMP ingress to CoreDNS MUST still page — only the client-side egress drop is expected.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_ip="192.168.1.1",destination_namespace="kube-system",destination_pod="coredns-849ccbf468-ckttw",destination_workload="coredns",destination_ip="10.244.0.76",traffic_direction="ingress",protocol="ICMPv4"}'
+        values: '0x6 1x5'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples:
+          - labels: 'hubble_policy_denied_increase5m{source_ip="192.168.1.1",destination_namespace="kube-system",destination_pod="coredns-849ccbf468-ckttw",destination_workload="coredns",destination_ip="10.244.0.76",traffic_direction="ingress",protocol="ICMPv4",reason="POLICY_DENIED"}'
+            value: 1

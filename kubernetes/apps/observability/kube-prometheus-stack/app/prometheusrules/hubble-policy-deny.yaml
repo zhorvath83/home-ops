@@ -18,6 +18,8 @@ spec:
         # can collide with a short-lived local pod's IP; only UDP to 10/8 is excluded — TCP or IPv6 still pages.
         # Its resolver (n0-dns-resolver) falls back to a built-in public resolver list when CoreDNS fails; the CNP drops
         # that, so only TCP/UDP from the agent to exactly those IPv4 addresses is muted.
+        # A DNS reply landing after the client closed its socket draws an ICMP port-unreachable from the client kernel
+        # to CoreDNS; the DNS CCNP allows only port 53, so ICMP egress to CoreDNS is muted for every source.
         # increase() sees no growth in a series first scraped above zero (a short-lived pod's first drops), so a
         # series younger than 5m counts with its full value; exclusions match over the same 5m window, so a series
         # that went stale inside it (increase still sees it) stays excluded.
@@ -35,6 +37,8 @@ spec:
               last_over_time(hubble_drop_total{reason="POLICY_DENIED", source_namespace="networking", source_pod=~"towonel-agent-.*", destination_ip=~"10\\..+", traffic_direction="egress", protocol="UDP"}[5m])
               unless
               last_over_time(hubble_drop_total{reason="POLICY_DENIED", source_namespace="networking", source_pod=~"towonel-agent-.*", destination_ip=~"1\\.1\\.1\\.1|1\\.0\\.0\\.1|8\\.8\\.8\\.8|8\\.8\\.4\\.4|9\\.9\\.9\\.9|149\\.112\\.112\\.112", traffic_direction="egress", protocol=~"TCP|UDP"}[5m])
+              unless
+              last_over_time(hubble_drop_total{reason="POLICY_DENIED", destination_namespace="kube-system", destination_workload="coredns", traffic_direction="egress", protocol=~"ICMPv[46]"}[5m])
             )
         - alert: HubblePolicyDeny
           expr: |
