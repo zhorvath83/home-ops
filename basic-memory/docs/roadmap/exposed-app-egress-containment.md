@@ -32,7 +32,7 @@ options:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Remove the in-cluster egress baseline from the gateway-exposed apps that still carry it
-- [status] in progress - Phases 1-4 done and live 2026-12-21 (direct to main); AC3 and AC4 open
+- [status] in progress - Phases 1-4 done and live 2026-12-21 (direct to main); only AC4 open (2026-12-22)
 - [priority] high
 - [created] 2026-12-20 - out of the independent network-policy review of 2026-12-18
 - [effort] M - the flip is one session (five app commits plus a docs commit); the drift guard is one or two more
@@ -142,7 +142,8 @@ Two invariants, checked in three layers:
 - [verified] AC7 2026-12-21: L2 passes a full local render (flate, 189 objects, 10 exposed pods); fails on the real render with mealie's custom-egress removed, and in fixtures on a raw Deployment and a CronJob carrier.
 - [verified] AC8 2026-12-21: promtool positive, negative and `for` boundary cases for both alerts pass.
 - [verified] L3 live 2026-12-21: kube_pod_labels lists 11 exposed pods (the 10 above plus the operator-generated grafana pod), all with custom-egress; no ExposedPod* alert. Netpol Guard, Route Auth Guard, Flate and Workflow Lint green on 01091e3e5.
-- [open] AC3 (owner functional checks on mealie and wallos) and AC4 (2026-12-22, no legitimate HubblePolicyDeny). Once both close, move this note to docs/progress/.
+- [verified] AC3 2026-12-21 (owner): mealie and wallos OIDC login after the flip, a mealie URL import and AI parse, a wallos subscription add all work; pocket-id passkey login verified earlier the same day.
+- [open] AC4 (2026-12-22, no legitimate HubblePolicyDeny for the four apps). Once it closes, move this note to docs/progress/.
 
 ## Acceptance criteria
 
