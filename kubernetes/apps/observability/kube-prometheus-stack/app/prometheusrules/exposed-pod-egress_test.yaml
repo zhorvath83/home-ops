@@ -1,0 +1,91 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/prometheus.rules.test.json
+# promtool unit tests for prometheusrules/exposed-pod-egress.yaml. A kube_pod_labels series has a
+# label_* only for an allowlisted pod label the pod carries, so a missing custom-egress is the empty string.
+# Run via `just k8s test-prom-rules`.
+rule_files:
+  - ./.extracted_prometheus_rules.yaml
+evaluation_interval: 1m
+tests:
+  # === ExposedPodClusterEgress ===
+  # Fires: exposed pod without custom-egress, held past `for: 5m`.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_labels{namespace="selfhosted",pod="mealie-abc",uid="u1",label_ingress_home_arpa_allow_gateway_external="true"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ExposedPodClusterEgress
+        exp_alerts:
+          - exp_labels:
+              alertname: ExposedPodClusterEgress
+              severity: critical
+              namespace: selfhosted
+              pod: mealie-abc
+              uid: u1
+              label_ingress_home_arpa_allow_gateway_external: "true"
+            exp_annotations:
+              summary: "Internet-exposed pod keeps in-cluster egress"
+              description: "Pod selfhosted/mealie-abc carries ingress.home.arpa/allow-gateway-external without egress.home.arpa/custom-egress, so it reaches every pod, the node and the kube-apiserver."
+      # `for: 5m` boundary: still pending at 4m.
+      - eval_time: 4m
+        alertname: ExposedPodClusterEgress
+        exp_alerts: []
+  # Silent: the exposed pod carries custom-egress.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_labels{namespace="selfhosted",pod="mealie-abc",uid="u1",label_ingress_home_arpa_allow_gateway_external="true",label_egress_home_arpa_custom_egress="true"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ExposedPodClusterEgress
+        exp_alerts: []
+  # Silent: a pod without the external label keeps the baseline legitimately.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_labels{namespace="downloads",pod="sonarr-abc",uid="u2"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ExposedPodClusterEgress
+        exp_alerts: []
+  # Silent: the external label with any value other than "true" is not selected by the CCNP.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_labels{namespace="selfhosted",pod="mealie-abc",uid="u1",label_ingress_home_arpa_allow_gateway_external="false"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ExposedPodClusterEgress
+        exp_alerts: []
+
+  # === ExposedPodLabelsAbsent ===
+  # Fires: kube-state-metrics exports kube_pod_labels but no series carries the external label.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_labels{namespace="downloads",pod="sonarr-abc",uid="u2"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ExposedPodLabelsAbsent
+        exp_alerts:
+          - exp_labels:
+              alertname: ExposedPodLabelsAbsent
+              severity: warning
+              label_ingress_home_arpa_allow_gateway_external: "true"
+            exp_annotations:
+              summary: "Exposed-pod egress guard is blind"
+              description: "No kube_pod_labels series carries label_ingress_home_arpa_allow_gateway_external; check the kube-state-metrics metricLabelsAllowlist."
+      # `for: 15m` boundary: still pending at 14m.
+      - eval_time: 14m
+        alertname: ExposedPodLabelsAbsent
+        exp_alerts: []
+  # Silent: an exposed pod is exported (compliant or not).
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_labels{namespace="selfhosted",pod="mealie-abc",uid="u1",label_ingress_home_arpa_allow_gateway_external="true",label_egress_home_arpa_custom_egress="true"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ExposedPodLabelsAbsent
+        exp_alerts: []

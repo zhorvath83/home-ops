@@ -8,3 +8,4 @@ resources:
   - ./dns-exfil.yaml
   - ./tsdb-growth.yaml
   - ./node-temperature.yaml
+  - ./exposed-pod-egress.yaml
