@@ -317,6 +317,11 @@ exempt:
     control: Route SecurityPolicy allows only the GitHub hooks CIDRs; Flux Receiver HMAC token.
     gateways:
       - envoy-external
+  fin-mcp:
+    reason: Sure MCP endpoint for the workstation MCP gateway, machine caller with a static bearer.
+    control: envoy-internal only (RFC1918 SecurityPolicy, never published by ExternalDNS); only /mcp is routed; MCP_API_TOKEN bearer.
+    gateways:
+      - envoy-internal
   "*":
     reason: Plain-HTTP to HTTPS redirect, no backend.
     control: RequestRedirect only, http listener only (admission policy).
