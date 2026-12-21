@@ -48,7 +48,7 @@ kubectl = "1.37.4"
 "aqua:pre-commit/pre-commit" = "4.7.0"
 
 # OpenTofu
-"aqua:opentofu/opentofu" = "1.13.11"
+"aqua:opentofu/opentofu" = "1.13.12"
 
 # Linters / formatters / auditors
 "aqua:google/yamlfmt" = "0.21.0"
