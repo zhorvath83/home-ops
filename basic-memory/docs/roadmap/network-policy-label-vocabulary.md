@@ -89,6 +89,7 @@ Every label is a grant. No label, no access. DNS stays a universal grant.
 1. Add the new CCNPs beside the old ones, selecting the new labels. Policies are additive, so nothing narrows.
 2. Add the new labels to every workload beside the old ones; to-cluster on every workload without custom-egress today; podLabels or namespace grants per D1.
 3. Validate: pre-commit (flate, route guard), server dry-run; Hubble shows no new drops.
+- [observation] 2026-12-21 [[exposed-app-egress-containment]]: pocket-id, mealie, wallos and echo-server carry custom-egress now, so they get no to-cluster here; every gateway-external pod is already outside the in-cluster baseline.
 
 ### Phase 3 - Egress flip
 1. Point the in-cluster egress CCNP at to-cluster presence (plus the D1 namespace grants) instead of custom-egress absence.

@@ -4,7 +4,7 @@ type: roadmap
 permalink: docs/roadmap/exposed-app-egress-containment
 topic: Remove the in-cluster egress baseline from the gateway-exposed apps that still
   carry it
-status: proposed
+status: in-progress
 priority: high
 scope: Put egress.home.arpa/custom-egress on pocket-id, mealie, echo-server and wallos
   so a compromised internet-reachable pod no longer reaches every pod, the node and
@@ -32,7 +32,7 @@ options:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Remove the in-cluster egress baseline from the gateway-exposed apps that still carry it
-- [status] proposed
+- [status] in progress - Phases 1-3 done 2026-12-21 (direct to main); Phase 4 drift guard and AC3/AC4 open
 - [priority] high
 - [created] 2026-12-20 - out of the independent network-policy review of 2026-12-18
 - [effort] M - the flip is one session (five app commits plus a docs commit); the drift guard is one or two more
@@ -111,6 +111,24 @@ Two invariants, checked in three layers:
 - [decision] OPEN - where the L1/L2 scripts live: not provision/pocket-id/ (auth guard), not the Flux netpols directory.
 - [observation] 2026-12-20 measurements, flate 0.8.2 on the workstation, outside the sandbox. Full `flate build all` limited to workload kinds: 5.3 s cold, 1-3 s warm, but 19-27 OCI charts failed on every run. With a dead proxy and a warm `--cache-dir`, nothing rendered: flate resolves chart tags against the registry on every run, and the cache does not replace that. `--base HEAD` (changed-only): about 12 s, also network-bound. ghcr.io refused 3 of 8 direct connections from the workstation (curl, same window). A rendered pre-commit would fail or silently skip for network reasons, so the rendered check stays in CI.
 - [observation] 2026-12-20 static prototype (yq + jq over every HelmRelease): 0.13 s. I1 flagged exactly pocket-id, mealie, echo-server and wallos. I2 flagged wallos and actual (real), plus sure and pocket-id (false positives: their route lives in a sibling httproute.yaml, which the script must read).
+
+## Execution
+
+### Session 2026-12-20/21 - Phases 1-3
+
+- [decision] 2026-12-20 (owner): all four phases in scope; live Hubble capture with owner-driven traffic; direct to main, one commit per app, each push approved separately and verified live before the next.
+- [evidence] Phase 1, 420 s cluster-wide capture 2026-12-20 with mealie and wallos restarted cold and the owner exercising OIDC logins, a pocket-id login and test email, a mealie URL import and AI parse, a wallos subscription add (the Fixer rate refresh not exercised). Initiated in-cluster egress: mealie and wallos -> kube-dns :53 and envoy-internal :10443 only; pocket-id -> kube-dns only (plus mail-eu.smtp2go.com :465 via the chart CNP); echo-server none. No unexpected peer.
+- [observation] mealie's URL import and AI parse produced no world flow inside the window (likely outside it). Not a flip risk: allow-world is unchanged.
+- [change] Phase 2 commits, in order: 774b2f87a echo-server, 54913cdf2 pocket-id, 3497da555 mealie (+ allow-gateways), 30e5dfd18 wallos (+ allow-gateways, - allow-gateway-external), de4180381 actual (- allow-gateway-external). Each AD-023 vocabulary comment states the new grants.
+- [verified] AC1 2026-12-21: show-cnp-matrix lists 11 gateway-external pods, 0 with e:cluster.
+- [verified] AC2 2026-12-21: from mealie (python) and wallos (php), TCP to prometheus-operated :9090 and kubernetes.default :443 times out; Hubble shows `Policy denied` DROPPED to prometheus-kube-prometheus-stack-0:9090 and 192.168.1.11:6443. pocket-id and echo-server: matrix + zero drops.
+- [verified] AC5 2026-12-21: wallos and actual show i:gateway-internal only.
+- [verified] pocket-id after the flip: discovery, jwks and /login answer 200 from outside, echo's gateway-oidc redirect lands on idm/authorize, and the owner's passkey login from outside works. Test email not re-run (SMTP2GO is a chart-CNP FQDN rule, untouched by the flip).
+- [verified] OIDC discovery from the mealie and wallos pods through the envoy hairpin answers after the flip.
+- [open] AC3: owner's OIDC login on mealie and wallos after the flip, a mealie URL import and AI parse, a wallos subscription add.
+- [open] AC4: no legitimate HubblePolicyDeny for the four apps by 2026-12-22. The deliberate negative probes (9 SYN each from mealie and wallos, 2026-12-21 ~10:30Z) may have fired one.
+- [docs] Phase 3: [[networking]] and [[k8s-workloads]] updates 2026-12-21; [[network-policy-label-vocabulary]] Phase 2 note; [[egress-fqdn-allowlisting]] adjacent finding marked resolved.
+- [followup] fin-mcp: a CrowdSec self-ban on 2026-12-21 (see the [[networking]] update) came from the workstation MCP gateway reaching sure's LAN-only /mcp over the public edge. Owner decision: LAN-only host `fin-mcp.${PUBLIC_DOMAIN}` on envoy-internal only, sure's MCP + OAuth surface moved there, the client URL changed in its source. Separate change after this item.
 
 ## Acceptance criteria
 

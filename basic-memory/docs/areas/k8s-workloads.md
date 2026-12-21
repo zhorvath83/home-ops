@@ -270,3 +270,10 @@ Full re-verification against the repo at HEAD and the live cluster, closing the 
 - [fact] Auth: Pocket ID through the be-nj SSO plugin (native client `jellyfin`), remote devices sign in with Quick Connect. Server networking: `EnableRemoteAccess` on, KnownProxies = pod CIDR, LAN subnets LAN + IoT + pod CIDR; every user has remote access (owner, 2026-12-17).
 - [fact] app-template appends the route identifier to every route name once a release has two routes; `forceRename` pins a name that a policy targets.
 - [observation] [verify-status] verified_at deliberately NOT bumped; only the jellyfin claims above were verified 2026-12-17.
+
+## Update — 2026-12-21: exposed apps off the in-cluster egress baseline
+
+- [change] pocket-id, mealie, wallos and echo-server now carry `egress.home.arpa/custom-egress`; mealie and wallos also `egress.home.arpa/allow-gateways` for the server-side OIDC hairpin (the actual/paperless pattern). World egress for mealie and wallos is unchanged (`allow-world`). [[exposed-app-egress-containment]]
+- [rule] A pod with `ingress.home.arpa/allow-gateway-external` carries `custom-egress`, and its only in-cluster peers are named grants (`allow-gateways`, a per-app CNP). A Phase 4 drift guard will enforce it.
+- [change] wallos and actual no longer carry `ingress.home.arpa/allow-gateway-external` (routes are envoy-internal only).
+- [observation] [verify-status] verified_at deliberately NOT bumped; only the claims above were verified 2026-12-21.

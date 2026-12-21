@@ -330,6 +330,8 @@ the LAN. The allow-world CCNP explicitly *excepts* `192.168.0.0/16`, and neither
 all do. Either their server-side discovery is failing, or it takes a path not yet traced. Worth
 testing an OIDC login on both; it is a live-behaviour question, not an egress-narrowing one.
 
+- [resolved] 2026-12-21 by [[exposed-app-egress-containment]]: the path was the in-cluster baseline (split DNS -> envoy-internal VIP, translated to the envoy pod, Hubble 2026-12-20: envoy-internal :10443). Both pods now carry custom-egress + allow-gateways; discovery from each pod answers after the flip.
+
 ### Effort
 
 Wave 1 ≈ one session for all three units (recyclarr, backup plane, alertmanager), assuming D1–D2
