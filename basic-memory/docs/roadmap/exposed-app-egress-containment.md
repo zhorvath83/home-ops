@@ -32,7 +32,7 @@ options:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Remove the in-cluster egress baseline from the gateway-exposed apps that still carry it
-- [status] in progress - Phases 1-3 done 2026-12-21 (direct to main); Phase 4 drift guard and AC3/AC4 open
+- [status] in progress - Phases 1-4 done and live 2026-12-21 (direct to main); AC3 and AC4 open
 - [priority] high
 - [created] 2026-12-20 - out of the independent network-policy review of 2026-12-18
 - [effort] M - the flip is one session (five app commits plus a docs commit); the drift guard is one or two more
@@ -108,7 +108,7 @@ Two invariants, checked in three layers:
 3. L3: add the two labels to kube-state-metrics `metricLabelsAllowlist` for pods (not set today, kube-prometheus-stack/app/helmrelease.yaml:210), then an alert on `kube_pod_labels` with the external label and no custom-egress, with a promtool test.
 4. Enable L1 after Phase 2, or earlier with the four apps as temporary exemptions.
 
-- [decision] OPEN - where the L1/L2 scripts live: not provision/pocket-id/ (auth guard), not the Flux netpols directory.
+- [decision] RESOLVED 2026-12-21 (owner) - tools/netpol-guard/; L2 in a sibling workflow.
 - [observation] 2026-12-20 measurements, flate 0.8.2 on the workstation, outside the sandbox. Full `flate build all` limited to workload kinds: 5.3 s cold, 1-3 s warm, but 19-27 OCI charts failed on every run. With a dead proxy and a warm `--cache-dir`, nothing rendered: flate resolves chart tags against the registry on every run, and the cache does not replace that. `--base HEAD` (changed-only): about 12 s, also network-bound. ghcr.io refused 3 of 8 direct connections from the workstation (curl, same window). A rendered pre-commit would fail or silently skip for network reasons, so the rendered check stays in CI.
 - [observation] 2026-12-20 static prototype (yq + jq over every HelmRelease): 0.13 s. I1 flagged exactly pocket-id, mealie, echo-server and wallos. I2 flagged wallos and actual (real), plus sure and pocket-id (false positives: their route lives in a sibling httproute.yaml, which the script must read).
 
@@ -129,6 +129,19 @@ Two invariants, checked in three layers:
 - [open] AC4: no legitimate HubblePolicyDeny for the four apps by 2026-12-22. The deliberate negative probes (9 SYN each from mealie and wallos, 2026-12-21 ~10:30Z) may have fired one.
 - [docs] Phase 3: [[networking]] and [[k8s-workloads]] updates 2026-12-21; [[network-policy-label-vocabulary]] Phase 2 note; [[egress-fqdn-allowlisting]] adjacent finding marked resolved.
 - [followup] fin-mcp: a CrowdSec self-ban on 2026-12-21 (see the [[networking]] update) came from the workstation MCP gateway reaching sure's LAN-only /mcp over the public edge. Owner decision: LAN-only host `fin-mcp.${PUBLIC_DOMAIN}` on envoy-internal only, sure's MCP + OAuth surface moved there, the client URL changed in its source. Separate change after this item.
+
+
+### Session 2026-12-21 - Phase 4 drift guard
+
+- [decision] 2026-12-21 (owner): scripts live in `tools/netpol-guard/` (bash + yq + jq, the pocket-id guard pattern); L2 runs in a sibling workflow `Netpol Guard`, not inside Route Auth Guard.
+- [change] 557b34c3c: `tools/netpol-guard/lint.sh` (L1, pre-commit hook `netpol-guard`), `lint-rendered.sh` (L2), `exemptions.yaml` (empty), `tests/run.sh` + `tests/fixtures/base` (29 cases, hook `netpol-guard-tests`), `.github/workflows/netpol-guard.yaml`.
+- [change] 01091e3e5: kube-state-metrics `metricLabelsAllowlist` pods=[allow-gateway-external, custom-egress]; PrometheusRule `exposed-pod-egress` with ExposedPodClusterEgress (critical, for 5m) and ExposedPodLabelsAbsent (warning, for 15m, the blind-guard check); promtool test beside it.
+- [fact] yq's recursive descent inside an object constructor drops sibling keys and emits empty rows for non-matching documents; the guard walks HelmRelease values in jq and filters `select(.file != null)`, as the pocket-id guard does.
+- [verified] AC6 2026-12-21: L1 passes the tree (10 exposed pods, 0.5 s); fixtures fail on allow-gateway-external without custom-egress (default and controller labels) and on the label without an envoy-external route (values.route and sibling HTTPRoute).
+- [verified] AC7 2026-12-21: L2 passes a full local render (flate, 189 objects, 10 exposed pods); fails on the real render with mealie's custom-egress removed, and in fixtures on a raw Deployment and a CronJob carrier.
+- [verified] AC8 2026-12-21: promtool positive, negative and `for` boundary cases for both alerts pass.
+- [verified] L3 live 2026-12-21: kube_pod_labels lists 11 exposed pods (the 10 above plus the operator-generated grafana pod), all with custom-egress; no ExposedPod* alert. Netpol Guard, Route Auth Guard, Flate and Workflow Lint green on 01091e3e5.
+- [open] AC3 (owner functional checks on mealie and wallos) and AC4 (2026-12-22, no legitimate HubblePolicyDeny). Once both close, move this note to docs/progress/.
 
 ## Acceptance criteria
 
