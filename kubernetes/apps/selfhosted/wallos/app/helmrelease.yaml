@@ -13,9 +13,10 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023 vocabulary: envoy-routed (ingress-from-gateway-external + -internal CCNPs) + internet egress (allow-world-egress CCNP)
+      # AD-023 vocabulary: custom-egress + allow-gateways (OIDC hairpin via envoy) + internet egress (allow-world-egress CCNP) + envoy-internal ingress (LAN-only route)
       labels:
-        ingress.home.arpa/allow-gateway-external: "true"
+        egress.home.arpa/custom-egress: "true"
+        egress.home.arpa/allow-gateways: "true"
         ingress.home.arpa/allow-gateway-internal: "true"
         egress.home.arpa/allow-world: "true"
       securityContext:
