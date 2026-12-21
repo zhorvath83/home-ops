@@ -578,3 +578,12 @@ Executed from [[onprem-geoip-country-filter]] (roadmap), phases 0–5, directly 
 - [rule] L3 PrometheusRule `exposed-pod-egress` on kube_pod_labels (kube-state-metrics `metricLabelsAllowlist`): ExposedPodClusterEgress pages on a live violation (operator-generated pods such as grafana, manual applies); ExposedPodLabelsAbsent warns if the allowlist stops exporting the label.
 - [rule] Exemptions: `tools/netpol-guard/exemptions.yaml`, keyed `<namespace>/<release>`, each with `rules` (I1/I2), `reason`, `control`; a known gap adds `temporary: true` + `tracking`. L1 fails on a stale or malformed entry. Empty since 2026-12-21.
 - [observation] [verify-status] verified_at deliberately NOT bumped; only the claims above were verified 2026-12-21.
+
+## Update — 2026-12-21: sure MCP on the LAN-only fin-mcp host
+
+- [change] b2731d503: HTTPRoute `sure-mcp` (selfhosted, `app/httproute.yaml`) publishes `fin-mcp.${PUBLIC_DOMAIN}` on envoy-internal only and routes only `/mcp([./].*)?` to sure:3000; every other path is `route_not_found` (404, CrowdSec-whitelisted). `exempt.fin-mcp` in provision/pocket-id/clients.yaml (gateways: envoy-internal).
+- [fact] The public `fin` route keeps its 403 deny on the MCP and OAuth paths; it protects the static-bearer endpoint and no longer draws client traffic.
+- [fact] The workstation MCP gateway's `sure` entry is machine-local (not in the template baseline `personal/mcp_ce_Personal.json`), so its URL lives only in `~/.code-executor/mcp.json`; changed to `https://fin-mcp.${PUBLIC_DOMAIN}/mcp` 2026-12-21, gateway restarted (11/11 downstreams, 35 sure tools).
+- [finding] The gateway (Bun) resolved `fin` through public DNS even with Tailscale on (six more bans 10:18-10:27Z while on the tailnet; tailnet sources would appear as 192.168.1.1). Split DNS therefore does not protect it; only a name that has no public record does.
+- [verified] 2026-12-21: fin-mcp resolves to the envoy-internal VIP on the LAN/tailnet path and has no public A record (DoH); POST /mcp without bearer 401, GET / 404. CrowdSec ban on the owner IP removed after the fix.
+- [observation] [verify-status] verified_at deliberately NOT bumped; only the claims above were verified 2026-12-21.

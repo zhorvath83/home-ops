@@ -129,6 +129,7 @@ Two invariants, checked in three layers:
 - [open] AC4: no legitimate HubblePolicyDeny for the four apps by 2026-12-22. The deliberate negative probes (9 SYN each from mealie and wallos, 2026-12-21 ~10:30Z) may have fired one.
 - [docs] Phase 3: [[networking]] and [[k8s-workloads]] updates 2026-12-21; [[network-policy-label-vocabulary]] Phase 2 note; [[egress-fqdn-allowlisting]] adjacent finding marked resolved.
 - [followup] fin-mcp: a CrowdSec self-ban on 2026-12-21 (see the [[networking]] update) came from the workstation MCP gateway reaching sure's LAN-only /mcp over the public edge. Owner decision: LAN-only host `fin-mcp.${PUBLIC_DOMAIN}` on envoy-internal only, sure's MCP + OAuth surface moved there, the client URL changed in its source. Separate change after this item.
+- [resolved] 2026-12-21 fin-mcp delivered (b2731d503): route sure-mcp on envoy-internal, only /mcp; client URL switched in ~/.code-executor/mcp.json (machine-local entry); verified 401 without bearer, no public record; see the [[networking]] update.
 
 
 ### Session 2026-12-21 - Phase 4 drift guard
