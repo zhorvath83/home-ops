@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Fixture tests for lint.sh (L1) and lint-rendered.sh (L2): each case mutates a copy of
+# fixtures/base and asserts the exit code plus the rule tag in the output.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+base="${here}/fixtures/base"
+lint="${here}/../lint.sh"
+lint_rendered="${here}/../lint-rendered.sh"
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/netpol-guard-tests.XXXXXX")"
+trap 'rm -rf "${scratch}"' EXIT
+
+passed=0
+failed=0
+
+# check <name> <layer: l1|l2> <expected exit> <expected output regex> <mutation script>
+check() {
+    local name="$1" layer="$2" want_rc="$3" want_re="$4" mutation="$5"
+    local dir="${scratch}/${name}" out rc
+    cp -R "${base}" "${dir}"
+    (cd "${dir}" && eval "${mutation}")
+    set +e
+    if [ "${layer}" = l1 ]; then
+        out="$(REPO_ROOT="${dir}" EXEMPTIONS="${dir}/exemptions.yaml" "${lint}" 2>&1)"
+    else
+        out="$(EXEMPTIONS="${dir}/exemptions.yaml" "${lint_rendered}" "${dir}/rendered.json" 2>&1)"
+    fi
+    rc=$?
+    set -e
+    if [ "${rc}" -eq "${want_rc}" ] && grep -qE -- "${want_re}" <<<"${out}"; then
+        passed=$((passed + 1))
+        printf '  ok   %s\n' "${name}"
+    else
+        failed=$((failed + 1))
+        printf '  FAIL %s (rc=%s, want %s, pattern %s)\n%s\n' "${name}" "${rc}" "${want_rc}" "${want_re}" "${out}" | sed 's/^/       /'
+    fi
+}
+
+exposed_hr=kubernetes/apps/web/exposed/app/helmrelease.yaml
+sibling_hr=kubernetes/apps/web/sibling/app/helmrelease.yaml
+sibling_rt=kubernetes/apps/web/sibling/app/httproute.yaml
+internal_hr=kubernetes/apps/web/internal/app/helmrelease.yaml
+ext_label='ingress.home.arpa/allow-gateway-external'
+egress_label='egress.home.arpa/custom-egress'
+exempt_i1='yq -i ".exempt[\"web/exposed\"] = {\"rules\": [\"I1\"], \"reason\": \"r\", \"control\": \"c\"}" exemptions.yaml'
+drop_i1="yq -i 'del(.spec.values.defaultPodOptions.labels[\"${egress_label}\"])' ${exposed_hr}"
+# A rendered workload outside app-template: a raw Deployment with its own Service.
+raw_deploy() { # labels-json
+    jq --argjson l "$1" '. + [
+      {kind: "Deployment", metadata: {name: "raw", namespace: "web"},
+       spec: {template: {metadata: {labels: ({"app": "raw"} + $l)}}}},
+      {kind: "Service", metadata: {name: "raw", namespace: "web"}, spec: {selector: {"app": "raw"}}}]' rendered.json >r && mv r rendered.json
+}
+export -f raw_deploy
+
+echo "L1 - static"
+check clean l1 0 '2 exposed pod' ':'
+check i1-default-labels l1 1 '\[I1\].*exposed/app/helmrelease.yaml' "${drop_i1}"
+check i1-controller-labels l1 1 '\[I1\].*sibling.*controller sibling' "yq -i 'del(.spec.values.controllers.sibling.pod.labels[\"${egress_label}\"])' ${sibling_hr}"
+check i1-labels-merge l1 0 '2 exposed pod' "yq -i '.spec.values.defaultPodOptions.labels = {\"${egress_label}\": \"true\"} | del(.spec.values.controllers.sibling.pod.labels[\"${egress_label}\"])' ${sibling_hr}"
+check i1-controller-only-exposed l1 1 '\[I1\].*controller worker' "yq -i '.spec.values.controllers.worker.pod.labels = {\"${ext_label}\": \"true\"}' ${sibling_hr}"
+check i2-route-internal l1 1 '\[I2\].*exposed/app/helmrelease.yaml' "yq -i '.spec.values.route.app.parentRefs[0].name = \"envoy-internal\"' ${exposed_hr}"
+check i2-sibling-route-internal l1 1 '\[I2\].*sibling' "yq -i '.spec.parentRefs[0].name = \"envoy-internal\"' ${sibling_rt}"
+check i2-no-route-anywhere l1 1 '\[I2\].*internal' "yq -i '.spec.values.defaultPodOptions.labels[\"${ext_label}\"] = \"true\" | .spec.values.defaultPodOptions.labels[\"${egress_label}\"] = \"true\"' ${internal_hr}"
+check label-not-true l1 0 '1 exposed pod' "yq -i '.spec.values.defaultPodOptions.labels[\"${ext_label}\"] = \"false\"' ${exposed_hr}"
+check exempted l1 0 '\[EXEMPT\].*I1 exempted by web/exposed' "${drop_i1} && ${exempt_i1}"
+check exempt-wrong-rule l1 1 '\[I1\]' "${drop_i1} && yq -i '.exempt[\"web/exposed\"] = {\"rules\": [\"I2\"], \"reason\": \"r\", \"control\": \"c\"}' exemptions.yaml"
+check exempt-stale l1 1 '\[STALE\].*web/exposed' "${exempt_i1}"
+check exempt-no-reason l1 1 '\[REG\].*web/exposed.*reason' "${drop_i1} && ${exempt_i1} && yq -i 'del(.exempt[\"web/exposed\"].reason)' exemptions.yaml"
+check exempt-no-control l1 1 '\[REG\].*web/exposed.*control' "${drop_i1} && ${exempt_i1} && yq -i '.exempt[\"web/exposed\"].control = \"\"' exemptions.yaml"
+check exempt-bad-rule l1 1 '\[REG\].*rules' "${drop_i1} && ${exempt_i1} && yq -i '.exempt[\"web/exposed\"].rules += [\"I9\"]' exemptions.yaml"
+check exempt-bad-key l1 1 '\[REG\].*key exposed' "yq -i '.exempt.exposed = {\"rules\": [\"I1\"], \"reason\": \"r\", \"control\": \"c\"}' exemptions.yaml"
+check temporary-no-tracking l1 1 '\[REG\].*tracking' "${drop_i1} && ${exempt_i1} && yq -i '.exempt[\"web/exposed\"].temporary = true' exemptions.yaml"
+check temporary-warns l1 0 '\[TEMP\].*web/exposed' "${drop_i1} && ${exempt_i1} && yq -i '.exempt[\"web/exposed\"].temporary = true | .exempt[\"web/exposed\"].tracking = \"docs/roadmap/x\"' exemptions.yaml"
+check parse-error l1 1 '\[PARSE\]' "printf 'a: [\\n' > kubernetes/apps/web/exposed/app/broken.yaml"
+
+echo "L2 - rendered"
+check rendered-clean l2 0 '2 rendered exposed pod' ':'
+check rendered-empty l2 1 '\[L2\.1\]' "echo '[]' > rendered.json"
+check rendered-no-exposed l2 1 '\[L2\.1\].*no rendered pod' "jq 'map(if .kind == \"Deployment\" then .spec.template.metadata.labels |= del(.[\"${ext_label}\"]) else . end)' rendered.json >r && mv r rendered.json"
+check rendered-raw-i1 l2 1 '\[I1\].*Deployment web/raw' "raw_deploy '{\"${ext_label}\": \"true\"}' && jq '(.[] | select(.kind == \"HTTPRoute\" and .metadata.name == \"exposed\") | .spec.rules[0].backendRefs) += [{\"name\": \"raw\", \"port\": 80}]' rendered.json >r && mv r rendered.json"
+check rendered-raw-i2 l2 1 '\[I2\].*Deployment web/raw' "raw_deploy '{\"${ext_label}\": \"true\", \"${egress_label}\": \"true\"}'"
+check rendered-cronjob-i1 l2 1 '\[I1\].*CronJob web/job' "jq '. + [{kind: \"CronJob\", metadata: {name: \"job\", namespace: \"web\"}, spec: {jobTemplate: {spec: {template: {metadata: {labels: {\"${ext_label}\": \"true\"}}}}}}}]' rendered.json >r && mv r rendered.json"
+check rendered-route-internal l2 1 '\[I2\].*web/exposed' "jq '(.[] | select(.kind == \"HTTPRoute\" and .metadata.name == \"exposed\") | .spec.parentRefs[0].name) = \"envoy-internal\"' rendered.json >r && mv r rendered.json"
+check rendered-selector-miss l2 1 '\[I2\].*web/sibling' "jq '(.[] | select(.kind == \"Service\" and .metadata.name == \"sibling\") | .spec.selector[\"app.kubernetes.io/controller\"]) = \"worker\"' rendered.json >r && mv r rendered.json"
+check rendered-backend-other-ns l2 1 '\[I2\].*web/exposed' "jq '(.[] | select(.kind == \"HTTPRoute\" and .metadata.name == \"exposed\") | .spec.rules[0].backendRefs[0].namespace) = \"other\"' rendered.json >r && mv r rendered.json"
+check rendered-exempted l2 0 '\[EXEMPT\].*web/exposed' "jq 'map(if .kind == \"Deployment\" and .metadata.name == \"exposed\" then .spec.template.metadata.labels |= del(.[\"${egress_label}\"]) else . end)' rendered.json >r && mv r rendered.json && ${exempt_i1}"
+
+printf '\n%s passed, %s failed\n' "${passed}" "${failed}"
+[ "${failed}" -eq 0 ]

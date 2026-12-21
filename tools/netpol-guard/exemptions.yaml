@@ -1,0 +1,4 @@
+---
+# Exposed-app egress guard exemptions, keyed <namespace>/<release>.
+# Each entry: rules (I1 and/or I2), reason, control; a known gap adds temporary: true + tracking: <BM permalink>.
+exempt: {}

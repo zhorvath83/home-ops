@@ -1,0 +1,293 @@
+[
+  {
+    "apiVersion": "apps/v1",
+    "kind": "Deployment",
+    "metadata": {
+      "name": "exposed",
+      "namespace": "web"
+    },
+    "spec": {
+      "selector": {
+        "matchLabels": {
+          "app.kubernetes.io/instance": "exposed",
+          "app.kubernetes.io/name": "exposed",
+          "app.kubernetes.io/controller": "exposed"
+        }
+      },
+      "template": {
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/instance": "exposed",
+            "app.kubernetes.io/name": "exposed",
+            "app.kubernetes.io/controller": "exposed",
+            "egress.home.arpa/custom-egress": "true",
+            "ingress.home.arpa/allow-gateway-external": "true"
+          }
+        },
+        "spec": {
+          "containers": [
+            {
+              "name": "app",
+              "image": "example/exposed"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "v1",
+    "kind": "Service",
+    "metadata": {
+      "name": "exposed",
+      "namespace": "web"
+    },
+    "spec": {
+      "selector": {
+        "app.kubernetes.io/instance": "exposed",
+        "app.kubernetes.io/name": "exposed",
+        "app.kubernetes.io/controller": "exposed"
+      },
+      "ports": [
+        {
+          "port": 80
+        }
+      ]
+    }
+  },
+  {
+    "apiVersion": "gateway.networking.k8s.io/v1",
+    "kind": "HTTPRoute",
+    "metadata": {
+      "name": "exposed",
+      "namespace": "web"
+    },
+    "spec": {
+      "hostnames": [
+        "exposed.example.com"
+      ],
+      "parentRefs": [
+        {
+          "name": "envoy-external",
+          "namespace": "networking",
+          "sectionName": "https"
+        }
+      ],
+      "rules": [
+        {
+          "backendRefs": [
+            {
+              "name": "exposed",
+              "port": 80
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "apiVersion": "apps/v1",
+    "kind": "Deployment",
+    "metadata": {
+      "name": "sibling",
+      "namespace": "web"
+    },
+    "spec": {
+      "selector": {
+        "matchLabels": {
+          "app.kubernetes.io/instance": "sibling",
+          "app.kubernetes.io/name": "sibling",
+          "app.kubernetes.io/controller": "sibling"
+        }
+      },
+      "template": {
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/instance": "sibling",
+            "app.kubernetes.io/name": "sibling",
+            "app.kubernetes.io/controller": "sibling",
+            "egress.home.arpa/custom-egress": "true",
+            "ingress.home.arpa/allow-gateway-external": "true"
+          }
+        },
+        "spec": {
+          "containers": [
+            {
+              "name": "app",
+              "image": "example/sibling"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "apps/v1",
+    "kind": "Deployment",
+    "metadata": {
+      "name": "sibling-worker",
+      "namespace": "web"
+    },
+    "spec": {
+      "selector": {
+        "matchLabels": {
+          "app.kubernetes.io/instance": "sibling",
+          "app.kubernetes.io/name": "sibling",
+          "app.kubernetes.io/controller": "worker"
+        }
+      },
+      "template": {
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/instance": "sibling",
+            "app.kubernetes.io/name": "sibling",
+            "app.kubernetes.io/controller": "worker"
+          }
+        },
+        "spec": {
+          "containers": [
+            {
+              "name": "app",
+              "image": "example/sibling"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "v1",
+    "kind": "Service",
+    "metadata": {
+      "name": "sibling",
+      "namespace": "web"
+    },
+    "spec": {
+      "selector": {
+        "app.kubernetes.io/instance": "sibling",
+        "app.kubernetes.io/name": "sibling",
+        "app.kubernetes.io/controller": "sibling"
+      },
+      "ports": [
+        {
+          "port": 80
+        }
+      ]
+    }
+  },
+  {
+    "apiVersion": "gateway.networking.k8s.io/v1",
+    "kind": "HTTPRoute",
+    "metadata": {
+      "name": "sibling",
+      "namespace": "web"
+    },
+    "spec": {
+      "hostnames": [
+        "sibling.example.com"
+      ],
+      "parentRefs": [
+        {
+          "name": "envoy-external",
+          "namespace": "networking",
+          "sectionName": "https"
+        }
+      ],
+      "rules": [
+        {
+          "backendRefs": [
+            {
+              "name": "sibling",
+              "port": 80
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "apiVersion": "apps/v1",
+    "kind": "Deployment",
+    "metadata": {
+      "name": "internal",
+      "namespace": "web"
+    },
+    "spec": {
+      "selector": {
+        "matchLabels": {
+          "app.kubernetes.io/instance": "internal",
+          "app.kubernetes.io/name": "internal",
+          "app.kubernetes.io/controller": "internal"
+        }
+      },
+      "template": {
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/instance": "internal",
+            "app.kubernetes.io/name": "internal",
+            "app.kubernetes.io/controller": "internal",
+            "ingress.home.arpa/allow-gateway-internal": "true"
+          }
+        },
+        "spec": {
+          "containers": [
+            {
+              "name": "app",
+              "image": "example/internal"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "v1",
+    "kind": "Service",
+    "metadata": {
+      "name": "internal",
+      "namespace": "web"
+    },
+    "spec": {
+      "selector": {
+        "app.kubernetes.io/instance": "internal",
+        "app.kubernetes.io/name": "internal",
+        "app.kubernetes.io/controller": "internal"
+      },
+      "ports": [
+        {
+          "port": 80
+        }
+      ]
+    }
+  },
+  {
+    "apiVersion": "gateway.networking.k8s.io/v1",
+    "kind": "HTTPRoute",
+    "metadata": {
+      "name": "internal",
+      "namespace": "web"
+    },
+    "spec": {
+      "hostnames": [
+        "internal.example.com"
+      ],
+      "parentRefs": [
+        {
+          "name": "envoy-internal",
+          "namespace": "networking",
+          "sectionName": "https"
+        }
+      ],
+      "rules": [
+        {
+          "backendRefs": [
+            {
+              "name": "internal",
+              "port": 80
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

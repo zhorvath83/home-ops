@@ -1,0 +1,24 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: internal
+spec:
+  values:
+    defaultPodOptions:
+      labels:
+        ingress.home.arpa/allow-gateway-internal: "true"
+    controllers:
+      internal:
+        containers:
+          app:
+            image:
+              repository: example/internal
+    route:
+      app:
+        hostnames:
+          - "internal.${PUBLIC_DOMAIN}"
+        parentRefs:
+          - name: envoy-internal
+            namespace: networking
+            sectionName: https

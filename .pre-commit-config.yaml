@@ -78,6 +78,19 @@ repos:
         entry: provision/pocket-id/tests/run.sh
         pass_filenames: false
         files: ^provision/pocket-id/(lint\.sh|lint-rendered\.sh|tests/)
+      - id: netpol-guard
+        name: netpol-guard
+        language: system
+        # A gateway-external pod drops the in-cluster egress baseline and has an envoy-external route (L1, offline).
+        entry: tools/netpol-guard/lint.sh
+        pass_filenames: false
+        files: ^(kubernetes/.*\.ya?ml|tools/netpol-guard/(exemptions\.yaml|lint\.sh))$
+      - id: netpol-guard-tests
+        name: netpol-guard-tests
+        language: system
+        entry: tools/netpol-guard/tests/run.sh
+        pass_filenames: false
+        files: ^tools/netpol-guard/(lint\.sh|lint-rendered\.sh|tests/)
       - id: pocket-id-sync-secrets-tests
         name: pocket-id-sync-secrets-tests
         language: system

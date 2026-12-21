@@ -1,0 +1,22 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: sibling
+spec:
+  values:
+    controllers:
+      sibling:
+        pod:
+          labels:
+            egress.home.arpa/custom-egress: "true"
+            ingress.home.arpa/allow-gateway-external: "true"
+        containers:
+          app:
+            image:
+              repository: example/sibling
+      worker:
+        containers:
+          app:
+            image:
+              repository: example/sibling

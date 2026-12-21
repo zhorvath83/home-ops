@@ -1,0 +1,25 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: exposed
+spec:
+  values:
+    defaultPodOptions:
+      labels:
+        egress.home.arpa/custom-egress: "true"
+        ingress.home.arpa/allow-gateway-external: "true"
+    controllers:
+      exposed:
+        containers:
+          app:
+            image:
+              repository: example/exposed
+    route:
+      app:
+        hostnames:
+          - "exposed.${PUBLIC_DOMAIN}"
+        parentRefs:
+          - name: envoy-external
+            namespace: networking
+            sectionName: https
