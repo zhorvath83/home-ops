@@ -13,11 +13,10 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023 vocabulary: custom-egress (per-app CNP) + envoy-routed ingress (ingress-from-gateway-external + -internal CCNPs)
+      # AD-023 vocabulary: custom-egress (per-app CNP) + allow-gateways (OIDC hairpin via envoy) + envoy-internal ingress (LAN-only route)
       labels:
         egress.home.arpa/custom-egress: "true"
         egress.home.arpa/allow-gateways: "true"
-        ingress.home.arpa/allow-gateway-external: "true"
         ingress.home.arpa/allow-gateway-internal: "true"
       securityContext:
         runAsNonRoot: true
