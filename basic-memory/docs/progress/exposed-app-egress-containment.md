@@ -1,10 +1,10 @@
 ---
 title: exposed-app-egress-containment
 type: roadmap
-permalink: docs/roadmap/exposed-app-egress-containment
+permalink: docs/progress/exposed-app-egress-containment
 topic: Remove the in-cluster egress baseline from the gateway-exposed apps that still
   carry it
-status: in-progress
+status: done
 priority: high
 scope: Put egress.home.arpa/custom-egress on pocket-id, mealie, echo-server and wallos
   so a compromised internet-reachable pod no longer reaches every pod, the node and
@@ -27,12 +27,14 @@ options:
   a small high-value change behind a large low-value one)
 ---
 
+> Originally at `docs/roadmap/exposed-app-egress-containment`. Moved to `docs/progress/` upon completion per the project's "Fully implemented roadmap items → progress/" convention.
+
 # Exposed-app egress containment
 
 ## Metadata (observation-form, schema validation)
 
 - [topic] Remove the in-cluster egress baseline from the gateway-exposed apps that still carry it
-- [status] in progress - Phases 1-4 done and live 2026-12-21 (direct to main); only AC4 open (2026-12-22)
+- [status] done - Phases 1-4 delivered and live 2026-12-21 (direct to main); AC4 waived by the owner
 - [priority] high
 - [created] 2026-12-20 - out of the independent network-policy review of 2026-12-18
 - [effort] M - the flip is one session (five app commits plus a docs commit); the drift guard is one or two more
@@ -143,7 +145,8 @@ Two invariants, checked in three layers:
 - [verified] AC8 2026-12-21: promtool positive, negative and `for` boundary cases for both alerts pass.
 - [verified] L3 live 2026-12-21: kube_pod_labels lists 11 exposed pods (the 10 above plus the operator-generated grafana pod), all with custom-egress; no ExposedPod* alert. Netpol Guard, Route Auth Guard, Flate and Workflow Lint green on 01091e3e5.
 - [verified] AC3 2026-12-21 (owner): mealie and wallos OIDC login after the flip, a mealie URL import and AI parse, a wallos subscription add all work; pocket-id passkey login verified earlier the same day.
-- [open] AC4 (2026-12-22, no legitimate HubblePolicyDeny for the four apps). Once it closes, move this note to docs/progress/.
+- [waived] AC4 2026-12-21 (owner): the 24h HubblePolicyDeny window was not awaited. Residual risk: a rare in-cluster peer of the four apps not seen in the capture would surface as a HubblePolicyDeny page; rollback is a git revert of the app commit.
+- [closed] 2026-12-21: moved from docs/roadmap/ to docs/progress/.
 
 ## Acceptance criteria
 
