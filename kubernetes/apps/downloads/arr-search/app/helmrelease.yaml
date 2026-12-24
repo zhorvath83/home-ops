@@ -35,7 +35,7 @@ spec:
             image:
               # renovate: datasource=docker depName=alpine/k8s
               repository: alpine/k8s
-              tag: 1.37.4@sha256:38d190f62e864232097cd97bdd0f12019c78960064c862d1da5b57477d1b55d8
+              tag: 1.38.0@sha256:eea607544e42b67860eefc323ba07a01937422086f27ef5c4cd899d62c06634b
             command:
               - /bin/bash
             args:
