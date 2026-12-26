@@ -24,7 +24,7 @@ pipx.uvx = true
 "aqua:helm/helm" = "4.3.3"
 "aqua:helmfile/helmfile" = "1.9.0"
 "aqua:fluxcd/flux2" = "2.10.2"
-"aqua:casey/just" = "1.59.0"
+"aqua:casey/just" = "1.60.0"
 
 # Kubernetes — bare name kept: aqua 3-part path (kubernetes/kubernetes/kubectl) breaks Renovate
 kubectl = "1.37.4"
