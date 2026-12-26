@@ -9,8 +9,8 @@
 # label set (no scrape labels; reason present), so a regression that re-added a stripped label or
 # dropped reason would fail the suite. increase[5m] over a 1m eval interval: at eval 10m the window
 # [5m,10m] is fully covered by an 11-sample series, so a `0x6 Nx5` step yields exactly increase=N
-# (first=0 at 5m, last=N at 10m, no extrapolation). The alert has NO `for`, so a single eval at 10m
-# is enough. Run via `just k8s test-prom-rules` (recipe copies this test + .extracted_prometheus_rules.yaml into a temp dir).
+# (first=0 at 5m, last=N at 10m, no extrapolation). The alert has `for: 1m`, so a drop that starts at
+# 6m is pending at 6m and firing from 7m; an eval at 10m sees it firing. Run via `just k8s test-prom-rules` (recipe copies this test + .extracted_prometheus_rules.yaml into a temp dir).
 rule_files:
   - ./.extracted_prometheus_rules.yaml
 evaluation_interval: 1m
@@ -449,3 +449,197 @@ tests:
         exp_samples:
           - labels: 'hubble_policy_denied_increase5m{source_ip="192.168.1.1",destination_namespace="kube-system",destination_pod="coredns-849ccbf468-ckttw",destination_workload="coredns",destination_ip="10.244.0.76",traffic_direction="ingress",protocol="ICMPv4",reason="POLICY_DENIED"}'
             value: 1
+  # === `for: 1m` boundary ===
+  # (26) A deny that starts at 6m is only pending at 6m and fires at 7m.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="media",source_pod="emby-abc",source_ip="10.0.0.5",destination_namespace="networking",destination_pod="envoy-x",destination_ip="10.2.0.1",traffic_direction="egress",protocol="TCP"}'
+        values: '0x5 1x6'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: HubblePolicyDeny
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: HubblePolicyDeny
+        exp_alerts:
+          - exp_labels:
+              alertname: HubblePolicyDeny
+              severity: critical
+              source_namespace: media
+              source_pod: emby-abc
+              source_ip: 10.0.0.5
+              destination_namespace: networking
+              destination_pod: envoy-x
+              destination_ip: 10.2.0.1
+              traffic_direction: egress
+              protocol: TCP
+              reason: POLICY_DENIED
+            exp_annotations:
+              summary: Cilium policy denied a packet (Hubble)
+              description: |-
+                1 policy-denied drop(s) in 5m (egress) media/emby-abc [10.0.0.5] -> networking/envoy-x [10.2.0.1] (proto: TCP).
+                Flow log (VictoriaLogs): {kubernetes.container_name="cilium-agent"} flow.verdict:=DROPPED flow.IP.source:="10.0.0.5" flow.IP.destination:="10.2.0.1"
+  # === unless exclusion — ICMP ingress to towonel-agent is deliberately silenced ===
+  # (27) The edge answers the agent's QUIC with ICMP port-unreachable while the edge is down (live 2026-12-24 12:19,
+  # edge-eu 54.36.18.175): no recording sample, no alert.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_ip="54.36.18.175",destination_namespace="networking",destination_pod="towonel-agent-74b8c6ff5f-2v94g",destination_workload="towonel-agent",destination_ip="10.244.0.88",traffic_direction="ingress",protocol="ICMPv4"}'
+        values: '0x6 30x5'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts: []
+  # (28) COUNTER-CASE: TCP ingress to towonel-agent MUST still page — the exclusion is ICMP-only.
+  - interval: 1m
+    input_series:
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_ip="54.36.18.175",destination_namespace="networking",destination_pod="towonel-agent-74b8c6ff5f-2v94g",destination_workload="towonel-agent",destination_ip="10.244.0.88",traffic_direction="ingress",protocol="TCP"}'
+        values: '0x6 1x5'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts:
+          - exp_labels:
+              alertname: HubblePolicyDeny
+              severity: critical
+              source_ip: 54.36.18.175
+              destination_namespace: networking
+              destination_pod: towonel-agent-74b8c6ff5f-2v94g
+              destination_workload: towonel-agent
+              destination_ip: 10.244.0.88
+              traffic_direction: ingress
+              protocol: TCP
+              reason: POLICY_DENIED
+            exp_annotations:
+              summary: Cilium policy denied a packet (Hubble)
+              description: |-
+                1 policy-denied drop(s) in 5m (ingress) / [54.36.18.175] -> networking/towonel-agent-74b8c6ff5f-2v94g [10.244.0.88] (proto: TCP).
+                Flow log (VictoriaLogs): {kubernetes.container_name="cilium-agent"} flow.verdict:=DROPPED flow.IP.source:="54.36.18.175" flow.IP.destination:="10.244.0.88"
+  # === unless exclusion — egress to a just-vacated pod IP (stale peer) is deliberately silenced ===
+  # kube_pod_info drives it: the old pod's series ends (stale) while a live pod keeps count(kube_pod_info) > 0.
+  # (29) Prometheus scrapes a cert-manager pod one interval after it was replaced (live 2026-12-24 04:27): no page.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_info{namespace="cert-manager",pod="cert-manager-cainjector-58557ddf9-l46p5",uid="old",pod_ip="10.244.0.163",host_network="false"}'
+        values: '1x5 stale'
+      - series: 'kube_pod_info{namespace="cert-manager",pod="cert-manager-cainjector-549fd7cbf4-fmgtq",uid="new",pod_ip="10.244.0.119",host_network="false"}'
+        values: '1x20'
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="observability",source_pod="prometheus-kube-prometheus-stack-0",source_workload="prometheus-kube-prometheus-stack",source_ip="10.244.0.147",destination_ip="10.244.0.163",traffic_direction="egress",protocol="TCP"}'
+        values: '0x6 22x5'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts: []
+  # (30) The race the `for` absorbs: Cilium drops before kube_pod_info loses the pod, so the first eval (6m) is not
+  # yet excluded (pending only); from 7m the pod is gone and the deny is muted — it never fires.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_info{namespace="observability",pod="grafana-deployment-55795d5c96-lzj9m",uid="old",pod_ip="10.244.0.133",host_network="false"}'
+        values: '1x6 stale'
+      - series: 'kube_pod_info{namespace="observability",pod="grafana-deployment-55795d5c96-tbm5c",uid="new",pod_ip="10.244.0.248",host_network="false"}'
+        values: '1x20'
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="observability",source_pod="grafana-operator-6bc6f8b65c-q2jw7",source_workload="grafana-operator",source_ip="10.244.0.201",destination_ip="10.244.0.133",traffic_direction="egress",protocol="TCP"}'
+        values: '0x5 2x6'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: HubblePolicyDeny
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts: []
+  # (31) COUNTER-CASE: a lasting stale peer MUST still page — the deny predates the vacate (live 2026-12-25: sure kept
+  # a dead dragonfly socket; a short-lived volsync pod then took and released the IP at 8-11m).
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_info{namespace="selfhosted",pod="volsync-src-wallos-b98tq",uid="short",pod_ip="10.244.0.217",host_network="false"}'
+        values: '_x8 1x3 stale'
+      - series: 'kube_pod_info{namespace="database",pod="dragonfly-0",uid="live",pod_ip="10.244.0.74",host_network="false"}'
+        values: '1x20'
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="selfhosted",source_pod="sure-worker-7479485b-jwdtd",source_workload="sure-worker",source_ip="10.244.0.120",destination_ip="10.244.0.217",traffic_direction="egress",protocol="TCP"}'
+        values: '0+1000x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HubblePolicyDeny
+        exp_alerts:
+          - exp_labels:
+              alertname: HubblePolicyDeny
+              severity: critical
+              source_namespace: selfhosted
+              source_pod: sure-worker-7479485b-jwdtd
+              source_workload: sure-worker
+              source_ip: 10.244.0.120
+              destination_ip: 10.244.0.217
+              traffic_direction: egress
+              protocol: TCP
+              reason: POLICY_DENIED
+            exp_annotations:
+              summary: Cilium policy denied a packet (Hubble)
+              description: |-
+                5k policy-denied drop(s) in 5m (egress) selfhosted/sure-worker-7479485b-jwdtd [10.244.0.120] -> / [10.244.0.217] (proto: TCP).
+                Flow log (VictoriaLogs): {kubernetes.container_name="cilium-agent"} flow.verdict:=DROPPED flow.IP.source:="10.244.0.120" flow.IP.destination:="10.244.0.217"
+  # (32) COUNTER-CASE: with kube-state-metrics gone (every kube_pod_info stale) nothing is muted.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_info{namespace="cert-manager",pod="cert-manager-cainjector-58557ddf9-l46p5",uid="old",pod_ip="10.244.0.163",host_network="false"}'
+        values: '1x5 stale'
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="observability",source_pod="prometheus-kube-prometheus-stack-0",source_workload="prometheus-kube-prometheus-stack",source_ip="10.244.0.147",destination_ip="10.244.0.163",traffic_direction="egress",protocol="TCP"}'
+        values: '0x6 22x5'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples:
+          - labels: 'hubble_policy_denied_increase5m{source_namespace="observability",source_pod="prometheus-kube-prometheus-stack-0",source_workload="prometheus-kube-prometheus-stack",source_ip="10.244.0.147",destination_ip="10.244.0.163",traffic_direction="egress",protocol="TCP",reason="POLICY_DENIED"}'
+            value: 22
+  # (33) COUNTER-CASE: a vacated hostNetwork pod shares the node IP — egress to the node IP MUST still page.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_info{namespace="kube-system",pod="kube-apiserver-k8s-cp0",uid="old",pod_ip="192.168.1.11",host_network="true"}'
+        values: '1x5 stale'
+      - series: 'kube_pod_info{namespace="database",pod="dragonfly-0",uid="live",pod_ip="10.244.0.74",host_network="false"}'
+        values: '1x20'
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="selfhosted",source_pod="mealie-5f6675cd84-t5jpz",source_workload="mealie",source_ip="10.244.0.162",destination_ip="192.168.1.11",traffic_direction="egress",protocol="TCP"}'
+        values: '0x6 18x5'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples:
+          - labels: 'hubble_policy_denied_increase5m{source_namespace="selfhosted",source_pod="mealie-5f6675cd84-t5jpz",source_workload="mealie",source_ip="10.244.0.162",destination_ip="192.168.1.11",traffic_direction="egress",protocol="TCP",reason="POLICY_DENIED"}'
+            value: 18
+  # (34) COUNTER-CASE: ingress to a vacated IP MUST still page — the exclusion is egress-only.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_info{namespace="cert-manager",pod="cert-manager-cainjector-58557ddf9-l46p5",uid="old",pod_ip="10.244.0.163",host_network="false"}'
+        values: '1x5 stale'
+      - series: 'kube_pod_info{namespace="database",pod="dragonfly-0",uid="live",pod_ip="10.244.0.74",host_network="false"}'
+        values: '1x20'
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_ip="192.168.1.1",destination_ip="10.244.0.163",traffic_direction="ingress",protocol="TCP"}'
+        values: '0x6 1x5'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples:
+          - labels: 'hubble_policy_denied_increase5m{source_ip="192.168.1.1",destination_ip="10.244.0.163",traffic_direction="ingress",protocol="TCP",reason="POLICY_DENIED"}'
+            value: 1
+  # (35) COUNTER-CASE: once the vacate is older than 15m the same deny pages again.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_info{namespace="cert-manager",pod="cert-manager-cainjector-58557ddf9-l46p5",uid="old",pod_ip="10.244.0.163",host_network="false"}'
+        values: '1x2 stale'
+      - series: 'kube_pod_info{namespace="database",pod="dragonfly-0",uid="live",pod_ip="10.244.0.74",host_network="false"}'
+        values: '1x30'
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="observability",source_pod="prometheus-kube-prometheus-stack-0",source_workload="prometheus-kube-prometheus-stack",source_ip="10.244.0.147",destination_ip="10.244.0.163",traffic_direction="egress",protocol="TCP"}'
+        values: '0x20 4x5'
+    promql_expr_test:
+      - eval_time: 24m
+        expr: hubble_policy_denied_increase5m
+        exp_samples:
+          - labels: 'hubble_policy_denied_increase5m{source_namespace="observability",source_pod="prometheus-kube-prometheus-stack-0",source_workload="prometheus-kube-prometheus-stack",source_ip="10.244.0.147",destination_ip="10.244.0.163",traffic_direction="egress",protocol="TCP",reason="POLICY_DENIED"}'
+            value: 4
