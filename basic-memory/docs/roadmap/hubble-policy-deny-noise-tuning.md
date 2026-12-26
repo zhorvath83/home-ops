@@ -4,7 +4,7 @@ type: roadmap
 permalink: docs/roadmap/hubble-policy-deny-noise-tuning
 topic: Mute the benign HubblePolicyDeny classes (stale peer after a pod replacement,
   towonel edge ICMP) without hiding lasting or initiated denies
-status: in-progress
+status: done
 priority: medium
 scope: Two new exclusions in the hubble_policy_denied_increase5m recording rule (egress
   to a just-vacated pod IP with an onset gate, ICMP ingress to towonel-agent) plus
@@ -37,7 +37,7 @@ options:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Mute the benign HubblePolicyDeny classes without hiding lasting or initiated denies
-- [status] in-progress — rule and tests written in the working tree 2026-12-26, not yet committed
+- [status] done — 6f42762c8 pushed and live 2026-12-26 (Prometheus: both rules health=ok, alert for=60s); follow-ups below stay open
 - [priority] medium
 - [created] 2026-12-26
 - [decision] 2026-12-25 (owner) option A for the stale-peer class with for 1m; towonel ICMP muted in the alert, not allowed in the CNP
@@ -77,7 +77,7 @@ Source: Prometheus ALERTS{alertname="HubblePolicyDeny"} + the cilium-agent flow 
 - [evidence] Repro in a throwaway namespace (dragonfly v2.2.1 backend + Python client, sure-like egress CNP) did NOT reproduce: termination closed ESTABLISHED sockets (success=3), CLOSE_WAIT sockets made with CLIENT KILL (success=2), and both kinds after a cilium-agent restart (success=4); H1 "pods older than the agent restart are skipped" is refuted
 - [open] Why production CLOSE_WAIT sockets were skipped is unexplained; one reading is that success=4 counted the 4 SYN_SENT sockets sure-worker opened to the old IP in the ~1s the service map still offered it
 - [action] Done 2026-12-26: sure-server and sure-worker restarted, drops to the old IP stopped
-- [action] Open: paperless still holds 9 dead sockets to 10.244.0.217 - restart pending owner decision
+- [action] Done 2026-12-26: paperless restarted, 0 sockets to the old IP afterwards (6 to the new one)
 - [action] Next dragonfly upgrade: capture /proc/net/tcp of the dragonfly clients just before and after, to see whether the CLOSE_WAIT sockets predate the termination
 - [action] Repro manifest kept in the gitignored tmp/repro-sockterm.yaml
 
