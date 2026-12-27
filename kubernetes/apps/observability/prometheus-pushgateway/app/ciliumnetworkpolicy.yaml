@@ -1,9 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# Push ingress from the blocklist-import CronJob (crowdsec ns) on 9091. Prometheus
-# scrape ingress is granted by the ingress-from-prometheus CCNP via the allow-prometheus
-# pod label, not this CNP — the allow-prometheus label makes ingress default-deny except
-# prometheus, so the push from crowdsec needs its own allow here.
+# The allow-prometheus label closes ingress to everyone but Prometheus, so the blocklist-import push (:9091)
+# needs its own rule here.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

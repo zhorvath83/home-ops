@@ -1,8 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# kube-prometheus-stack prometheus (AD-023): V3 flip drops LAN from the baseline,
-# so the openwrt router node-exporter scrape (ScrapeConfig/openwrt, ${ROUTER_IP}:9100)
-# needs an explicit LAN egress grant.
+# Prometheus LAN scrape targets: no baseline policy reaches the LAN, so each host is granted here.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -15,14 +13,14 @@ spec:
   egress:
     # OpenWRT router node-exporter scrape.
     - toCIDRSet:
-        - cidr: 192.168.1.1/32
+        - cidr: ${ROUTER_IP}/32
       toPorts:
         - ports:
             - port: "9100"
               protocol: TCP
     # NAS host smartctl + node exporter scrape.
     - toCIDRSet:
-        - cidr: 192.168.1.10/32
+        - cidr: ${NAS_IP}/32
       toPorts:
         - ports:
             - port: "9633"
@@ -31,10 +29,8 @@ spec:
               protocol: TCP
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# alertmanager (AD-023): envoy + prometheus ingress via the matching CCNPs; this CNP adds the
-# east-west rules to the Alertmanager API: flux notification-controller (reconciliation alerts,
-# Phase 2), grafana (datasource browse, unified_alerting UI), silence-operator (silence CR
-# reconciliation), and vmalert-logs (log-based alert delivery).
+# Alertmanager API callers: flux notification-controller (reconciliation alerts), grafana (datasource, alerting UI),
+# silence-operator (Silence CRs) and vmalert-logs (log alerts). Gateway and Prometheus ingress come from the labels.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

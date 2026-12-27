@@ -1,10 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
-#
-# Public-internet egress opt-in (label egress.home.arpa/allow-world="true");
-# LAN is carved out via the except list. Inert until pods carry the label.
-# The second spec grants world to infra namespaces whose vendored controller
-# pods are not naturally labelable (flux-system, cert-manager).
+# Public internet, LAN excluded, for pods labelled egress.home.arpa/allow-world.
+# The second spec covers flux-system and cert-manager, whose vendored controller pods cannot carry the label.
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:

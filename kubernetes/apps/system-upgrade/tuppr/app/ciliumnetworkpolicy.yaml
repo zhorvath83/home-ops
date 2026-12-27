@@ -1,11 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# tuppr (AD-023 V5): custom-egress opt-out, so this CNP is the sole egress source — factory.talos.dev (installer image
-# availability check) + kube-apiserver, which on this single node also carries the Talos apid (50000, kubernetesTalosAPIAccess)
-# alongside the K8s API (6443). DNS via the cluster-wide allow-dns-egress CCNP. Ingress: the Prometheus scrape arrives via the
-# ingress.home.arpa/prometheus label + matching CCNP; the app-unique part below is the apiserver-called validating webhook
-# (:9443, failurePolicy=Fail — a closed ingress here would reject every TalosUpgrade/KubernetesUpgrade write) and the kubelet
-# liveness/readiness probes (:8081), both on the kube-apiserver identity on the single node, with a reserved:host fallback for the probe path.
+# tuppr carries custom-egress: besides DNS it reaches only the Talos Image Factory and the kube-apiserver identity.
+# Its validating webhook is failurePolicy=Fail, so closing :9443 would reject every TalosUpgrade/KubernetesUpgrade write.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

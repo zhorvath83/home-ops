@@ -1,12 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# blackbox-exporter (AD-023): custom-egress opt-out, so this CNP is the sole egress source —
-# nas.lan (192.168.1.10) ICMP echo for the icmp module and tcp/2049 for the tcp_connect module.
-# The http_2xx module is the exception: its egress to envoy-internal is granted by the
-# allow-gateways pod label (cluster CCNP allow-gateways-egress), not this CNP.
-# allow-world does NOT cover 192.168/16 (RFC1918 is excepted), so a CIDR rule is required.
-# http_towonel_edge leaves the cluster to the towonel edge only (FQDN rule via the DNS L7 proxy).
-# Prometheus scrape ingress (:9115) is handled by the cluster CCNP, not here.
+# blackbox-exporter carries custom-egress, so this is its egress besides DNS and the allow-gateways label
+# (http_2xx through envoy-internal): the NAS probes and the public-path probe. Prometheus ingress comes from its label.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -16,22 +11,21 @@ spec:
     matchLabels:
       app.kubernetes.io/name: prometheus-blackbox-exporter
   egress:
-    # ICMP echo to nas.lan (blackbox icmp module). Cilium is stateful, so the echo-reply
-    # return is allowed automatically once the outbound type 8 is permitted.
+    # ICMP echo to the NAS (icmp module); the echo-reply returns through conntrack.
     - toCIDRSet:
-        - cidr: 192.168.1.10/32
+        - cidr: ${NAS_IP}/32
       icmps:
         - fields:
             - family: IPv4
               type: 8
-    # NFS tcp/2049 to nas.lan (blackbox tcp_connect module).
+    # NFS tcp/2049 to the NAS (tcp_connect module).
     - toCIDRSet:
-        - cidr: 192.168.1.10/32
+        - cidr: ${NAS_IP}/32
       toPorts:
         - ports:
             - port: "2049"
               protocol: TCP
-    # towonel edge (http_towonel_edge module, D3 public-path probe).
+    # towonel edge (http_towonel_edge module, the public-path probe).
     - toFQDNs:
         - matchName: "edge-eu.towonel.dev"
       toPorts:

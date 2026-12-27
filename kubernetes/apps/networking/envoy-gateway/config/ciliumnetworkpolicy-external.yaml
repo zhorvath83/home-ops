@@ -1,5 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# Ingress only. Egress (xDS, route backends, ext_authz, DNS) rides the in-cluster baseline; no internet.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -14,7 +15,7 @@ spec:
     # so only the towonel agent may. Never widen.
     - fromEndpoints:
         - matchLabels:
-            io.kubernetes.pod.namespace: networking
+            k8s:io.kubernetes.pod.namespace: networking
             app.kubernetes.io/name: towonel-agent
       toPorts:
         - ports:
@@ -25,7 +26,7 @@ spec:
     # Prometheus scrape of the envoy admin metrics port.
     - fromEndpoints:
         - matchLabels:
-            io.kubernetes.pod.namespace: observability
+            k8s:io.kubernetes.pod.namespace: observability
             app.kubernetes.io/name: prometheus
       toPorts:
         - ports:
@@ -39,10 +40,3 @@ spec:
         - ports:
             - port: "19003"
               protocol: TCP
-              # No egress section: the cluster-wide CCNPs allow-cluster-egress and
-              # allow-dns-egress under kubernetes/apps/kube-system/cilium/netpols/ cover
-              # DNS (UDP+TCP/53 via L7 proxy), in-cluster traffic (xDS to envoy-gateway,
-              # HTTPRoute backends across namespaces), and outbound HTTPS to the public
-              # internet. envoy-external is a traffic forwarder — a tight egress allowlist
-              # adds maintenance overhead without meaningful threat-model coverage on this
-              # workload.

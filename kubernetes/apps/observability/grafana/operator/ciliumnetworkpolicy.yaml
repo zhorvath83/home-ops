@@ -1,9 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# grafana-operator (AD-023): custom-egress opt-out, so this CNP is the sole egress source —
-# kube-apiserver (watch/reconcile CRs), the Grafana instance provisioning API (:3000), and
-# url-sourced dashboard downloads (grafana.com + raw.githubusercontent.com). DNS via the cluster-wide
-# allow-dns-egress CCNP. Prometheus scrape ingress is handled by the cluster CCNP, not here.
+# grafana-operator carries custom-egress: besides DNS it reaches the kube-apiserver, the Grafana API (:3000) and the
+# dashboard download hosts. Prometheus ingress comes from its label.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

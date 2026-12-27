@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# towonel-agent (AD-023): prometheus ingress via the CCNP label; custom-egress opt-out without allow-world, so beyond DNS
-# this CNP is the whole egress: the envoy-external origin, the towonel.dev hub/relays by FQDN, the edges' iroh UDP port.
+# towonel-agent carries custom-egress without allow-world, so beyond DNS this is its whole egress: the envoy-external
+# origin, the towonel.dev hub and relays by FQDN, and the edges' iroh UDP port. Prometheus ingress comes from its label.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -12,10 +12,10 @@ spec:
       app.kubernetes.io/name: towonel-agent
       app.kubernetes.io/instance: towonel-agent
   egress:
-    # :80 too: the agent forwards plain-HTTP streams to the origin's port 80 (D10).
+    # :80 too: the agent forwards plain-HTTP streams to the origin's port 80.
     - toEndpoints:
         - matchLabels:
-            io.kubernetes.pod.namespace: networking
+            k8s:io.kubernetes.pod.namespace: networking
             app.kubernetes.io/name: envoy
             gateway.envoyproxy.io/owning-gateway-name: envoy-external
       toPorts:

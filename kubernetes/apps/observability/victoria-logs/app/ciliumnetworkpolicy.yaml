@@ -1,10 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# victoria-logs server (AD-023 V5e): custom-egress opt-out with NO egress section → the server is a pure log sink and only
-# needs DNS (via the cluster-wide allow-dns-egress CCNP); it never initiates other egress. Ingress default-deny: the
-# envoy-internal route + Prometheus scrape arrive via the ingress.home.arpa/{gateways,prometheus} labels + matching CCNPs
-# (everything is served on :9428). The app-unique ingress below is the kubelet health probes (:9428, kube-apiserver identity
-# on the single node, with a reserved:host fallback) and the collector's remoteWrite push.
+# victoria-logs is a pure log sink: custom-egress and no egress rules, so it reaches only DNS. Gateway and Prometheus
+# ingress come from its labels; below are its log sources, query clients and kubelet probes.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

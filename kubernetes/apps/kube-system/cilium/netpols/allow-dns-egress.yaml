@@ -1,20 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
-#
-# Cluster-wide DNS egress with L7 proxy.
-#
-# Applies to EVERY pod (including those opted out of `allow-cluster-egress`).
-# Allows DNS resolution against the in-cluster kube-dns Service on both UDP/53
-# (primary) and TCP/53 (truncation fallback). The `rules.dns.matchPattern: "*"`
-# routes every DNS query through Cilium's L7 DNS proxy, which:
-#   - emits a Hubble flow event per query (audit visibility)
-#   - is a prerequisite for any future `toFQDNs` allowlist policy
-#   - returns DNS replies via a local-node fast path that bypasses ingress
-#     policy enforcement on the requesting pod (this is what unbreaks pods
-#     that also carry a strict ingress CNP)
-#
-# Cilium agent flag `enable-l7-proxy: true` is already on by default in our
-# install; no helmrelease change required.
+# DNS for every pod, custom-egress ones included. The L7 proxy logs each query to Hubble and feeds the toFQDNs rules;
+# its replies take a local path past ingress policy, so pods with a strict ingress policy still resolve.
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:

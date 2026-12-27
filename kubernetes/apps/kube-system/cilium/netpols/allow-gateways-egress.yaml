@@ -1,10 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
-#
-# Egress to the envoy gateway proxies (label egress.home.arpa/allow-gateways="true").
-# For custom-egress pods that consume cluster-hosted services via their public
-# hostnames — canonically the public-issuer OIDC hairpin (AD-023 rev4).
-# Baseline pods reach envoy through allow-cluster-egress and need no label.
+# Envoy :10443 for pods labelled egress.home.arpa/allow-gateways: custom-egress pods that call a cluster service by its
+# public hostname, mainly OIDC discovery against Pocket ID. Pods on the in-cluster baseline reach envoy without it.
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:
