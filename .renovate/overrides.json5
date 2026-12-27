@@ -26,6 +26,12 @@
       allowedVersions: "<19",
     },
     {
+      description: "grafana-operator 5.26.0 restarts Grafana every few hours (grafana-operator#3058); wait for the release carrying #3064",
+      matchDatasources: ["docker", "helm"],
+      matchPackageNames: ["/grafana-operator/"],
+      allowedVersions: "!/^v?5\\.26\\.0$/",
+    },
+    {
       description: "Override helmfile dependency name so charts surface as their packageName",
       matchDatasources: ["docker"],
       matchManagers: ["helmfile"],

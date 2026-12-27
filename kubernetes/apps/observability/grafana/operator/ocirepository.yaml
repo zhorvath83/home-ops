@@ -11,5 +11,6 @@ spec:
     operation: copy
   ref:
     # Held at 5.25.0: 5.26.0 flips the plugin env var and restarts Grafana (grafana-operator#3058).
-    tag: 5.26.0
+    # Renovate skips exactly 5.26.0 (.renovate/overrides.json5), so the fixed release still arrives.
+    tag: 5.25.0
   url: oci://ghcr.io/grafana/helm-charts/grafana-operator
