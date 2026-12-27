@@ -28,7 +28,7 @@ options:
 
 ## Revision 2026-12-18
 
-- [decision] 2026-12-18 (owner) Keep this item, narrowed and re-sequenced. It depends on [[network-policy-label-vocabulary]]: new labels are born in the to-*/from-* vocabulary (`to-s3` instead of `allow-s3`), and conversions start after that item's Phase 2 (vocabulary in place), so no label is renamed twice.
+- [decision] 2026-12-18 (owner) Keep this item, narrowed and re-sequenced. It depends on `network-policy-label-vocabulary`: new labels are born in the to-*/from-* vocabulary (`to-s3` instead of `allow-s3`), and conversions start after that item's Phase 2 (vocabulary in place), so no label is renamed twice.
 - [scope] In scope: Wave 1 (recyclarr, backup plane, alertmanager) and Wave 2 (crosswatch, sonarr, radarr, seerr, maintainerr), the image/git-owned apps. Out of scope: Wave 3 and the deferred UI-owned apps, unchanged; jellyfin stays a documented exception (row updated below).
 - [rule] Translate the per-app work unit to the new vocabulary when executing: drop `to-internet` instead of swapping `allow-world` for `custom-egress`; in-cluster peers stay named CNP rules, never `to-cluster`.
 - [stale] The per-app inventory (2026-08-22) must be refreshed before each wave with the FQDN-cache method below, over several days. plex and plex-trakt-sync are gone since 2026-10-13 (drift line at the end); seerr and maintainerr no longer need plex :32400.
@@ -55,7 +55,6 @@ options:
 
 ## Related
 
-- depends_on [[network-policy-label-vocabulary]]
 - relates_to [[jellyfin-family-access]]
 - relates_to [[networking]]
 - relates_to [[AD-023-cnp-threat-model-audit]]
@@ -309,7 +308,7 @@ Rollback is `git revert` of the single commit: the label swap and the CNP go bac
 
 ### Open decisions (need a human call before Wave 1)
 
-- **D1 — AD-023 vocabulary extension.** (2026-12-18: in the new vocabulary this is `egress.home.arpa/to-s3`, recorded in AD-023 rev3 with [[network-policy-label-vocabulary]].) Add a sixth label, `egress.home.arpa/allow-s3`, with a
+- **D1 — AD-023 vocabulary extension.** (2026-12-18: in the new vocabulary this is `egress.home.arpa/to-s3`, recorded in AD-023 rev3 with `network-policy-label-vocabulary`.) Add a sixth label, `egress.home.arpa/allow-s3`, with a
   shared `allow-s3-egress` CCNP for the four backup-plane pod families? The vocabulary was frozen
   at the first fleet commit, so this is an AD-023 revision (rev4), not a manifest edit. Rule of
   Three is met. Recommend yes — the alternative leaves the credential-holding mover pods on open
