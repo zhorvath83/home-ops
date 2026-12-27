@@ -412,3 +412,11 @@ Implements [[grafana-victorialogs-datasource]]; supersedes D13 of [[grafana-oper
 - [change] `JellyfinEdgeDenyBypass` follows the narrowed deny set (b69a9ee1a): `clientlog` dropped, `system/configuration.*` checked for POST only. Parsed with `/vmalert-prod -rule=/dev/stdin -dryRun` in the pod; the expr returns nothing over 2h of VictoriaLogs ([[jellyfin-family-access]]).
 - [verified] `JellyfinLoginRateLimited` fired live at 2026-12-17 00:07 from a 429 burst through the public path. `JellyfinEdgeDenyBypass` fired live at 08:22 the same day (temporary match on `/System/Info/Public`, reverted in `a5c3bee0a`; Alertmanager routed it to the `pushover` receiver). `JellyfinRemoteSignIn` is not replayed live yet.
 - [observation] [verify-status] verified_at deliberately NOT bumped; only the jellyfin rule claims were verified 2026-12-17.
+
+## Update — 2026-12-27: grafana-operator held at 5.25.0 by a Renovate rule
+
+- [observation] grafana-operator 5.26.0 restarts Grafana every few hours: it derives the plugin env var from `status.version` and clears that field whenever Grafana is unreachable, so each restart flips `GF_INSTALL_PLUGINS` <-> `GF_PLUGINS_PREINSTALL_SYNC` and rolls the deployment again (grafana-operator#3058; fix #3064 merged 2026-11-25, unreleased as of 2026-12-27). Live evidence: 11 ReplicaSets alternating the two env names, deployment at revision 350.
+- [drift] The first hold (a70df4075, 2026-12-20) was only a comment on the OCIRepository tag; Renovate re-applied 5.26.0 on 2026-12-25 (#4980, automerge) and the restarts resumed. Since the HubblePolicyDeny stale-peer exclusion (2026-12-26) these restarts no longer page — the deny alert was their only signal.
+- [change] 3794bb119: OCIRepository tag back to 5.25.0 plus a packageRule in `.renovate/overrides.json5` with `allowedVersions: "!/^v?5\\.26\\.0$/"` — skips exactly 5.26.0, so the release carrying #3064 gets a normal PR and no manual unhold is needed.
+- [evidence] After the reconcile: operator image v5.25.0, grafana-deployment settled at revision 353 and held it for 5 min, operator log 0 errors.
+- [action] When the next grafana-operator release lands, confirm its notes include #3064 before merging; then the packageRule can go.
