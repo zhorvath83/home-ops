@@ -4,7 +4,7 @@ type: roadmap
 permalink: docs/roadmap/network-policy-label-model
 topic: Label-readable Cilium network policy model - grant-only labels, service labels
   for in-cluster peers, default-deny where it is proportionate
-status: proposed
+status: in-progress
 priority: high
 scope: Make a pod's labels state what it may reach and who may reach it. Quick wins
   first (comment hygiene, a read-only policy matrix, three targeted closures), then
@@ -38,7 +38,7 @@ Supersedes [[network-policy-label-vocabulary]] and [[egress-fqdn-allowlisting]] 
 ## Metadata (observation-form, schema validation)
 
 - [topic] Label-readable Cilium network policy model
-- [status] proposed
+- [status] in-progress - Phase 1 started 2026-12-27 (direct to main, one commit per change, as exposed-app-egress-containment)
 - [priority] high
 - [created] 2026-12-23
 - [effort] L - Phase 1 is one session; the service-label phase is one commit per service
@@ -142,7 +142,7 @@ R1 - comment hygiene, no behaviour change:
 6. Validate: flux-local render diff shows comment and substitution changes only.
 
 R2 - read-only policy matrix:
-1. just k8s netpol-matrix: from cilium-dbg endpoint list -o json, one row per endpoint - namespace, workload, egress labels, ingress labels, ingress enforced, in-cluster egress grant (baseline / to-cluster / namespace clause / none).
+1. ALREADY EXISTS (found 2026-12-27, missed by the audit): just k8s show-cnp-matrix (kubernetes/mod.just, commit 409242998) evaluates every live CNP/CCNP selector against every pod - one column per CCNP and direction, e:open / i:open for unenforced directions, the app CNPs per pod. New-vocabulary CCNPs appear as new columns automatically. No new recipe; the ACs below use show-cnp-matrix.
 2. Role: the verifier that labels and live state agree (used by AC4-AC7), not the daily view - the labels are the daily view.
 3. Runs outside the sandbox (cluster access), read-only.
 
@@ -204,6 +204,15 @@ R3 - targeted closures:
 - [exception] Stay open, one-line reason next to the label: qbittorrent (DNS-blind peers), isponsorblocktv (DoH sidecar), prowlarr (UI-owned indexer concentrator - keeping it open is what lets sonarr/radarr reach trackers only through it), jellyfin (UI-owned plugins), mealie (scraping arbitrary URLs is the feature), speedtest-exporter (dynamic server pool), bazarr and wallos (UI-owned).
 - [rule] Per-app work unit: the label change and its CNP in one commit; rollback is reverting that commit.
 
+## Execution
+
+### Session 2026-12-27 - Phase 1
+
+- [finding] R2 already exists as just k8s show-cnp-matrix; the audit missed it. Phase 1 is R1 + R3.
+- [check] cluster-settings substitution reaches the kube-prometheus-stack and blackbox Kustomizations (both already use ${PUBLIC_DOMAIN}); ${NAS_IP} is in use elsewhere.
+- [done] R1 - 9403c705c: 14 policy files; headers cut to <=3 lines of why, planning jargon (V3, V5e, rev4, D3, D10, Phase 2) and stale label names removed, the false envoy "internet egress" comment dropped, router/NAS literals -> ${ROUTER_IP}/${NAS_IP}, namespace key -> k8s: form everywhere. flate diff vs HEAD (strict substitutions): only the key-form change in envoy-external, envoy-internal, towonel-agent; IP substitutions render identical.
+- [next] R3 evidence: 15 min cluster-wide Hubble capture (just k8s hubble-live-capture 900) for qbittorrent in-cluster egress and the callers of prometheus :9090, hubble-relay :4245, source-controller :9090.
+
 ## Break-glass (Phases 1 R3, 5, 6)
 
 - [rule] A GitOps revert is not enough when a change breaks Flux (kustomize/helm-controller -> source-controller :9090), coredns or admission: nothing reconciles the revert.
@@ -235,7 +244,7 @@ spec:
 ## Acceptance criteria
 
 - [criterion] AC1 (R1) No CNP/CCNP comment claims baseline world egress or names a non-existent label; no 192.168.1.x literal in a policy; one namespace key form; policy comments within the 1-3 line policy.
-- [criterion] AC2 (R2) just k8s netpol-matrix exists, is read-only and prints the columns above for every endpoint.
+- [criterion] AC2 (R2) met by the existing just k8s show-cnp-matrix; no new recipe.
 - [criterion] AC3 (R3) From a downloads pod, prometheus :9090, hubble-relay :4245 and source-controller :9090 are DROPPED; qbittorrent in-cluster egress is DROPPED; Flux reconciles, Grafana and prometheus-adapter work.
 - [criterion] AC4 Every in-cluster consumer edge is a to-<app> service label with from-consumers on the callee, or a listed exception with a one-line reason; the extended netpol-guard passes.
 - [criterion] AC5 No pod reaches in-cluster peers without to-cluster, a service label, to-apiserver for the apiserver, or a listed namespace-clause entry (probe from a label-free test pod in an app namespace is DROPPED).
@@ -249,11 +258,21 @@ spec:
 ## Risks and rollback
 
 - [risk] Incomplete evidence drops legitimate traffic at a flip; mitigation: evidence first, one wave at a time, a capture running, HubblePolicyDeny as detector.
-- [risk] A mistyped service label grants nothing - fail-closed, a broken edge; the netpol-guard extension catches it statically.
+- [risk] A mistyped service label, or a callee without from-consumers, grants nothing - fail-closed, a broken edge; the netpol-guard extension catches it statically.
 - [risk] A service label is a capability: anyone who can create a pod in any namespace with that label gets the edge. Same trust as writing a CNP in a single-admin GitOps repo; a running pod cannot relabel itself.
 - [risk] Single node: a wrong flux-system, kube-system or coredns change stops the cluster; R3 on source-controller and the egress flip use break-glass and an attended window.
+- [risk] Half-migrated state: between Phase 3 and Phase 7 two vocabularies coexist, which reads worse than either end state. Mitigation: once Phase 3 starts, keep Phases 4-7 within a bounded window (target: weeks, not months), and record the current phase in docs/areas/networking.
+- [risk] Charts without pod-label support (crowdsec-bouncer and others) cannot carry the new labels; each becomes a named exception, which Phase 2 inventories before Phase 4.
 - [risk] The socketLB startup transient (~25 s no route to host to a ClusterIP after a strict-egress pod restart) is benign, not a policy error.
 - [rollback] Every additive step needs none; every flip is one selector or one namespace-list change, reverted and reconciled, with break-glass first if the flip broke reconciliation.
+
+## Proportionality and stop points
+
+- [assessment] 2026-12-27 Security value is front-loaded: Phase 1 (R3) closes the main residual risk, the lateral reach from hostile-input apps to recon targets, for about one session. Phases 3-7 are an investment in readability and maintainability with a modest further security gain (contained in-cluster egress, closed app namespaces); they are justified by the owner's stated goal, not by risk alone.
+- [stop-point] After Phase 1: the security residual is closed; the model stays AD-023 as is. A valid end state.
+- [stop-point] After Phase 3 + Phase 7 limited to the service labels: every in-cluster edge is declared once and visible on both sides; the generic allow-* vocabulary stays. A valid end state if the rename is not worth it.
+- [stop-point] After Phase 7: the full target model. Phase 8 is independent and optional.
+- [not-a-stop-point] Between Phase 4 and Phase 7 (two vocabularies, partial flips).
 
 ## Relations
 
