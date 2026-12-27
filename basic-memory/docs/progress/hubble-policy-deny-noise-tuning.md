@@ -1,7 +1,7 @@
 ---
 title: hubble-policy-deny-noise-tuning
 type: roadmap
-permalink: docs/roadmap/hubble-policy-deny-noise-tuning
+permalink: docs/progress/hubble-policy-deny-noise-tuning
 topic: Mute the benign HubblePolicyDeny classes (stale peer after a pod replacement,
   towonel edge ICMP) without hiding lasting or initiated denies
 status: done
@@ -32,15 +32,18 @@ options:
   name but not vacated IPs; candidate for class C)
 ---
 
+> Originally at `docs/roadmap/hubble-policy-deny-noise-tuning`. Moved to `docs/progress/` upon completion per the project's "Fully implemented roadmap items → progress/" convention.
+
 # HubblePolicyDeny noise tuning
 
 ## Metadata (observation-form, schema validation)
 
 - [topic] Mute the benign HubblePolicyDeny classes without hiding lasting or initiated denies
-- [status] done — 6f42762c8 pushed and live 2026-12-26 (Prometheus: both rules health=ok, alert for=60s); follow-ups below stay open
+- [status] done — 6f42762c8 pushed and live 2026-12-26 (Prometheus: both rules health=ok, alert for=60s); follow-ups dropped by the owner 2026-12-27
 - [priority] medium
 - [created] 2026-12-26
 - [decision] 2026-12-25 (owner) option A for the stale-peer class with for 1m; towonel ICMP muted in the alert, not allowed in the CNP
+- [closed] 2026-12-27: moved from docs/roadmap/ to docs/progress/; the two open follow-ups (dragonfly socket capture, class C) dropped by the owner, no further tracking
 
 ## Evidence — 7-day deny classes (2026-12-19..26)
 
@@ -78,12 +81,12 @@ Source: Prometheus ALERTS{alertname="HubblePolicyDeny"} + the cilium-agent flow 
 - [open] Why production CLOSE_WAIT sockets were skipped is unexplained; one reading is that success=4 counted the 4 SYN_SENT sockets sure-worker opened to the old IP in the ~1s the service map still offered it
 - [action] Done 2026-12-26: sure-server and sure-worker restarted, drops to the old IP stopped
 - [action] Done 2026-12-26: paperless restarted, 0 sockets to the old IP afterwards (6 to the new one)
-- [action] Next dragonfly upgrade: capture /proc/net/tcp of the dragonfly clients just before and after, to see whether the CLOSE_WAIT sockets predate the termination
+- [dropped] 2026-12-27 (owner): capture /proc/net/tcp of the dragonfly clients just before and after the next dragonfly upgrade, to see whether the CLOSE_WAIT sockets predate the termination; class A' keeps paging, so a recurrence is still visible
 - [action] Repro manifest kept in the gitignored tmp/repro-sockterm.yaml
 
 ## Follow-up — class C
 
-- [action] Find why envoy-internal replies lose their conntrack entry (CT lifetime vs long-idle client connections); only then decide between muting and a flow-log rule that can see TCP flags
+- [dropped] 2026-12-27 (owner): find why envoy-internal replies lose their conntrack entry (CT lifetime vs long-idle client connections) before deciding between muting and a flow-log rule; class C stays paging
 
 ## Relations
 
