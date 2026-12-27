@@ -151,8 +151,7 @@ R3 - targeted closures:
 2. Targeted ingress CNPs, consumers from evidence (Phase 2 method), port-precise:
    - prometheus :9090 - candidates grafana, prometheus-adapter; keep config-reloader and probe paths working.
    - hubble-relay :4245 - candidates hubble-ui; verify that the just k8s hubble-* port-forward path still works (host identity).
-   - flux source-controller :9090 - candidates kustomize-controller, helm-controller; plus its probe and metrics ports.
-3. source-controller is Flux's own artifact path: a wrong rule stops reconciliation, including of its revert - break-glass applies, do it in an attended window.
+   - flux source-controller :9090 - DROPPED from R3 (owner, 2026-12-27): it serves only the public GitHub repo and public charts, so closing it buys almost nothing, while a wrong rule stops Flux from fetching artifacts, its own revert included. Leaving it open keeps the git-revert rollback valid for every R3 closure.
 4. Verify: from a downloads pod, prometheus :9090, hubble-relay :4245 and source-controller :9090 are DROPPED; flux get kustomizations -A reconciles; Grafana dashboards load; HPA metrics via prometheus-adapter answer.
 
 ### Phase 2 - Evidence
@@ -211,7 +210,14 @@ R3 - targeted closures:
 - [finding] R2 already exists as just k8s show-cnp-matrix; the audit missed it. Phase 1 is R1 + R3.
 - [check] cluster-settings substitution reaches the kube-prometheus-stack and blackbox Kustomizations (both already use ${PUBLIC_DOMAIN}); ${NAS_IP} is in use elsewhere.
 - [done] R1 - 9403c705c: 14 policy files; headers cut to <=3 lines of why, planning jargon (V3, V5e, rev4, D3, D10, Phase 2) and stale label names removed, the false envoy "internet egress" comment dropped, router/NAS literals -> ${ROUTER_IP}/${NAS_IP}, namespace key -> k8s: form everywhere. flate diff vs HEAD (strict substitutions): only the key-form change in envoy-external, envoy-internal, towonel-agent; IP substitutions render identical.
-- [next] R3 evidence: 15 min cluster-wide Hubble capture (just k8s hubble-live-capture 900) for qbittorrent in-cluster egress and the callers of prometheus :9090, hubble-relay :4245, source-controller :9090.
+- [evidence] R3 capture 2026-12-27 19:47-20:02 (just k8s hubble-live-capture 900), no DROPPED at any target: qbittorrent egress = DNS + world only (config: AutoRun empty, no proxy, RSS/mail off; init fetches ipfilter from GitHub, poststart calls 127.0.0.1). prometheus :9090 <- prometheus-adapter + kube-apiserver identity (probes, apiserver proxy); config adds grafana datasource and crowdsec-web-ui /federate. hubble-relay <- kube-apiserver identity on :4222 (gRPC health) only; hubble-ui calls :4245; the hubble CLI port-forward lands on the pod loopback and never shows in Hubble. source-controller <- kustomize-/helm-controller :9090, kube-apiserver :9440, prometheus :8080.
+- [decision] 2026-12-27 (owner) source-controller dropped from R3 (public content only; a wrong rule blocks Flux's own revert). Owner confirmed homepage has no Prometheus widget.
+- [decision] 2026-12-27 (owner) Targeted closures on platform workloads (prometheus, hubble-relay) are in scope per D2; D2 excludes only namespace-wide default-deny.
+- [done] R3 - f6e56b0c5 qbittorrent custom-egress (beside allow-world); aeb534632 prometheus ingress (grafana, prometheus-adapter, crowdsec-web-ui on :9090, kube-apiserver/host on :9090); b223fe4d6 hubble-relay CNP in cilium/app (hubble-ui :4245, kube-apiserver/host :4222). Pushed, reconciled.
+- [verified] 2026-12-27 live: CNPs Valid; sonarr -> prometheus :9090 and -> hubble-relay timeout (dropped); qbittorrent -> sonarr and -> prometheus timeout; sonarr -> qbittorrent 200; qbittorrent -> github 200; grafana -> prometheus ready; crowdsec-web-ui /federate 200; external.metrics APIService Passed, 11/11 HPA ValidMetricFound; 58 up / 0 down; just k8s hubble-status Ok; hubble-ui backend logs clean; 60 s capture no DROPPED at prometheus/hubble-relay; show-cnp-matrix: qbittorrent e:cluster empty.
+- [verified] R1 live 2026-12-27: all 14 touched Kustomizations at a038b817, CNPs Valid with k8s: keys and substituted IPs; every touched scrape up=1, all blackbox probes 1.
+- [status] Phase 1 complete (R1 + R3; R2 pre-existing). Next: Phase 0 AD-029, then Phase 2 evidence.
+- [note] Hubble-UI path to relay is rule-matched on k8s-app=hubble-ui; confirm once by opening the UI.
 
 ## Break-glass (Phases 1 R3, 5, 6)
 
@@ -245,7 +251,7 @@ spec:
 
 - [criterion] AC1 (R1) No CNP/CCNP comment claims baseline world egress or names a non-existent label; no 192.168.1.x literal in a policy; one namespace key form; policy comments within the 1-3 line policy.
 - [criterion] AC2 (R2) met by the existing just k8s show-cnp-matrix; no new recipe.
-- [criterion] AC3 (R3) From a downloads pod, prometheus :9090, hubble-relay :4245 and source-controller :9090 are DROPPED; qbittorrent in-cluster egress is DROPPED; Flux reconciles, Grafana and prometheus-adapter work.
+- [criterion] AC3 (R3) From a downloads pod, prometheus :9090 and hubble-relay :4245 are DROPPED; qbittorrent in-cluster egress is DROPPED; Flux reconciles, Grafana and prometheus-adapter work. (source-controller dropped from R3 on 2026-12-27.)
 - [criterion] AC4 Every in-cluster consumer edge is a to-<app> service label with from-consumers on the callee, or a listed exception with a one-line reason; the extended netpol-guard passes.
 - [criterion] AC5 No pod reaches in-cluster peers without to-cluster, a service label, to-apiserver for the apiserver, or a listed namespace-clause entry (probe from a label-free test pod in an app namespace is DROPPED).
 - [criterion] AC6 The matrix shows ingress enforced on every non-hostNetwork endpoint in ai, security, selfhosted, media, downloads.
