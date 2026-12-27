@@ -116,11 +116,11 @@ Every label is a grant; no label, no access (inside the default-deny scope). DNS
 
 ## Scope of ingress default-deny
 
-- [decision] D1 2026-12-23 (proposed, owner to confirm) Namespace-wide ingress default-deny covers the app namespaces only: ai, security, selfhosted, media, downloads. There a missing ingress label means closed, so the labels tell the whole truth.
-- [decision] D2 2026-12-23 (proposed, owner to confirm) Platform namespaces (kube-system, flux-system, cert-manager, networking, observability, database, external-secrets, crowdsec, volsync-system, system-upgrade) stay permanently outside namespace-wide default-deny, consistent with AD-023 class-P. Workloads there keep their existing closures and get targeted ones where the value is real (R3). Documented rule: in a platform namespace a missing ingress label means open.
+- [decision] D1 2026-12-23 (owner confirmed 2026-12-27) Namespace-wide ingress default-deny covers the app namespaces only: ai, security, selfhosted, media, downloads. There a missing ingress label means closed, so the labels tell the whole truth.
+- [decision] D2 2026-12-23 (owner confirmed 2026-12-27) Platform namespaces (kube-system, flux-system, cert-manager, networking, observability, database, external-secrets, crowdsec, volsync-system, system-upgrade) stay permanently outside namespace-wide default-deny, consistent with AD-023 class-P. Workloads there keep their existing closures and get targeted ones where the value is real (R3). Documented rule: in a platform namespace a missing ingress label means open.
 - [rationale] Platform pods are vendored controllers, operators and admission webhooks. Closing them needs a from-apiserver grant per webhook, every chart upgrade that adds a webhook breaks silently, and a wrong kube-system or flux-system wave stops the single node and cannot reconcile its own revert. What it would protect is mostly recon and authenticated endpoints, which R3 closes at a fraction of the cost.
 - [trigger] Revisit D2 when any of these holds: a second node or a second human admin; a platform component gets a public route; a workload that runs untrusted code arrives in a platform namespace; a recon-grade endpoint is found open beyond the R3 set.
-- [decision] D3 2026-12-27 (corrected) The egress flip is cluster-wide. A namespace clause granting to-cluster applies only to the vendored platform pods that run on the in-cluster baseline today and cannot carry pod labels, each listed by name with a reason. Every labelable pod - platform ones included - gets explicit labels. A blanket namespace grant would widen the pods already contained today (external-dns, onepassword-connect, ESO, grafana, towonel-agent, silence-operator and the other custom-egress pods) - a security regression.
+- [decision] D3 2026-12-27 (corrected; owner confirmed 2026-12-27) The egress flip is cluster-wide. A namespace clause granting to-cluster applies only to the vendored platform pods that run on the in-cluster baseline today and cannot carry pod labels, each listed by name with a reason. Every labelable pod - platform ones included - gets explicit labels. A blanket namespace grant would widen the pods already contained today (external-dns, onepassword-connect, ESO, grafana, towonel-agent, silence-operator and the other custom-egress pods) - a security regression.
 - [consequence] No from-apiserver label is needed: the app namespaces host no admission webhook or aggregated API (tuppr and the ESO webhook keep their explicit kube-apiserver ingress).
 
 ## Phases
@@ -219,6 +219,12 @@ R3 - targeted closures:
 - [status] Phase 1 complete (R1 + R3; R2 pre-existing). Next: Phase 0 AD-029, then Phase 2 evidence.
 - [note] Hubble-UI path to relay is rule-matched on k8s-app=hubble-ui; confirm once by opening the UI.
 
+### Session 2026-12-27 - Phase 0
+
+- [done] AD-029 written (docs/decisions/AD-029-network-policy-label-model), status proposed until Phase 7 marks it active; refines AD-023, reverses its rev2 per-relation-label rejection on purpose.
+- [decision] 2026-12-27 (owner) D1-D3 confirmed; AD-029 stays proposed until Phase 7.
+- [status] Phases 0 and 1 complete. Next: Phase 2 evidence (incl. a nightly window).
+
 ## Break-glass (Phases 1 R3, 5, 6)
 
 - [rule] A GitOps revert is not enough when a change breaks Flux (kustomize/helm-controller -> source-controller :9090), coredns or admission: nothing reconciles the revert.
@@ -284,6 +290,7 @@ spec:
 
 - supersedes [[egress-fqdn-allowlisting]]
 - refines [[AD-023-cnp-threat-model-audit]]
+- implements [[AD-029-network-policy-label-model]]
 - relates_to [[AD-025-app-template-chart-generated-cnps]]
 - relates_to [[exposed-app-egress-containment]]
 - relates_to [[jellyfin-family-access]]
