@@ -14,10 +14,11 @@ spec:
       hostname: qbittorrent
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023 vocabulary: envoy-internal (ingress-from-gateway-internal CCNP) + internet egress (BitTorrent peers + trackers) via the allow-world-egress CCNP
+      # Torrent peers feed hostile input, so no in-cluster egress (custom-egress): DNS plus internet (peers, trackers) only.
       labels:
         ingress.home.arpa/allow-gateway-internal: "true"
         egress.home.arpa/allow-world: "true"
+        egress.home.arpa/custom-egress: "true"
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
