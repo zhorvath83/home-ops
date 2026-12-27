@@ -3,7 +3,7 @@ title: egress-fqdn-allowlisting
 type: roadmap
 permalink: home-ops/docs/roadmap/egress-fqdn-allowlisting
 topic: FQDN-scoped egress for internet-facing apps
-status: proposed
+status: dropped
 priority: medium
 scope: Narrow world-egress for the apps that do not truly need open internet by moving
   them onto toFQDNs allow-lists (the L7 DNS proxy already makes this observable),
@@ -23,7 +23,7 @@ options:
 ## Metadata (observation-form, schema validation)
 
 - [topic] FQDN-scoped egress for internet-facing apps
-- [status] planned — scope narrowed 2026-12-18 (see Revision 2026-12-18); blocked on [[network-policy-label-vocabulary]] Phase 2 and on D1-D3
+- [status] dropped 2026-12-23 — superseded by [[network-policy-label-model]]
 - [priority] medium
 
 ## Revision 2026-12-18
@@ -340,3 +340,8 @@ high ratio: Wave 1 alone removes open egress from the pods holding the S3 backup
 the Pushover token.
 
 - [drift] 2026-10-13 — plex and plex-trakt-sync were removed from the cluster (commit 573c7eeb5: app trees, ks entries, PLEX_IP var, Plex Renovate rules, the plex-trakt-sync HubblePolicyDeny tier; PVCs pruned, orphaned Helm releases uninstalled). Drop plex and plex-trakt-sync from every wave/table here; seerr and maintainerr no longer need in-cluster plex :32400.
+
+## Dropped 2026-12-23
+
+- [decision] 2026-12-23 (owner) Dropped after an independent audit of the CNP model; superseded by [[network-policy-label-model]], which folds in the reusable parts of this item.
+- superseded_by [[network-policy-label-model]]

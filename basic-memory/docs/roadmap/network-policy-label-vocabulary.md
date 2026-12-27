@@ -4,7 +4,7 @@ type: roadmap
 permalink: docs/roadmap/network-policy-label-vocabulary
 topic: Self-describing, grant-only network policy label vocabulary with default-deny
   in both directions
-status: proposed
+status: dropped
 priority: high
 scope: Replace the mixed opt-in/opt-out CNP label vocabulary of AD-023 with grant-only
   labels named after their direction and peer (to-*/from-*), flip egress so in-cluster
@@ -28,7 +28,7 @@ options:
 ## Metadata (observation-form, schema validation)
 
 - [topic] Self-describing, grant-only network policy label vocabulary with default-deny in both directions
-- [status] proposed
+- [status] dropped 2026-12-23 — superseded by [[network-policy-label-model]]
 - [priority] high
 - [created] 2026-12-18
 - [effort] L - several sessions; the ingress flip runs in namespace waves
@@ -165,3 +165,8 @@ spec:
 - relates_to [[networking]]
 - relates_to [[k8s-workloads]]
 - relates_to [[jellyfin-family-access]]
+
+## Dropped 2026-12-23
+
+- [decision] 2026-12-23 (owner) Dropped after an independent audit of the CNP model; superseded by [[network-policy-label-model]], which folds in the reusable parts of this item.
+- superseded_by [[network-policy-label-model]]
