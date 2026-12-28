@@ -16,6 +16,7 @@ spec:
       create: false
     podLabels:
       ingress.home.arpa/allow-prometheus: "true"
+      ingress.home.arpa/from-consumers: "true"
     securityContext:
       runAsNonRoot: true
       runAsUser: 65534
