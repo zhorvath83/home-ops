@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# postgres instances (AD-023): 5432 from sure and the pg_dump CronJob; 8000 (status) + 5432
-# from the CNPG operator, which docs require; Prometheus via the inheritedMetadata label CCNP.
+# CNPG operator to the instance on 8000 (status) and 5432, as the CNPG docs require.
+# Consumers come through the to-postgres service label; Prometheus through its label CCNP.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -11,22 +11,6 @@ spec:
     matchLabels:
       cnpg.io/cluster: postgres
   ingress:
-    - fromEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: selfhosted
-            app.kubernetes.io/name: sure
-      toPorts:
-        - ports:
-            - port: "5432"
-              protocol: TCP
-    - fromEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: database
-            app.kubernetes.io/instance: postgres-backup
-      toPorts:
-        - ports:
-            - port: "5432"
-              protocol: TCP
     - fromEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: database

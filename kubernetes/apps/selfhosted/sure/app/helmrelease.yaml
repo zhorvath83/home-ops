@@ -201,7 +201,7 @@ spec:
           worker:
             app:
               - path: /rails/storage
-    # sure (AD-023): egress-only delta — postgres, dragonfly, llama-cpp; world + envoy hairpin come from pod-label CCNPs.
+    # sure (AD-023): egress-only delta — dragonfly, llama-cpp; postgres, world and envoy hairpin come from pod-label CCNPs.
     networkpolicies:
       main:
         type: cilium
@@ -209,14 +209,6 @@ spec:
           - server
           - worker
         egress:
-          - toEndpoints:
-              - matchLabels:
-                  k8s:io.kubernetes.pod.namespace: database
-                  cnpg.io/cluster: postgres
-            toPorts:
-              - ports:
-                  - port: "5432"
-                    protocol: TCP
           - toEndpoints:
               - matchLabels:
                   k8s:io.kubernetes.pod.namespace: database
