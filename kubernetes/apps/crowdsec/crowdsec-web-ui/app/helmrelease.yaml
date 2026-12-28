@@ -17,6 +17,7 @@ spec:
       labels:
         ingress.home.arpa/allow-gateway-internal: "true"
         egress.home.arpa/to-prometheus: "true"
+        egress.home.arpa/to-crowdsec-lapi: "true"
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
