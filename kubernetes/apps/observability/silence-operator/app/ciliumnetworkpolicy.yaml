@@ -1,8 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# silence-operator (AD-023): custom-egress opt-out, so this CNP is the sole egress source —
-# kube-apiserver (watch/reconcile Silence CRs) and the Alertmanager API (:9093, create silences).
-# Prometheus scrape ingress on :8080 (chart PodMonitor). DNS via the cluster-wide allow-dns-egress CCNP.
+# silence-operator: no custom-egress label (the chart cannot set one), so allow-cluster-egress still grants
+# in-cluster egress; the Alertmanager API comes from to-alertmanager. Prometheus scrapes metrics on :8080.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -28,13 +27,4 @@ spec:
       toPorts:
         - ports:
             - port: "6443"
-              protocol: TCP
-    # Alertmanager API — the operator creates/maintains AM silences from Silence CRs.
-    - toEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: observability
-            app.kubernetes.io/name: alertmanager
-      toPorts:
-        - ports:
-            - port: "9093"
               protocol: TCP

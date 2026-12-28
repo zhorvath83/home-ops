@@ -54,8 +54,8 @@ spec:
               protocol: TCP
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# Alertmanager API callers: flux notification-controller (reconciliation alerts), grafana (datasource, alerting UI),
-# silence-operator (Silence CRs) and vmalert-logs (log alerts). Gateway and Prometheus ingress come from the labels.
+# flux notification-controller cannot carry pod labels, so it stays explicit (AD-029 exception b);
+# the other API callers use to-alertmanager, gateway and Prometheus ingress come from the labels.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -69,16 +69,6 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: flux-system
             app: notification-controller
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: observability
-            app.kubernetes.io/name: grafana
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: observability
-            app.kubernetes.io/name: silence-operator
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: observability
-            app.kubernetes.io/name: victoria-metrics-alert
-            app.kubernetes.io/instance: vmalert-logs
       toPorts:
         - ports:
             - port: "9093"
