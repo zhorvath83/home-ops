@@ -4,8 +4,8 @@
 # template also carries egress.home.arpa/custom-egress. I2: a Service selecting the pod is the
 # backend of an envoy-external HTTPRoute. Exemptions: exemptions.yaml (layer 1 owns their checks).
 # Service labels (AD-029): S1 every egress.home.arpa/to-<x> label has a CCNP to-<x>; S2 every callee of
-# a to-<x> CCNP carries ingress.home.arpa/from-consumers; S5 <x> is the callee's name (cnpg.io/cluster or
-# app.kubernetes.io/name in the callee selector); S3/S4 warn on an unused CCNP or callee label.
+# a to-<x> CCNP carries ingress.home.arpa/from-consumers; S5 <x> is the callee's name (cnpg.io/cluster,
+# app.kubernetes.io/name or app.kubernetes.io/instance in the callee selector); S3/S4 warn on an unused CCNP or callee label.
 set -euo pipefail
 
 rendered="${1:?usage: lint-rendered.sh <rendered.json>}"
@@ -86,11 +86,11 @@ def warn($rule; $msg): {level: "warn", text: "[\($rule)] \($msg)"};
        end),
     ($svc[] | . as $s | .callees[]
      | ((.matchLabels // {}) | with_entries(.key |= sub("^(k8s|any):"; ""))
-        | .["cnpg.io/cluster"] // .["app.kubernetes.io/name"]) as $callee
-     | if $callee == null
-       then err("S5"; "\($s.name): callee selector names no app (cnpg.io/cluster or app.kubernetes.io/name)")
-       elif "to-\($callee)" != $s.name
-       then err("S5"; "\($s.name): the callee is \($callee), so the policy and label must be named to-\($callee)")
+        | [.["cnpg.io/cluster"], .["app.kubernetes.io/name"], .["app.kubernetes.io/instance"]] | map(select(. != null))) as $names
+     | if ($names | length) == 0
+       then err("S5"; "\($s.name): callee selector names no app (cnpg.io/cluster, app.kubernetes.io/name or app.kubernetes.io/instance)")
+       elif ($names | map("to-\(.)") | index($s.name)) == null
+       then err("S5"; "\($s.name): the callee is \($names | join(" / ")), so the policy and label must be named \($names | map("to-\(.)") | join(" or "))")
        else empty end),
     ($svc[] | . as $s | select(any($members[]; .labels[$s.consumer] == "true") | not)
      | warn("S3"; "\(.name): no rendered pod carries \(.consumer)")),
