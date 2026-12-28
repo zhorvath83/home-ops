@@ -37,6 +37,7 @@ spec:
     # AD-023 vocabulary: envoy-internal ingress; baseline cluster egress only (llama-cpp + the Pocket ID hairpin), no world
     podLabels:
       ingress.home.arpa/allow-gateway-internal: "true"
+      egress.home.arpa/to-llama-cpp: "true"
     podSecurityContext:
       runAsNonRoot: true
       runAsUser: 1000

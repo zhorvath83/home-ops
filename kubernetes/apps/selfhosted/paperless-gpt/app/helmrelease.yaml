@@ -17,6 +17,7 @@ spec:
       labels:
         ingress.home.arpa/allow-gateway-internal: "true"
         egress.home.arpa/custom-egress: "true"
+        egress.home.arpa/to-llama-cpp: "true"
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
