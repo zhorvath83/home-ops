@@ -33,8 +33,8 @@ def warn($rule; $msg): {level: "warn", text: "[\($rule)] \($msg)"};
 [$stream[] | if type == "array" then .[] else . end | select(type == "object")] as $objs
 | [$objs[] | select(.kind as $k | ["Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Pod"] | index($k))
    | {ns: (.metadata.namespace // ""), name: .metadata.name, kind, labels: podlabels}] as $workloads
-# Operator-made pods are not in the render: model CNPG, Dragonfly, Alertmanager and Grafana pods from
-# their CRs and the labels each operator sets.
+# Operator-made pods are not in the render: model CNPG, Dragonfly, Alertmanager, Prometheus and Grafana
+# pods from their CRs and the labels each operator sets.
 | ($workloads + [$objs[] | (.apiVersion // "") as $api | {ns: (.metadata.namespace // ""), name: .metadata.name, kind} +
    if .kind == "Cluster" and ($api | startswith("postgresql.cnpg.io/")) then
      {labels: ((.spec.inheritedMetadata.labels // {}) + {"cnpg.io/cluster": .metadata.name})}
@@ -45,6 +45,10 @@ def warn($rule; $msg): {level: "warn", text: "[\($rule)] \($msg)"};
      {labels: ((.spec.podMetadata.labels // {})
                + {"alertmanager": .metadata.name, "app.kubernetes.io/name": "alertmanager",
                   "app.kubernetes.io/instance": .metadata.name, "app.kubernetes.io/managed-by": "prometheus-operator"})}
+   elif .kind == "Prometheus" and ($api | startswith("monitoring.coreos.com/")) then
+     {labels: ((.spec.podMetadata.labels // {})
+               + {"prometheus": .metadata.name, "app.kubernetes.io/name": "prometheus", "app.kubernetes.io/instance": .metadata.name,
+                  "app.kubernetes.io/managed-by": "prometheus-operator", "operator.prometheus.io/name": .metadata.name})}
    elif .kind == "Grafana" and ($api | startswith("grafana.integreatly.org/")) then
      {labels: ((.spec.deployment.spec.template.metadata.labels // {}) + {"app": .metadata.name})}
    else empty end]) as $members

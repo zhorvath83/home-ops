@@ -91,7 +91,7 @@ echo "L2 - service labels"
 mut() { jq "$1" rendered.json >r && mv r rendered.json; }
 export -f mut
 fc='ingress.home.arpa/from-consumers'
-check svc-clean l2 0 '5 service label CCNP' ':'
+check svc-clean l2 0 '6 service label CCNP' ':'
 check svc-no-ccnp-for-label l2 1 '\[S1\].*Deployment web/internal.*to-nope' "mut '(.[] | select(.metadata.name == \"internal\" and .kind == \"Deployment\") | .spec.template.metadata.labels[\"egress.home.arpa/to-nope\"]) = \"true\"'"
 check svc-ccnp-removed l2 1 '\[S1\].*web/sibling-worker.*to-llama-cpp' "mut 'map(select(.metadata.name != \"to-llama-cpp\"))'"
 check svc-callee-deploy-no-label l2 1 '\[S2\].*to-llama-cpp.*Deployment ai/llama-cpp' "mut '(.[] | select(.metadata.name == \"llama-cpp\") | .spec.template.metadata.labels) |= del(.[\"${fc}\"])'"
@@ -102,13 +102,15 @@ check svc-selector-expressions l2 1 '\[S2\].*to-postgres.*matchExpressions' "mut
 check svc-unused l2 0 '\[S3\].*to-postgres' "mut '(.[] | select(.metadata.name == \"internal\" and .kind == \"Deployment\") | .spec.template.metadata.labels) |= del(.[\"egress.home.arpa/to-postgres\"])'"
 check svc-orphan-from-consumers l2 0 '\[S4\].*Deployment web/exposed' "mut '(.[] | select(.metadata.name == \"exposed\" and .kind == \"Deployment\") | .spec.template.metadata.labels[\"${fc}\"]) = \"true\"'"
 check svc-callee-dragonfly-no-label l2 1 '\[S2\].*to-dragonfly.*Dragonfly database/dragonfly' "mut '(.[] | select(.kind == \"Dragonfly\") | .spec.podMetadata.labels) |= del(.[\"${fc}\"])'"
-check svc-callee-dragonfly-legacy-labels l2 0 '5 service label CCNP' "mut '(.[] | select(.kind == \"Dragonfly\") | .spec) |= (del(.podMetadata) + {labels: {\"${fc}\": \"true\"}})'"
+check svc-callee-dragonfly-legacy-labels l2 0 '6 service label CCNP' "mut '(.[] | select(.kind == \"Dragonfly\") | .spec) |= (del(.podMetadata) + {labels: {\"${fc}\": \"true\"}})'"
 check svc-callee-alertmanager-no-label l2 1 '\[S2\].*to-alertmanager.*Alertmanager observability/kube-prometheus-stack' "mut '(.[] | select(.kind == \"Alertmanager\") | .spec.podMetadata.labels) |= del(.[\"${fc}\"])'"
 check svc-callee-alertmanager-other-instance l2 1 '\[S2\].*to-alertmanager.*no rendered pod' "mut '(.[] | select(.kind == \"Alertmanager\") | .metadata.name) = \"other\"'"
 check svc-callee-grafana-no-label l2 1 '\[S2\].*to-grafana.*Grafana observability/grafana' "mut '(.[] | select(.kind == \"Grafana\") | .spec.deployment.spec.template.metadata.labels) |= del(.[\"${fc}\"])'"
 check svc-grafana-consumer-label l2 1 '\[S1\].*Grafana observability/grafana.*to-nope' "mut '(.[] | select(.kind == \"Grafana\") | .spec.deployment.spec.template.metadata.labels[\"egress.home.arpa/to-nope\"]) = \"true\"'"
+check svc-callee-prometheus-no-label l2 1 '\[S2\].*to-prometheus.*Prometheus observability/kube-prometheus-stack' "mut '(.[] | select(.kind == \"Prometheus\") | .spec.podMetadata.labels) |= del(.[\"${fc}\"])'"
+check svc-callee-prometheus-other-instance l2 1 '\[S2\].*to-prometheus.*no rendered pod' "mut '(.[] | select(.kind == \"Prometheus\") | .metadata.name) = \"other\"'"
 check svc-name-not-callee l2 1 '\[S5\].*to-db.*to-postgres' "mut '(.[] | select(.metadata.name == \"to-postgres\") | .metadata.name) = \"to-db\" | (.[] | select(.metadata.name == \"internal\" and .kind == \"Deployment\") | .spec.template.metadata.labels) |= (del(.[\"egress.home.arpa/to-postgres\"]) + {\"egress.home.arpa/to-db\": \"true\"})'"
-check svc-name-instance l2 0 '5 service label CCNP' "mut '(.[] | select(.metadata.name == \"to-alertmanager\") | .metadata.name) = \"to-kube-prometheus-stack\" | (.[] | select(.metadata.name == \"to-kube-prometheus-stack\") | .specs[0].endpointSelector.matchLabels) = {\"egress.home.arpa/to-kube-prometheus-stack\": \"true\"} | (.[] | select(.metadata.name == \"to-kube-prometheus-stack\") | .specs[1].ingress[0].fromEndpoints[0].matchLabels) = {\"egress.home.arpa/to-kube-prometheus-stack\": \"true\"} | (.[] | select(.metadata.name == \"sibling-worker\") | .spec.template.metadata.labels) |= (del(.[\"egress.home.arpa/to-alertmanager\"]) + {\"egress.home.arpa/to-kube-prometheus-stack\": \"true\"})'"
+check svc-name-instance l2 0 '6 service label CCNP' "mut '(.[] | select(.metadata.name == \"to-alertmanager\") | .metadata.name) = \"to-kube-prometheus-stack\" | (.[] | select(.metadata.name == \"to-kube-prometheus-stack\") | .specs[0].endpointSelector.matchLabels) = {\"egress.home.arpa/to-kube-prometheus-stack\": \"true\"} | (.[] | select(.metadata.name == \"to-kube-prometheus-stack\") | .specs[1].ingress[0].fromEndpoints[0].matchLabels) = {\"egress.home.arpa/to-kube-prometheus-stack\": \"true\"} | (.[] | select(.metadata.name == \"sibling-worker\") | .spec.template.metadata.labels) |= (del(.[\"egress.home.arpa/to-alertmanager\"]) + {\"egress.home.arpa/to-kube-prometheus-stack\": \"true\"})'"
 check svc-name-unnamed-callee l2 1 '\[S5\].*to-llama-cpp.*names no app' "mut '(.[] | select(.metadata.name == \"to-llama-cpp\") | .specs[1].endpointSelector.matchLabels) |= del(.[\"app.kubernetes.io/name\"])'"
 check svc-no-ccnp-rendered l2 1 '\[L2\.1\].*CiliumClusterwideNetworkPolicy' "mut 'map(select(.kind != \"CiliumClusterwideNetworkPolicy\"))'"
 
