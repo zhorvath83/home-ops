@@ -316,20 +316,11 @@ spec:
               - path: /usr/src/paperless/scripts/pre-consume.sh
                 subPath: pre-consume.sh
                 readOnly: true
-    # paperless (AD-023): dragonfly-only egress + paperless-gpt east-west ingress; backup CronJob stays on baseline.
+    # paperless (AD-023): paperless-gpt east-west ingress; dragonfly comes from the to-dragonfly label.
     networkpolicies:
       main:
         type: cilium
         controller: paperless
-        egress:
-          - toEndpoints:
-              - matchLabels:
-                  k8s:io.kubernetes.pod.namespace: database
-                  app.kubernetes.io/name: dragonfly
-            toPorts:
-              - ports:
-                  - port: "6379"
-                    protocol: TCP
         ingress:
           - fromEndpoints:
               - matchLabels:

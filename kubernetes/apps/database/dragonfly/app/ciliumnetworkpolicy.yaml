@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# dragonfly instances (AD-023): 6379 from the selfhosted consumers; 9999 (admin) from the
-# operator, which promotes the master there and only then labels it for the Service.
+# Operator to the instance on 9999 (admin): it promotes the master there and only then labels it
+# for the Service. Consumers come through the to-dragonfly service label.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -12,17 +12,6 @@ spec:
       app: dragonfly
       app.kubernetes.io/name: dragonfly
   ingress:
-    - fromEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: selfhosted
-            app.kubernetes.io/name: paperless
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: selfhosted
-            app.kubernetes.io/name: sure
-      toPorts:
-        - ports:
-            - port: "6379"
-              protocol: TCP
     - fromEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: database
