@@ -68,13 +68,13 @@ jobs:
           cache: false
 
       # Full tree; a failed render fails here, and the guard's sanity checks catch a partial one.
-      - name: Render routes, services and workloads
+      - name: Render routes, services, workloads and service-label policies
         run: >-
           flate build all
           --path kubernetes/flux/cluster
           --strict-substitutions
           --no-progress
-          --only-kinds HTTPRoute,Service,Deployment,StatefulSet,DaemonSet,CronJob,Job
+          --only-kinds HTTPRoute,Service,Deployment,StatefulSet,DaemonSet,CronJob,Job,CiliumClusterwideNetworkPolicy,Cluster
           --output json
           > "$RUNNER_TEMP/rendered.json"
 

@@ -3,6 +3,9 @@
 # every carrier of ingress.home.arpa/allow-gateway-external, whatever the chart. I1: the pod
 # template also carries egress.home.arpa/custom-egress. I2: a Service selecting the pod is the
 # backend of an envoy-external HTTPRoute. Exemptions: exemptions.yaml (layer 1 owns their checks).
+# Service labels (AD-029): S1 every egress.home.arpa/to-<x> label has a CCNP to-<x>; S2 every callee of
+# a to-<x> CCNP carries ingress.home.arpa/from-consumers; S5 <x> is the callee's name (cnpg.io/cluster or
+# app.kubernetes.io/name in the callee selector); S3/S4 warn on an unused CCNP or callee label.
 set -euo pipefail
 
 rendered="${1:?usage: lint-rendered.sh <rendered.json>}"
@@ -19,12 +22,26 @@ def podlabels:
   (if .kind == "CronJob" then .spec.jobTemplate.spec.template.metadata.labels
    elif .kind == "Pod" then .metadata.labels
    else .spec.template.metadata.labels end) // {};
+# Cilium matchLabels against a rendered pod; the k8s:/any: source prefix is dropped.
+def selmatch($sel; $p):
+  ($sel.matchLabels // {}) | to_entries
+  | all((.key | sub("^(k8s|any):"; "")) as $k
+        | if $k == "io.kubernetes.pod.namespace" then .value == $p.ns else $p.labels[$k] == .value end);
 def err($rule; $msg): {level: "error", text: "[\($rule)] \($msg)"};
 def warn($rule; $msg): {level: "warn", text: "[\($rule)] \($msg)"};
 
 [$stream[] | if type == "array" then .[] else . end | select(type == "object")] as $objs
 | [$objs[] | select(.kind as $k | ["Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Pod"] | index($k))
    | {ns: (.metadata.namespace // ""), name: .metadata.name, kind, labels: podlabels}] as $workloads
+# CNPG instance pods are not in the render: model them from the Cluster (cnpg.io/cluster + inheritedMetadata).
+| ($workloads + [$objs[] | select(.kind == "Cluster" and ((.apiVersion // "") | startswith("postgresql.cnpg.io/")))
+   | {ns: (.metadata.namespace // ""), name: .metadata.name, kind,
+      labels: ((.spec.inheritedMetadata.labels // {}) + {"cnpg.io/cluster": .metadata.name})}]) as $members
+| [$objs[] | select(.kind == "CiliumClusterwideNetworkPolicy")
+   | {name: .metadata.name, specs: ([.spec // empty] + (.specs // []))}] as $ccnps
+| [$ccnps[] | {name, consumer: "egress.home.arpa/\(.name)",
+               callees: [.specs[].endpointSelector // {} | select((.matchLabels // {}) | has("ingress.home.arpa/from-consumers"))]}
+   | select(.callees | length > 0)] as $svc
 | [$objs[] | select(.kind == "Service") | {ns: (.metadata.namespace // ""), name: .metadata.name, sel: (.spec.selector // {})}] as $svcs
 | [$objs[] | select(.kind == "HTTPRoute" and any(.spec.parentRefs[]?; .name == "envoy-external"))
    | (.metadata.namespace // "") as $rns
@@ -43,6 +60,34 @@ def warn($rule; $msg): {level: "warn", text: "[\($rule)] \($msg)"};
     (select(($workloads | length) == 0) | err("L2.1"; "rendered stream has no workload")),
     (select(($backends | length) == 0) | err("L2.1"; "rendered stream has no envoy-external HTTPRoute backend")),
     (select(($pods | length) == 0) | err("L2.1"; "no rendered pod carries ingress.home.arpa/allow-gateway-external")),
+    (select(($ccnps | length) == 0) | err("L2.1"; "rendered stream has no CiliumClusterwideNetworkPolicy")),
+
+    ($members[] | . as $m | .labels | keys[] | select(startswith("egress.home.arpa/to-"))
+     | sub("^egress.home.arpa/"; "") as $n
+     | select(any($ccnps[]; .name == $n) | not)
+     | err("S1"; "\($m.kind) \($m.ns)/\($m.name): label egress.home.arpa/\($n) but no CiliumClusterwideNetworkPolicy \($n)")),
+    ($svc[] | . as $s | .callees[]
+     | if ((.matchExpressions // []) | length) > 0
+       then err("S2"; "\($s.name): callee selector uses matchExpressions, which the guard cannot evaluate")
+       else (.matchLabels |= del(.["ingress.home.arpa/from-consumers"])) as $base
+         | [$members[] | select(selmatch($base; .))] as $hits
+         | if ($hits | length) == 0 then err("S2"; "\($s.name): no rendered pod matches the callee selector")
+           else ($hits[] | select(.labels["ingress.home.arpa/from-consumers"] != "true")
+             | err("S2"; "\($s.name): callee \(.kind) \(.ns)/\(.name) lacks ingress.home.arpa/from-consumers")) end
+       end),
+    ($svc[] | . as $s | .callees[]
+     | ((.matchLabels // {}) | with_entries(.key |= sub("^(k8s|any):"; ""))
+        | .["cnpg.io/cluster"] // .["app.kubernetes.io/name"]) as $callee
+     | if $callee == null
+       then err("S5"; "\($s.name): callee selector names no app (cnpg.io/cluster or app.kubernetes.io/name)")
+       elif "to-\($callee)" != $s.name
+       then err("S5"; "\($s.name): the callee is \($callee), so the policy and label must be named to-\($callee)")
+       else empty end),
+    ($svc[] | . as $s | select(any($members[]; .labels[$s.consumer] == "true") | not)
+     | warn("S3"; "\(.name): no rendered pod carries \(.consumer)")),
+    ($members[] | select(.labels["ingress.home.arpa/from-consumers"] == "true") | . as $m
+     | select(any($svc[]; any(.callees[]; selmatch(.; $m))) | not)
+     | warn("S4"; "\(.kind) \(.ns)/\(.name): ingress.home.arpa/from-consumers but no service label CCNP selects it")),
 
     ($pods[] | (select(.i1 | not) | . + {rule: "I1", msg: "allow-gateway-external without egress.home.arpa/custom-egress keeps the in-cluster egress baseline"}),
                (select(.i2 | not) | . + {rule: "I2", msg: "allow-gateway-external but no Service selecting it backs an envoy-external HTTPRoute"})
@@ -53,7 +98,8 @@ def warn($rule; $msg): {level: "warn", text: "[\($rule)] \($msg)"};
   ] | unique_by(.text) as $out
 | ($out[] | if .level == "error" then "  \u001b[31m✗\u001b[0m \(.text)" else "  \u001b[33m!\u001b[0m \(.text)" end),
   (if any($out[]; .level == "error") then "FAIL"
-   else "  \u001b[32m✓\u001b[0m \($pods | length) rendered exposed pod(s) carry custom-egress and an envoy-external route" end)
+   else "  \u001b[32m✓\u001b[0m \($pods | length) rendered exposed pod(s) carry custom-egress and an envoy-external route",
+        "  \u001b[32m✓\u001b[0m \($svc | length) service label CCNP(s) match their consumers and callees" end)
 ' | {
     status=0
     while IFS= read -r line; do

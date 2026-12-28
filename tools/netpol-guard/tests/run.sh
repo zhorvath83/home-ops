@@ -86,5 +86,24 @@ check rendered-selector-miss l2 1 '\[I2\].*web/sibling' "jq '(.[] | select(.kind
 check rendered-backend-other-ns l2 1 '\[I2\].*web/exposed' "jq '(.[] | select(.kind == \"HTTPRoute\" and .metadata.name == \"exposed\") | .spec.rules[0].backendRefs[0].namespace) = \"other\"' rendered.json >r && mv r rendered.json"
 check rendered-exempted l2 0 '\[EXEMPT\].*web/exposed' "jq 'map(if .kind == \"Deployment\" and .metadata.name == \"exposed\" then .spec.template.metadata.labels |= del(.[\"${egress_label}\"]) else . end)' rendered.json >r && mv r rendered.json && ${exempt_i1}"
 
+echo "L2 - service labels"
+# jq filter over rendered.json, applied in place.
+mut() { jq "$1" rendered.json >r && mv r rendered.json; }
+export -f mut
+fc='ingress.home.arpa/from-consumers'
+check svc-clean l2 0 '2 service label CCNP' ':'
+check svc-no-ccnp-for-label l2 1 '\[S1\].*Deployment web/internal.*to-nope' "mut '(.[] | select(.metadata.name == \"internal\" and .kind == \"Deployment\") | .spec.template.metadata.labels[\"egress.home.arpa/to-nope\"]) = \"true\"'"
+check svc-ccnp-removed l2 1 '\[S1\].*web/sibling-worker.*to-llama-cpp' "mut 'map(select(.metadata.name != \"to-llama-cpp\"))'"
+check svc-callee-deploy-no-label l2 1 '\[S2\].*to-llama-cpp.*Deployment ai/llama-cpp' "mut '(.[] | select(.metadata.name == \"llama-cpp\") | .spec.template.metadata.labels) |= del(.[\"${fc}\"])'"
+check svc-callee-cnpg-no-label l2 1 '\[S2\].*to-postgres.*Cluster database/postgres' "mut '(.[] | select(.kind == \"Cluster\") | .spec.inheritedMetadata.labels) |= del(.[\"${fc}\"])'"
+check svc-callee-missing l2 1 '\[S2\].*to-postgres.*no rendered pod' "mut 'map(select(.kind != \"Cluster\"))'"
+check svc-callee-other-ns l2 1 '\[S2\].*to-llama-cpp.*no rendered pod' "mut '(.[] | select(.metadata.name == \"llama-cpp\") | .metadata.namespace) = \"other\"'"
+check svc-selector-expressions l2 1 '\[S2\].*to-postgres.*matchExpressions' "mut '(.[] | select(.metadata.name == \"to-postgres\") | .specs[1].endpointSelector.matchExpressions) = [{key: \"x\", operator: \"Exists\"}]'"
+check svc-unused l2 0 '\[S3\].*to-postgres' "mut '(.[] | select(.metadata.name == \"internal\" and .kind == \"Deployment\") | .spec.template.metadata.labels) |= del(.[\"egress.home.arpa/to-postgres\"])'"
+check svc-orphan-from-consumers l2 0 '\[S4\].*Deployment web/exposed' "mut '(.[] | select(.metadata.name == \"exposed\" and .kind == \"Deployment\") | .spec.template.metadata.labels[\"${fc}\"]) = \"true\"'"
+check svc-name-not-callee l2 1 '\[S5\].*to-db.*to-postgres' "mut '(.[] | select(.metadata.name == \"to-postgres\") | .metadata.name) = \"to-db\" | (.[] | select(.metadata.name == \"internal\" and .kind == \"Deployment\") | .spec.template.metadata.labels) |= (del(.[\"egress.home.arpa/to-postgres\"]) + {\"egress.home.arpa/to-db\": \"true\"})'"
+check svc-name-unnamed-callee l2 1 '\[S5\].*to-llama-cpp.*names no app' "mut '(.[] | select(.metadata.name == \"to-llama-cpp\") | .specs[1].endpointSelector.matchLabels) |= del(.[\"app.kubernetes.io/name\"])'"
+check svc-no-ccnp-rendered l2 1 '\[L2\.1\].*CiliumClusterwideNetworkPolicy' "mut 'map(select(.kind != \"CiliumClusterwideNetworkPolicy\"))'"
+
 printf '\n%s passed, %s failed\n' "${passed}" "${failed}"
 [ "${failed}" -eq 0 ]
