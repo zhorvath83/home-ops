@@ -74,7 +74,7 @@ jobs:
           --path kubernetes/flux/cluster
           --strict-substitutions
           --no-progress
-          --only-kinds HTTPRoute,Service,Deployment,StatefulSet,DaemonSet,CronJob,Job,CiliumClusterwideNetworkPolicy,Cluster,Dragonfly
+          --only-kinds HTTPRoute,Service,Deployment,StatefulSet,DaemonSet,CronJob,Job,CiliumClusterwideNetworkPolicy,Cluster,Dragonfly,Alertmanager
           --output json
           > "$RUNNER_TEMP/rendered.json"
 

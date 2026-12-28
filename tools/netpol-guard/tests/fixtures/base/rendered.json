@@ -142,7 +142,8 @@
             "app.kubernetes.io/instance": "sibling",
             "app.kubernetes.io/name": "sibling",
             "app.kubernetes.io/controller": "worker",
-            "egress.home.arpa/to-llama-cpp": "true"
+            "egress.home.arpa/to-llama-cpp": "true",
+            "egress.home.arpa/to-alertmanager": "true"
           }
         },
         "spec": {
@@ -545,6 +546,92 @@
     "metadata": {
       "name": "dragonfly",
       "namespace": "database"
+    },
+    "spec": {
+      "replicas": 1,
+      "podMetadata": {
+        "labels": {
+          "ingress.home.arpa/from-consumers": "true"
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "cilium.io/v2",
+    "kind": "CiliumClusterwideNetworkPolicy",
+    "metadata": {
+      "name": "to-alertmanager"
+    },
+    "specs": [
+      {
+        "endpointSelector": {
+          "matchLabels": {
+            "egress.home.arpa/to-alertmanager": "true"
+          }
+        },
+        "egress": [
+          {
+            "toEndpoints": [
+              {
+                "matchLabels": {
+                  "k8s:io.kubernetes.pod.namespace": "observability",
+                  "app.kubernetes.io/name": "alertmanager",
+                  "app.kubernetes.io/instance": "kube-prometheus-stack"
+                }
+              }
+            ],
+            "toPorts": [
+              {
+                "ports": [
+                  {
+                    "port": "9093",
+                    "protocol": "TCP"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "endpointSelector": {
+          "matchLabels": {
+            "k8s:io.kubernetes.pod.namespace": "observability",
+            "app.kubernetes.io/name": "alertmanager",
+            "app.kubernetes.io/instance": "kube-prometheus-stack",
+            "ingress.home.arpa/from-consumers": "true"
+          }
+        },
+        "ingress": [
+          {
+            "fromEndpoints": [
+              {
+                "matchLabels": {
+                  "egress.home.arpa/to-alertmanager": "true"
+                }
+              }
+            ],
+            "toPorts": [
+              {
+                "ports": [
+                  {
+                    "port": "9093",
+                    "protocol": "TCP"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "apiVersion": "monitoring.coreos.com/v1",
+    "kind": "Alertmanager",
+    "metadata": {
+      "name": "kube-prometheus-stack",
+      "namespace": "observability"
     },
     "spec": {
       "replicas": 1,
