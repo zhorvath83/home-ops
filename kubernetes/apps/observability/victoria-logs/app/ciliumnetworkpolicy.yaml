@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# victoria-logs is a pure log sink: custom-egress and no egress rules, so it reaches only DNS. Gateway and Prometheus
-# ingress come from its labels; below are its log sources, query clients and kubelet probes.
+# victoria-logs is a pure log sink: custom-egress and no egress rules, so it reaches only DNS. Gateway, Prometheus and
+# API clients (to-victoria-logs) come from labels; below are kubelet probes and the router syslog.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -16,43 +16,6 @@ spec:
     - fromEntities:
         - kube-apiserver
         - host
-      toPorts:
-        - ports:
-            - port: "9428"
-              protocol: TCP
-    # victoria-logs collector — remoteWrite log ingestion.
-    - fromEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: observability
-            app.kubernetes.io/name: victoria-logs-collector
-      toPorts:
-        - ports:
-            - port: "9428"
-              protocol: TCP
-    # crowdsec — LogsQL live-tail of the envoy access logs; this is its only log source.
-    - fromEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: crowdsec
-            app.kubernetes.io/name: crowdsec
-      toPorts:
-        - ports:
-            - port: "9428"
-              protocol: TCP
-    # grafana — VictoriaLogs datasource queries (proxy access).
-    - fromEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: observability
-            app.kubernetes.io/name: grafana
-      toPorts:
-        - ports:
-            - port: "9428"
-              protocol: TCP
-    # vmalert-logs — LogsQL alerting rule evaluation.
-    - fromEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: observability
-            app.kubernetes.io/name: victoria-metrics-alert
-            app.kubernetes.io/instance: vmalert-logs
       toPorts:
         - ports:
             - port: "9428"
