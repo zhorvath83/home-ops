@@ -19,6 +19,7 @@ spec:
         egress.home.arpa/allow-world: "true"
         egress.home.arpa/to-radarr: "true"
         egress.home.arpa/to-sonarr: "true"
+        egress.home.arpa/to-jellyfin: "true"
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

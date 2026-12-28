@@ -21,6 +21,7 @@ spec:
         egress.home.arpa/custom-egress: "true"
         egress.home.arpa/allow-world: "true"
         egress.home.arpa/allow-gateways: "true"
+        ingress.home.arpa/from-consumers: "true"
       resourceClaims:
         - name: gpu
           resourceClaimTemplateName: "${APP}-gpu"

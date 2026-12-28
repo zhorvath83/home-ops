@@ -1,0 +1,33 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
+# Service label (AD-029): pods labelled egress.home.arpa/to-jellyfin reach the instance on 8096.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: to-jellyfin
+specs:
+  - endpointSelector:
+      matchLabels:
+        egress.home.arpa/to-jellyfin: "true"
+    egress:
+      - toEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: media
+              app.kubernetes.io/name: jellyfin
+        toPorts:
+          - ports:
+              - port: "8096"
+                protocol: TCP
+  - endpointSelector:
+      matchLabels:
+        k8s:io.kubernetes.pod.namespace: media
+        app.kubernetes.io/name: jellyfin
+        ingress.home.arpa/from-consumers: "true"
+    ingress:
+      - fromEndpoints:
+          - matchLabels:
+              egress.home.arpa/to-jellyfin: "true"
+        toPorts:
+          - ports:
+              - port: "8096"
+                protocol: TCP
