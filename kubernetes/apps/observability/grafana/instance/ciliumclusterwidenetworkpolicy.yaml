@@ -1,0 +1,33 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
+# Service label (AD-029): pods labelled egress.home.arpa/to-grafana reach the Grafana HTTP API on 3000.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: to-grafana
+specs:
+  - endpointSelector:
+      matchLabels:
+        egress.home.arpa/to-grafana: "true"
+    egress:
+      - toEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: observability
+              app.kubernetes.io/name: grafana
+        toPorts:
+          - ports:
+              - port: "3000"
+                protocol: TCP
+  - endpointSelector:
+      matchLabels:
+        k8s:io.kubernetes.pod.namespace: observability
+        app.kubernetes.io/name: grafana
+        ingress.home.arpa/from-consumers: "true"
+    ingress:
+      - fromEndpoints:
+          - matchLabels:
+              egress.home.arpa/to-grafana: "true"
+        toPorts:
+          - ports:
+              - port: "3000"
+                protocol: TCP

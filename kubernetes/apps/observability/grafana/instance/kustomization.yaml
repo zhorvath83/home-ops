@@ -8,4 +8,5 @@ resources:
   - ./grafanafolder.yaml
   - ./httproute.yaml
   - ./servicemonitor.yaml
+  - ./ciliumclusterwidenetworkpolicy.yaml
   - ./ciliumnetworkpolicy.yaml
