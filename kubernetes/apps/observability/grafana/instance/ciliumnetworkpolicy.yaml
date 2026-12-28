@@ -11,16 +11,6 @@ spec:
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: grafana
-  ingress:
-    # operator provisioning API calls (datasources/dashboards/folders CRUD).
-    - fromEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: observability
-            app.kubernetes.io/name: grafana-operator
-      toPorts:
-        - ports:
-            - port: "3000"
-              protocol: TCP
   egress:
     # victoriametrics-logs-datasource preinstall: catalog API + plugin archive CDN.
     - toFQDNs:
