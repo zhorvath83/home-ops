@@ -19,6 +19,7 @@ spec:
         egress.home.arpa/allow-world: "true"
         ingress.home.arpa/from-consumers: "true"
         egress.home.arpa/to-prowlarr: "true"
+        egress.home.arpa/to-qbittorrent: "true"
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
