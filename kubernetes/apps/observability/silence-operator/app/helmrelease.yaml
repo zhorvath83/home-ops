@@ -17,3 +17,20 @@ spec:
     # RuntimeDefault), explicit resources (50m/50Mi -> 50m/100Mi), and a PodMonitor.
     networkPolicy:
       enabled: false
+  # The chart has no podLabels value.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: Deployment
+              name: silence-operator
+            patch: |-
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: silence-operator
+              spec:
+                template:
+                  metadata:
+                    labels:
+                      egress.home.arpa/to-alertmanager: "true"

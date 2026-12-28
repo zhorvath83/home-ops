@@ -1,0 +1,36 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
+# Service label (AD-029): pods labelled egress.home.arpa/to-alertmanager reach the Alertmanager API on 9093.
+# flux notification-controller cannot carry pod labels and stays explicit in the alertmanager CNP.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: to-alertmanager
+specs:
+  - endpointSelector:
+      matchLabels:
+        egress.home.arpa/to-alertmanager: "true"
+    egress:
+      - toEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: observability
+              app.kubernetes.io/name: alertmanager
+              app.kubernetes.io/instance: kube-prometheus-stack
+        toPorts:
+          - ports:
+              - port: "9093"
+                protocol: TCP
+  - endpointSelector:
+      matchLabels:
+        k8s:io.kubernetes.pod.namespace: observability
+        app.kubernetes.io/name: alertmanager
+        app.kubernetes.io/instance: kube-prometheus-stack
+        ingress.home.arpa/from-consumers: "true"
+    ingress:
+      - fromEndpoints:
+          - matchLabels:
+              egress.home.arpa/to-alertmanager: "true"
+        toPorts:
+          - ports:
+              - port: "9093"
+                protocol: TCP
