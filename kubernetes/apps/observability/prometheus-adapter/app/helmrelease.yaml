@@ -32,6 +32,8 @@ spec:
           name:
             as: probe_success
           metricsQuery: max_over_time(<<.Series>>{<<.LabelMatchers>>}[2m])
+    podLabels:
+      egress.home.arpa/to-prometheus: "true"
     resources:
       requests:
         cpu: 10m

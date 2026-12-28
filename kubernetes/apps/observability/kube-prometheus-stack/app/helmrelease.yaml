@@ -533,6 +533,9 @@ spec:
           tag: "3.8.14"
         # Fork version is not a Prometheus version; operator needs the real base for flag generation
         version: v2.55.1
+        podMetadata:
+          labels:
+            ingress.home.arpa/from-consumers: "true"
         # Image declares no USER; 64535 is the upstream-documented operator context
         securityContext:
           runAsNonRoot: true

@@ -34,3 +34,39 @@ specs:
           - ports:
               - port: "9093"
                 protocol: TCP
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
+# Service label (AD-029): pods labelled egress.home.arpa/to-prometheus reach the Prometheus query API on 9090.
+# kubelet probes and the apiserver service proxy stay explicit in the prometheus CNP.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: to-prometheus
+specs:
+  - endpointSelector:
+      matchLabels:
+        egress.home.arpa/to-prometheus: "true"
+    egress:
+      - toEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: observability
+              app.kubernetes.io/name: prometheus
+              app.kubernetes.io/instance: kube-prometheus-stack
+        toPorts:
+          - ports:
+              - port: "9090"
+                protocol: TCP
+  - endpointSelector:
+      matchLabels:
+        k8s:io.kubernetes.pod.namespace: observability
+        app.kubernetes.io/name: prometheus
+        app.kubernetes.io/instance: kube-prometheus-stack
+        ingress.home.arpa/from-consumers: "true"
+    ingress:
+      - fromEndpoints:
+          - matchLabels:
+              egress.home.arpa/to-prometheus: "true"
+        toPorts:
+          - ports:
+              - port: "9090"
+                protocol: TCP
