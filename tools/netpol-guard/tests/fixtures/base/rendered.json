@@ -228,7 +228,8 @@
             "app.kubernetes.io/name": "internal",
             "app.kubernetes.io/controller": "internal",
             "ingress.home.arpa/allow-gateway-internal": "true",
-            "egress.home.arpa/to-postgres": "true"
+            "egress.home.arpa/to-postgres": "true",
+            "egress.home.arpa/to-dragonfly": "true"
           }
         },
         "spec": {
@@ -466,6 +467,90 @@
               "image": "example/llama-cpp"
             }
           ]
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "cilium.io/v2",
+    "kind": "CiliumClusterwideNetworkPolicy",
+    "metadata": {
+      "name": "to-dragonfly"
+    },
+    "specs": [
+      {
+        "endpointSelector": {
+          "matchLabels": {
+            "egress.home.arpa/to-dragonfly": "true"
+          }
+        },
+        "egress": [
+          {
+            "toEndpoints": [
+              {
+                "matchLabels": {
+                  "k8s:io.kubernetes.pod.namespace": "database",
+                  "app.kubernetes.io/name": "dragonfly"
+                }
+              }
+            ],
+            "toPorts": [
+              {
+                "ports": [
+                  {
+                    "port": "6379",
+                    "protocol": "TCP"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "endpointSelector": {
+          "matchLabels": {
+            "k8s:io.kubernetes.pod.namespace": "database",
+            "app.kubernetes.io/name": "dragonfly",
+            "ingress.home.arpa/from-consumers": "true"
+          }
+        },
+        "ingress": [
+          {
+            "fromEndpoints": [
+              {
+                "matchLabels": {
+                  "egress.home.arpa/to-dragonfly": "true"
+                }
+              }
+            ],
+            "toPorts": [
+              {
+                "ports": [
+                  {
+                    "port": "6379",
+                    "protocol": "TCP"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "apiVersion": "dragonflydb.io/v1alpha1",
+    "kind": "Dragonfly",
+    "metadata": {
+      "name": "dragonfly",
+      "namespace": "database"
+    },
+    "spec": {
+      "replicas": 1,
+      "podMetadata": {
+        "labels": {
+          "ingress.home.arpa/from-consumers": "true"
         }
       }
     }

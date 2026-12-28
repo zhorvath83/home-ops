@@ -33,10 +33,15 @@ def warn($rule; $msg): {level: "warn", text: "[\($rule)] \($msg)"};
 [$stream[] | if type == "array" then .[] else . end | select(type == "object")] as $objs
 | [$objs[] | select(.kind as $k | ["Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Pod"] | index($k))
    | {ns: (.metadata.namespace // ""), name: .metadata.name, kind, labels: podlabels}] as $workloads
-# CNPG instance pods are not in the render: model them from the Cluster (cnpg.io/cluster + inheritedMetadata).
-| ($workloads + [$objs[] | select(.kind == "Cluster" and ((.apiVersion // "") | startswith("postgresql.cnpg.io/")))
-   | {ns: (.metadata.namespace // ""), name: .metadata.name, kind,
-      labels: ((.spec.inheritedMetadata.labels // {}) + {"cnpg.io/cluster": .metadata.name})}]) as $members
+# Operator-made pods are not in the render: model CNPG and Dragonfly pods from their CRs and the
+# labels each operator sets.
+| ($workloads + [$objs[] | (.apiVersion // "") as $api | {ns: (.metadata.namespace // ""), name: .metadata.name, kind} +
+   if .kind == "Cluster" and ($api | startswith("postgresql.cnpg.io/")) then
+     {labels: ((.spec.inheritedMetadata.labels // {}) + {"cnpg.io/cluster": .metadata.name})}
+   elif .kind == "Dragonfly" and ($api | startswith("dragonflydb.io/")) then
+     {labels: ((.spec.labels // {}) + (.spec.podMetadata.labels // {})
+               + {"app": .metadata.name, "app.kubernetes.io/name": "dragonfly", "app.kubernetes.io/part-of": "dragonfly"})}
+   else empty end]) as $members
 | [$objs[] | select(.kind == "CiliumClusterwideNetworkPolicy")
    | {name: .metadata.name, specs: ([.spec // empty] + (.specs // []))}] as $ccnps
 | [$ccnps[] | {name, consumer: "egress.home.arpa/\(.name)",
