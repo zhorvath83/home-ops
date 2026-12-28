@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - ./ocirepository.yaml
   - ./helmrelease.yaml
+  - ./ciliumclusterwidenetworkpolicy.yaml
   - ./ciliumnetworkpolicy.yaml
   - ./externalsecret.yaml
   - ./clustersecretstore.yaml

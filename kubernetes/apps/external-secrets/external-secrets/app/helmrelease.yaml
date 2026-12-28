@@ -18,6 +18,7 @@ spec:
     podLabels:
       egress.home.arpa/custom-egress: "true"
       ingress.home.arpa/allow-prometheus: "true"
+      egress.home.arpa/to-onepassword-connect: "true"
     resources:
       requests:
         cpu: 5m
