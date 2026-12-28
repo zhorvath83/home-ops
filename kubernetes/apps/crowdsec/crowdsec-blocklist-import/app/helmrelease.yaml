@@ -123,20 +123,11 @@ spec:
         type: emptyDir
         globalMounts:
           - path: /tmp
-    # Egress-only: LAPI read/write and the Tier A blocklist feeds (Pushgateway via its label); telemetry deliberately absent.
+    # Egress-only: the Tier A blocklist feeds (LAPI and Pushgateway via their labels); telemetry deliberately absent.
     networkpolicies:
       main:
         type: cilium
         egress:
-          # LAPI — read existing decisions (bouncer key) and write new ones (machine JWT).
-          - toEndpoints:
-              - matchLabels:
-                  k8s-app: crowdsec
-                  type: lapi
-            toPorts:
-              - ports:
-                  - port: "8080"
-                    protocol: TCP
           # Tier A feed sources — confirmed-malicious infrastructure blocklists only.
           - toFQDNs:
               - matchName: "www.spamhaus.org"

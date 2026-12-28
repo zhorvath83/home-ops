@@ -25,6 +25,7 @@ spec:
               protocol: TCP
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# LAPI API consumers come from to-crowdsec-lapi; what stays here is in-product plumbing and a non-API port.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -35,21 +36,12 @@ spec:
       k8s-app: crowdsec
       type: lapi
   ingress:
-    - fromEndpoints:
-        - matchLabels:
-            app.kubernetes.io/name: crowdsec-bouncer
-      toPorts:
-        - ports:
-            - port: "8080"
-              protocol: TCP
-    # 8080 is the LAPI; 6060 backs the Web UI's own metrics page (not the Prometheus scrape).
+    # 6060 backs the Web UI's own metrics page (not the Prometheus scrape).
     - fromEndpoints:
         - matchLabels:
             app.kubernetes.io/name: crowdsec-web-ui
       toPorts:
         - ports:
-            - port: "8080"
-              protocol: TCP
             - port: "6060"
               protocol: TCP
     # Agent and AppSec register with and stream from the LAPI over 8080 — load-bearing:
@@ -57,15 +49,6 @@ spec:
     - fromEndpoints:
         - matchLabels:
             k8s-app: crowdsec
-      toPorts:
-        - ports:
-            - port: "8080"
-              protocol: TCP
-    # blocklist-import CronJob reads existing decisions (bouncer key) and writes new
-    # ones (machine JWT) over 8080; like the agent, it had no rule before the split.
-    - fromEndpoints:
-        - matchLabels:
-            app.kubernetes.io/name: crowdsec-blocklist-import
       toPorts:
         - ports:
             - port: "8080"
@@ -94,6 +77,7 @@ spec:
               protocol: TCP
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# The bouncer's WAF calls come from to-crowdsec-appsec; only the Web UI metrics page (6060) stays here.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -104,13 +88,6 @@ spec:
       k8s-app: crowdsec
       type: appsec
   ingress:
-    - fromEndpoints:
-        - matchLabels:
-            app.kubernetes.io/name: crowdsec-bouncer
-      toPorts:
-        - ports:
-            - port: "7422"
-              protocol: TCP
     - fromEndpoints:
         - matchLabels:
             app.kubernetes.io/name: crowdsec-web-ui
