@@ -205,20 +205,3 @@ spec:
           worker:
             app:
               - path: /rails/storage
-    # sure (AD-023): egress-only delta — llama-cpp; postgres, dragonfly, world and envoy hairpin come from pod-label CCNPs.
-    networkpolicies:
-      main:
-        type: cilium
-        controllers:
-          - server
-          - worker
-        egress:
-          # Local LLM (ai/llama-cpp) for the chat assistant and AI rules.
-          - toEndpoints:
-              - matchLabels:
-                  k8s:io.kubernetes.pod.namespace: ai
-                  app.kubernetes.io/name: llama-cpp
-            toPorts:
-              - ports:
-                  - port: "8080"
-                    protocol: TCP

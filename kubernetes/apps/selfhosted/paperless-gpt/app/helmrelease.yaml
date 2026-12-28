@@ -157,7 +157,7 @@ spec:
                 subPath: config
               - path: /tmp
                 subPath: tmp
-    # paperless-gpt (AD-023): Mistral OCR + in-cluster paperless API + llama-cpp + tiktoken vocab CDN; DNS via allow-dns-egress CCNP.
+    # paperless-gpt (AD-023): Mistral OCR + in-cluster paperless API + tiktoken vocab CDN; llama-cpp via to-llama-cpp.
     networkpolicies:
       main:
         type: cilium
@@ -188,13 +188,4 @@ spec:
             toPorts:
               - ports:
                   - port: "8000"
-                    protocol: TCP
-          # Local LLM (ai/llama-cpp) for title/tag/correspondent generation.
-          - toEndpoints:
-              - matchLabels:
-                  k8s:io.kubernetes.pod.namespace: ai
-                  app.kubernetes.io/name: llama-cpp
-            toPorts:
-              - ports:
-                  - port: "8080"
                     protocol: TCP
