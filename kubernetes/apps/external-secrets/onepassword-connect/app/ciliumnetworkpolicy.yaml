@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# onepassword-connect (AD-023): prometheus scrape via the ingress-from-prometheus CCNP; this CNP keeps the ESO named-consumer ingress + 1Password cloud egress.
+# onepassword-connect (AD-023): ESO ingress via to-onepassword-connect, prometheus scrape via ingress-from-prometheus.
 # Egress: 1Password cloud (API + file-attachment CDN) via toFQDNs; DNS via the cluster-wide allow-dns-egress CCNP.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -10,15 +10,6 @@ spec:
   endpointSelector:
     matchLabels:
       app: onepassword-connect
-  ingress:
-    - fromEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: external-secrets
-            app.kubernetes.io/name: external-secrets
-      toPorts:
-        - ports:
-            - port: "8080"
-              protocol: TCP
   egress:
     - toFQDNs:
         - matchName: "1password.com"
