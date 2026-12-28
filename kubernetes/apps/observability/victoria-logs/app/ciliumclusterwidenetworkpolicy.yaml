@@ -1,0 +1,36 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
+# Service label (AD-029): pods labelled egress.home.arpa/to-victoria-logs reach the VictoriaLogs API on 9428.
+# Named after the instance; the chart's app.kubernetes.io/name is victoria-logs-single.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: to-victoria-logs
+specs:
+  - endpointSelector:
+      matchLabels:
+        egress.home.arpa/to-victoria-logs: "true"
+    egress:
+      - toEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: observability
+              app.kubernetes.io/name: victoria-logs-single
+              app.kubernetes.io/instance: victoria-logs
+        toPorts:
+          - ports:
+              - port: "9428"
+                protocol: TCP
+  - endpointSelector:
+      matchLabels:
+        k8s:io.kubernetes.pod.namespace: observability
+        app.kubernetes.io/name: victoria-logs-single
+        app.kubernetes.io/instance: victoria-logs
+        ingress.home.arpa/from-consumers: "true"
+    ingress:
+      - fromEndpoints:
+          - matchLabels:
+              egress.home.arpa/to-victoria-logs: "true"
+        toPorts:
+          - ports:
+              - port: "9428"
+                protocol: TCP

@@ -24,6 +24,7 @@ spec:
         egress.home.arpa/custom-egress: "true"
         ingress.home.arpa/allow-prometheus: "true"
         egress.home.arpa/to-alertmanager: "true"
+        egress.home.arpa/to-victoria-logs: "true"
       datasource:
         url: http://victoria-logs-server.observability.svc.cluster.local:9428
       notifier:

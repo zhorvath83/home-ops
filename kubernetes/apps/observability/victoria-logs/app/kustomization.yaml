@@ -7,5 +7,6 @@ resources:
   - ./grafanadashboard.yaml
   - ./grafanadatasource.yaml
   - ./helmrelease.yaml
+  - ./ciliumclusterwidenetworkpolicy.yaml
   - ./ciliumnetworkpolicy.yaml
   - ./service-syslog.yaml
