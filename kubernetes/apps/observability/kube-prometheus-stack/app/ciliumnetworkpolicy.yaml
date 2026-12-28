@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# Prometheus: ingress closed to its named query clients, since the API reveals every pod, address and metric.
+# Prometheus: ingress closed to the to-prometheus query clients, since the API reveals every pod, address and metric.
 # Egress adds the LAN scrape targets, which no baseline policy reaches.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -12,21 +12,6 @@ spec:
       app.kubernetes.io/name: prometheus
       app.kubernetes.io/instance: kube-prometheus-stack
   ingress:
-    # Query API: grafana datasource, the custom/external metrics adapter, the crowdsec-web-ui federate scrape.
-    - fromEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: observability
-            app.kubernetes.io/name: grafana
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: observability
-            app.kubernetes.io/name: prometheus-adapter
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: crowdsec
-            app.kubernetes.io/name: crowdsec-web-ui
-      toPorts:
-        - ports:
-            - port: "9090"
-              protocol: TCP
     # kubelet probes and the apiserver service proxy; the node IP carries the kube-apiserver identity.
     - fromEntities:
         - kube-apiserver

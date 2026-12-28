@@ -1,8 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# grafana instance (AD-023): envoy (external + internal) + prometheus ingress via CCNPs; custom-egress → egress comes from
-# this CNP (gravatar avatars, VictoriaLogs plugin download, in-cluster datasources) plus the
-# allow-gateways label (public-issuer OIDC hairpin via the allow-gateways-egress CCNP).
+# grafana carries custom-egress: this CNP adds the internet hosts (gravatar, VictoriaLogs plugin download); the
+# in-cluster datasources, the OIDC hairpin and all ingress come from its labels.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -26,13 +25,4 @@ spec:
       toPorts:
         - ports:
             - port: "443"
-              protocol: TCP
-    - toEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: observability
-            app.kubernetes.io/name: prometheus
-            app.kubernetes.io/instance: kube-prometheus-stack
-      toPorts:
-        - ports:
-            - port: "9090"
               protocol: TCP
