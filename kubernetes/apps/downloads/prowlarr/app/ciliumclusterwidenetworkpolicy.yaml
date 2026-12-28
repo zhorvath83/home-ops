@@ -1,0 +1,33 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
+# Service label (AD-029): pods labelled egress.home.arpa/to-prowlarr reach the instance on 9696.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: to-prowlarr
+specs:
+  - endpointSelector:
+      matchLabels:
+        egress.home.arpa/to-prowlarr: "true"
+    egress:
+      - toEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: downloads
+              app.kubernetes.io/name: prowlarr
+        toPorts:
+          - ports:
+              - port: "9696"
+                protocol: TCP
+  - endpointSelector:
+      matchLabels:
+        k8s:io.kubernetes.pod.namespace: downloads
+        app.kubernetes.io/name: prowlarr
+        ingress.home.arpa/from-consumers: "true"
+    ingress:
+      - fromEndpoints:
+          - matchLabels:
+              egress.home.arpa/to-prowlarr: "true"
+        toPorts:
+          - ports:
+              - port: "9696"
+                protocol: TCP
