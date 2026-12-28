@@ -317,17 +317,3 @@ spec:
               - path: /usr/src/paperless/scripts/pre-consume.sh
                 subPath: pre-consume.sh
                 readOnly: true
-    # paperless (AD-023): paperless-gpt east-west ingress; dragonfly comes from the to-dragonfly label.
-    networkpolicies:
-      main:
-        type: cilium
-        controller: paperless
-        ingress:
-          - fromEndpoints:
-              - matchLabels:
-                  k8s:io.kubernetes.pod.namespace: selfhosted
-                  app.kubernetes.io/name: paperless-gpt
-            toPorts:
-              - ports:
-                  - port: "8000"
-                    protocol: TCP
