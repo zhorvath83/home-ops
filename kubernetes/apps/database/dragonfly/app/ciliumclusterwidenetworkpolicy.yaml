@@ -1,0 +1,33 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
+# Service label (AD-029): pods labelled egress.home.arpa/to-dragonfly reach the instance on 6379.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: to-dragonfly
+specs:
+  - endpointSelector:
+      matchLabels:
+        egress.home.arpa/to-dragonfly: "true"
+    egress:
+      - toEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: database
+              app.kubernetes.io/name: dragonfly
+        toPorts:
+          - ports:
+              - port: "6379"
+                protocol: TCP
+  - endpointSelector:
+      matchLabels:
+        k8s:io.kubernetes.pod.namespace: database
+        app.kubernetes.io/name: dragonfly
+        ingress.home.arpa/from-consumers: "true"
+    ingress:
+      - fromEndpoints:
+          - matchLabels:
+              egress.home.arpa/to-dragonfly: "true"
+        toPorts:
+          - ports:
+              - port: "6379"
+                protocol: TCP
