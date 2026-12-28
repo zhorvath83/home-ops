@@ -1,0 +1,33 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
+# Service label (AD-029): pods labelled egress.home.arpa/to-radarr reach the instance on 7878.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: to-radarr
+specs:
+  - endpointSelector:
+      matchLabels:
+        egress.home.arpa/to-radarr: "true"
+    egress:
+      - toEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: downloads
+              app.kubernetes.io/name: radarr
+        toPorts:
+          - ports:
+              - port: "7878"
+                protocol: TCP
+  - endpointSelector:
+      matchLabels:
+        k8s:io.kubernetes.pod.namespace: downloads
+        app.kubernetes.io/name: radarr
+        ingress.home.arpa/from-consumers: "true"
+    ingress:
+      - fromEndpoints:
+          - matchLabels:
+              egress.home.arpa/to-radarr: "true"
+        toPorts:
+          - ports:
+              - port: "7878"
+                protocol: TCP
