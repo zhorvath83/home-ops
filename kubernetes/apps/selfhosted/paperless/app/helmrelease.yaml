@@ -46,6 +46,9 @@ spec:
               # Application settings
               PAPERLESS_TIME_ZONE: "Europe/Budapest"
               PAPERLESS_URL: "https://docs.${PUBLIC_DOMAIN}"
+              # Since 3.5 ALLOWED_HOSTS is only PAPERLESS_URL's host (+ localhost) unless listed here;
+              # paperless-gpt calls the in-cluster Service name.
+              PAPERLESS_ALLOWED_HOSTS: "paperless.selfhosted.svc.cluster.local"
               PAPERLESS_PORT: "8000"
               PAPERLESS_ENABLE_COMPRESSION: "false"
               # Only the failed-login log reads this, via python-ipware positional string prefixes:
