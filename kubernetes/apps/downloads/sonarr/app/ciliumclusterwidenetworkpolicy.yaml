@@ -1,0 +1,33 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
+# Service label (AD-029): pods labelled egress.home.arpa/to-sonarr reach the instance on 8989.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: to-sonarr
+specs:
+  - endpointSelector:
+      matchLabels:
+        egress.home.arpa/to-sonarr: "true"
+    egress:
+      - toEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: downloads
+              app.kubernetes.io/name: sonarr
+        toPorts:
+          - ports:
+              - port: "8989"
+                protocol: TCP
+  - endpointSelector:
+      matchLabels:
+        k8s:io.kubernetes.pod.namespace: downloads
+        app.kubernetes.io/name: sonarr
+        ingress.home.arpa/from-consumers: "true"
+    ingress:
+      - fromEndpoints:
+          - matchLabels:
+              egress.home.arpa/to-sonarr: "true"
+        toPorts:
+          - ports:
+              - port: "8989"
+                protocol: TCP

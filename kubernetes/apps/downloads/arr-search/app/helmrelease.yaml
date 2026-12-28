@@ -15,6 +15,7 @@ spec:
       enableServiceLinks: false
       labels:
         egress.home.arpa/to-radarr: "true"
+        egress.home.arpa/to-sonarr: "true"
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
