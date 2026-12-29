@@ -17,6 +17,7 @@ spec:
       labels:
         egress.home.arpa/custom-egress: "true"
         egress.home.arpa/allow-gateways: "true"
+        egress.home.arpa/to-gateways: "true"
         ingress.home.arpa/allow-gateway-internal: "true"
       securityContext:
         runAsNonRoot: true

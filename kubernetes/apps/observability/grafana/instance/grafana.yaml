@@ -78,6 +78,7 @@ spec:
             ingress.home.arpa/from-consumers: "true"
             egress.home.arpa/custom-egress: "true"
             egress.home.arpa/allow-gateways: "true"
+            egress.home.arpa/to-gateways: "true"
             egress.home.arpa/to-alertmanager: "true"
             egress.home.arpa/to-prometheus: "true"
             egress.home.arpa/to-victoria-logs: "true"

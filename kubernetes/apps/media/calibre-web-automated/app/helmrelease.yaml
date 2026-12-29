@@ -19,6 +19,7 @@ spec:
         ingress.home.arpa/allow-gateway-internal: "true"
         egress.home.arpa/custom-egress: "true"
         egress.home.arpa/allow-gateways: "true"
+        egress.home.arpa/to-gateways: "true"
       securityContext:
         runAsNonRoot: false # because S6 overlay
         runAsUser: 0 # because S6 overlay
