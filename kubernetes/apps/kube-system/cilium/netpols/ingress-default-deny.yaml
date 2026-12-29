@@ -13,5 +13,6 @@ spec:
         operator: In
         values:
           - ai
+          - security
   ingress:
     - {}
