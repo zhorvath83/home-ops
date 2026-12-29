@@ -17,7 +17,9 @@ spec:
       # custom-egress drops the in-cluster grant, so a pre-auth SSRF/RCE cannot reach other pods, the node or the apiserver.
       labels:
         ingress.home.arpa/allow-gateway-external: "true"
+        ingress.home.arpa/from-gateway-external: "true"
         ingress.home.arpa/allow-gateway-internal: "true"
+        ingress.home.arpa/from-gateway-internal: "true"
         egress.home.arpa/custom-egress: "true"
         egress.home.arpa/allow-world: "true"
         egress.home.arpa/to-internet: open

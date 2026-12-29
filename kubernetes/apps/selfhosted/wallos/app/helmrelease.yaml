@@ -19,6 +19,7 @@ spec:
         egress.home.arpa/allow-gateways: "true"
         egress.home.arpa/to-gateways: "true"
         ingress.home.arpa/allow-gateway-internal: "true"
+        ingress.home.arpa/from-gateway-internal: "true"
         egress.home.arpa/allow-world: "true"
         egress.home.arpa/to-internet: open
       securityContext:

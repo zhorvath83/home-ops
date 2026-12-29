@@ -16,6 +16,7 @@ spec:
       # LAN-only dashboard: no envoy-external parent, so no external gateway ingress.
       labels:
         ingress.home.arpa/allow-gateway-internal: "true"
+        ingress.home.arpa/from-gateway-internal: "true"
         egress.home.arpa/to-prometheus: "true"
         egress.home.arpa/to-crowdsec-lapi: "true"
       securityContext:

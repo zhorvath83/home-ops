@@ -38,7 +38,9 @@ spec:
             egress.home.arpa/to-llama-cpp: "true"
             egress.home.arpa/to-postgres: "true"
             ingress.home.arpa/allow-gateway-external: "true"
+            ingress.home.arpa/from-gateway-external: "true"
             ingress.home.arpa/allow-gateway-internal: "true"
+            ingress.home.arpa/from-gateway-internal: "true"
         containers:
           app:
             image: &image

@@ -16,6 +16,7 @@ spec:
       # AD-023 vocabulary: envoy-internal (ingress-from-gateway-internal CCNP) + custom-egress (Mistral API/OCR + in-cluster Paperless via per-app CNP; V5 narrow-world)
       labels:
         ingress.home.arpa/allow-gateway-internal: "true"
+        ingress.home.arpa/from-gateway-internal: "true"
         egress.home.arpa/custom-egress: "true"
         egress.home.arpa/to-llama-cpp: "true"
         egress.home.arpa/to-paperless: "true"

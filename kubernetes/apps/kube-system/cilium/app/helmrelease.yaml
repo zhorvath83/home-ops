@@ -50,6 +50,7 @@ spec:
         # SecurityPolicy cannot be bypassed via the in-cluster Service.
         podLabels:
           ingress.home.arpa/allow-gateway-internal: "true"
+          ingress.home.arpa/from-gateway-internal: "true"
       metrics:
         enabled:
           - dns:labelsContext=source_namespace,source_pod,source_workload

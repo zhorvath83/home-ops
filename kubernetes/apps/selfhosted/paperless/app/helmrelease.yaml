@@ -33,7 +33,9 @@ spec:
             egress.home.arpa/to-gateways: "true"
             egress.home.arpa/to-dragonfly: "true"
             ingress.home.arpa/allow-gateway-external: "true"
+            ingress.home.arpa/from-gateway-external: "true"
             ingress.home.arpa/allow-gateway-internal: "true"
+            ingress.home.arpa/from-gateway-internal: "true"
             ingress.home.arpa/from-consumers: "true"
         containers:
           # NOTE: Container-level security contexts are NOT used for paperless-ngx containers

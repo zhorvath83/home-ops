@@ -17,6 +17,7 @@ spec:
       # matching needs TMDb metadata. Narrow to custom-egress once the destinations settle.
       labels:
         ingress.home.arpa/allow-gateway-internal: "true"
+        ingress.home.arpa/from-gateway-internal: "true"
         egress.home.arpa/allow-world: "true"
         egress.home.arpa/to-internet: open
         egress.home.arpa/to-jellyfin: "true"

@@ -16,7 +16,9 @@ spec:
       # AD-023 vocabulary: envoy-routed (ingress-from-gateway-external + -internal CCNPs) + custom-egress (per-app CNP → SMTP2GO only) + allow-gateways (upcoming OIDC hairpin)
       labels:
         ingress.home.arpa/allow-gateway-external: "true"
+        ingress.home.arpa/from-gateway-external: "true"
         ingress.home.arpa/allow-gateway-internal: "true"
+        ingress.home.arpa/from-gateway-internal: "true"
         egress.home.arpa/custom-egress: "true"
         egress.home.arpa/allow-gateways: "true"
         egress.home.arpa/to-gateways: "true"
