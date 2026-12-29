@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# silence-operator: no custom-egress label (the chart cannot set one), so allow-cluster-egress still grants
-# in-cluster egress; the Alertmanager API comes from to-alertmanager. Prometheus scrapes metrics on :8080.
+# silence-operator: in-cluster egress is only to-apiserver and to-alertmanager (pod labels via postRenderers).
+# Prometheus scrapes metrics on :8080.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

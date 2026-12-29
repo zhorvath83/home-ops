@@ -13,8 +13,8 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023 vocabulary: custom-egress opts out of the blanket allow-cluster-egress CCNP
-      # so the per-app CNP is the sole egress source; ingress-none (no Service/route/probes).
+      # Egress comes only from the to-* labels and the per-app CNP (custom-egress stays until AD-029 Phase 7);
+      # ingress-none (no Service/route/probes).
       labels:
         egress.home.arpa/custom-egress: "true"
         egress.home.arpa/to-internet: listed
