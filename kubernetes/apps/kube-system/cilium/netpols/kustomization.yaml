@@ -11,5 +11,9 @@ resources:
   - ./to-apiserver.yaml
   - ./to-cluster.yaml
   - ./to-gateways.yaml
+  - ./to-hubble.yaml
   - ./to-internet.yaml
+  - ./to-kubelet.yaml
+  - ./to-node-dns.yaml
+  - ./to-talos-api.yaml
   - ./unlabelable-to-apiserver.yaml

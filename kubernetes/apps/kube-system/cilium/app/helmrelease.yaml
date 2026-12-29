@@ -44,6 +44,7 @@ spec:
         rollOutPods: true
         podLabels:
           egress.home.arpa/to-apiserver: "true"
+          egress.home.arpa/to-hubble: "true"
       ui:
         enabled: true
         rollOutPods: true

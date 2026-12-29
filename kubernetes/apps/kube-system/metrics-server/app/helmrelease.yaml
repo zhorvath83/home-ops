@@ -36,3 +36,4 @@ spec:
           action: drop
     podLabels:
       egress.home.arpa/to-apiserver: "true"
+      egress.home.arpa/to-kubelet: "true"

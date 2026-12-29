@@ -1,0 +1,18 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
+# Egress to the node's kubelet API (10250: metrics, logs, exec) for pods labelled egress.home.arpa/to-kubelet (AD-029).
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: to-kubelet
+spec:
+  endpointSelector:
+    matchLabels:
+      egress.home.arpa/to-kubelet: "true"
+  egress:
+    - toEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "10250"
+              protocol: TCP

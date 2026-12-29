@@ -1,0 +1,18 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
+# Egress to the node's Talos apid (50000: full node management) for pods labelled egress.home.arpa/to-talos-api (AD-029).
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: to-talos-api
+spec:
+  endpointSelector:
+    matchLabels:
+      egress.home.arpa/to-talos-api: "true"
+  egress:
+    - toEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "50000"
+              protocol: TCP

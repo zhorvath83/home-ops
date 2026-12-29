@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exposed-app egress guard, layer 2 (rendered): checks a full render (flate build all -o json) for
 # every carrier of ingress.home.arpa/from-gateway-external, whatever the chart. I1: the pod
-# template does not carry egress.home.arpa/to-cluster. I2: a Service selecting the pod is the
+# template carries none of to-cluster, to-kubelet, to-talos-api. I2: a Service selecting the pod is the
 # backend of an envoy-external HTTPRoute. Exemptions: exemptions.yaml (layer 1 owns their checks).
 # Service labels (AD-029): S1 every egress.home.arpa/to-<x> label has a CCNP to-<x>; S2 every callee of
 # a to-<x> CCNP carries ingress.home.arpa/from-consumers; S5 <x> is the callee's name (cnpg.io/cluster,
@@ -30,6 +30,7 @@ def selmatch($sel; $p):
   ($sel.matchLabels // {}) | to_entries
   | all((.key | sub("^(k8s|any):"; "")) as $k
         | if $k == "io.kubernetes.pod.namespace" then .value == $p.ns else $p.labels[$k] == .value end);
+def nodegrants: ["egress.home.arpa/to-cluster", "egress.home.arpa/to-kubelet", "egress.home.arpa/to-talos-api"];
 def err($rule; $msg): {level: "error", text: "[\($rule)] \($msg)"};
 def warn($rule; $msg): {level: "warn", text: "[\($rule)] \($msg)"};
 # RFC1918 and CGNAT count as LAN; any other CIDR is the public internet.
@@ -98,7 +99,7 @@ def cidrs($k): ((.[$k] // []) | map(if type == "object" then .cidr else . end));
 | [$workloads[] | select(.labels["ingress.home.arpa/from-gateway-external"] == "true") | . as $w
    | {key: "\($w.ns)/\($w.labels["app.kubernetes.io/instance"] // $w.name)",
       where: "\($w.kind) \($w.ns)/\($w.name)",
-      i1: ($w.labels["egress.home.arpa/to-cluster"] != "true"),
+      held: ([nodegrants[] as $k | select($w.labels[$k] == "true") | $k] | map(sub("^egress.home.arpa/"; ""))),
       i2: any($routed[]; .ns == $w.ns and (.sel | length) > 0
                          and (.sel | to_entries | all(.value == $w.labels[.key])))}] as $pods
 | [
@@ -149,7 +150,7 @@ def cidrs($k): ((.[$k] // []) | map(if type == "object" then .cidr else . end));
        then err(.g.rule; "\($w): \(.g.key) is listed but no CiliumNetworkPolicy selecting it holds such a list")
        else empty end),
 
-    ($pods[] | (select(.i1 | not) | . + {rule: "I1", msg: "from-gateway-external with egress.home.arpa/to-cluster gives an internet-exposed pod in-cluster egress"}),
+    ($pods[] | (select((.held | length) > 0) | . + {rule: "I1", msg: "from-gateway-external with \(.held | join(", ")) gives an internet-exposed pod in-cluster or node egress"}),
                (select(.i2 | not) | . + {rule: "I2", msg: "from-gateway-external but no Service selecting it backs an envoy-external HTTPRoute"})
      | . as $v | $ex[$v.key] as $e
      | if $e != null and (($e.rules // []) | index($v.rule)) != null
@@ -158,7 +159,7 @@ def cidrs($k): ((.[$k] // []) | map(if type == "object" then .cidr else . end));
   ] | unique_by(.text) as $out
 | ($out[] | if .level == "error" then "  \u001b[31m✗\u001b[0m \(.text)" else "  \u001b[33m!\u001b[0m \(.text)" end),
   (if any($out[]; .level == "error") then "FAIL"
-   else "  \u001b[32m✓\u001b[0m \($pods | length) rendered exposed pod(s) lack to-cluster and have an envoy-external route",
+   else "  \u001b[32m✓\u001b[0m \($pods | length) rendered exposed pod(s) lack to-cluster/to-kubelet/to-talos-api and have an envoy-external route",
         "  \u001b[32m✓\u001b[0m \($svc | length) service label CCNP(s) match their consumers and callees",
         "  \u001b[32m✓\u001b[0m \([$listed[] | select(.v == "listed" and (.by | length) > 0)] | length) listed grant(s) match their labels" end)
 ' | {
