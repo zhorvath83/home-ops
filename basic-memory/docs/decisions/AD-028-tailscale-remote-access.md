@@ -3,19 +3,21 @@ title: AD-028-tailscale-remote-access
 type: decision
 permalink: docs/decisions/AD-028-tailscale-remote-access
 decision_id: AD-028
-topic: Remote cluster access - private Tailscale tailnet with the OpenWrt router as
-  a least-privilege subnet router, tailnet policy as OpenTofu code
+topic: Remote LAN access - private Tailscale tailnet with the OpenWrt router as subnet
+  router for the whole LAN, tailnet policy as OpenTofu code
 status: active
 decided_at: '2026-12-17'
-decision: The owner's Mac reaches the cluster from outside through a private Tailscale
+decision: The owner's Mac reaches the home LAN from outside through a private Tailscale
   tailnet; the OpenWrt router is the only subnet router (tag:router) and advertises
-  three /32 targets on fixed ports; the policy file and split DNS live in provision/tailscale.
+  LAN_SUBNET, granted to the owner on every port, the router included (widened from
+  three /32 targets on 2026-12-29); the policy file and split DNS live in provision/tailscale.
 rationale: The access path must survive a broken cluster, so the endpoint sits on
   the router; the WAN IP is dynamic and the home IP stays unpublished, which rules
   out a DDNS-based WireGuard endpoint.
 tradeoffs: Depends on the Tailscale coordination service; one active tailnet per Mac
-  (the company tailnet is switched, not concurrent); at home with the tailnet active
-  the three targets go through the router.
+  (the company tailnet is switched, not concurrent); a compromised owner login or
+  tailnet device reaches the whole LAN; at home with the tailnet active LAN traffic
+  may go through the router.
 related_areas:
 - networking
 verified_against:
@@ -44,10 +46,10 @@ verified_against:
 ## Decision
 
 - [decision] Tailscale on the OpenWrt router (package `tailscale`), joined with a single-use, pre-approved, `tag:router` key through `just openwrt tailscale-up`; `--accept-dns=false`, SNAT on, no WAN port opened.
-- [decision] The router advertises only /32 routes: control plane (tcp 6443, 50000), envoy-internal (tcp 443), k8s-gateway (udp/tcp 53). Never the /24: at home the Mac would route the whole LAN through the narrow grants.
-- [decision] Two independent filters: the tailnet policy grants only the owner's login on those ports; the router's fw4 `tailscale` zone (input and forward REJECT) forwards only the same targets/ports, so the router itself is closed to the tailnet.
+- [decision] The router advertises `LAN_SUBNET` (/24), auto-approved for `tag:router`; the owner's login is granted every port on it. Amended 2026-12-29 at the owner's request: full remote LAN access replaced the original three /32 targets (control plane tcp 6443/50000, envoy-internal tcp 443, k8s-gateway udp/tcp 53).
+- [decision] Two independent filters: the tailnet policy grants only the owner's login, and only `LAN_SUBNET`; the router's fw4 `tailscale` zone (input ACCEPT, forward REJECT) has a single forwarding to `lan`, so the router and the LAN are open to the tailnet and the IoT subnet and WAN are not.
 - [decision] Policy file and split DNS (`PUBLIC_DOMAIN` → k8s-gateway) are OpenTofu code in `provision/tailscale/` with encrypted state ([[AD-027-opentofu-encrypted-state]]); the OAuth client has `policy_file`, `dns`, `devices:core:read`, `devices:posture_attributes` and no `auth_keys`.
-- [decision] The policy carries API-run tests (accept the granted targets, deny router/NAS/other ports) that gate every plan.
+- [decision] The policy carries API-run tests (accept router, NAS, control plane, envoy-internal, k8s-gateway ports; deny an IoT subnet host) that gate every plan.
 - [decision] Separate private tailnet with GitHub login; not Pocket ID (it runs in the cluster).
 - [decision] `talosctl` resolves `k8s-cp0` remotely through a Mac `/etc/hosts` line written by `just talos hosts-entry`, not split DNS for `lan` (that would need a router input rule, a tailnet-wide search path and dnsmasq `localservice=0`).
 
@@ -61,14 +63,15 @@ verified_against:
 
 - [observation] Trust in the Tailscale coordination service (Tailnet Lock not enabled).
 - [observation] One active tailnet per Mac: the company and private tailnets are switched with fast user switching; the WireGuard and Tailscale macOS apps cannot run at the same time (one NEPacketTunnelProvider).
-- [observation] At home with the private tailnet active, the three targets go through the router; a stopped tailscaled on the router cuts them off until Tailscale is disconnected on the Mac.
+- [observation] At home with the private tailnet active, LAN traffic may go through the router's tailscale0 instead of the local link; a stopped tailscaled on the router can cut it off until Tailscale is disconnected on the Mac.
+- [observation] A compromised owner login or tailnet device reaches every LAN host and the router's own services; the per-port blast-radius limit of the original /32 grants is gone.
 - [observation] The control-plane IP is a literal in three places (Talos config, `locals.tf`, the uci template and the recipe) because cluster-settings does not carry it.
 
 ## Revisit when
 
 - [revisit_when] A second remote device or user needs access (grants per user/device, Tailnet Lock).
 - [revisit_when] The company Mac becomes MDM-locked to the company tailnet.
-- [revisit_when] A new remote target is needed: `locals.tf`, the uci template and the `tailscale-up` routes change together.
+- [revisit_when] The LAN subnet changes: `LAN_SUBNET` in cluster-settings drives `locals.tf` and the `tailscale-up` routes; re-run `just openwrt tailscale-up` or `tailscale set --advertise-routes` on the router.
 
 ## Relations
 
