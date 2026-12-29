@@ -39,6 +39,7 @@ spec:
       ingress.home.arpa/allow-gateway-internal: "true"
       ingress.home.arpa/from-gateway-internal: "true"
       egress.home.arpa/to-llama-cpp: "true"
+      egress.home.arpa/to-gateways: "true"
     podSecurityContext:
       runAsNonRoot: true
       runAsUser: 1000

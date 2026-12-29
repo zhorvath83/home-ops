@@ -21,6 +21,7 @@ spec:
         egress.home.arpa/allow-world: "true"
         egress.home.arpa/to-internet: open
         egress.home.arpa/to-jellyfin: "true"
+        egress.home.arpa/to-gateways: "true"
       securityContext:
         # 1000 matches the image's baked-in appuser (APP_UID default); at 10001 the
         # entrypoint's id lookup fails and logs "cannot find name for user ID".

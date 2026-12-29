@@ -19,6 +19,7 @@ spec:
         ingress.home.arpa/from-gateway-internal: "true"
         egress.home.arpa/to-prometheus: "true"
         egress.home.arpa/to-crowdsec-lapi: "true"
+        egress.home.arpa/to-gateways: "true"
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -124,6 +125,19 @@ spec:
             backendRefs:
               - identifier: app
                 port: *port
+    # crowdsec-web-ui (AD-029): the direct :6060 metrics fallback on lapi, agent and appsec; no service label covers a metrics port.
+    networkpolicies:
+      main:
+        type: cilium
+        egress:
+          - toEndpoints:
+              - matchLabels:
+                  k8s:io.kubernetes.pod.namespace: crowdsec
+                  k8s-app: crowdsec
+            toPorts:
+              - ports:
+                  - port: "6060"
+                    protocol: TCP
     persistence:
       data:
         type: persistentVolumeClaim

@@ -45,6 +45,8 @@ spec:
               persistentVolumeClaim:
                 claimName: geoip
                 readOnly: true
+          labels:
+            egress.home.arpa/to-cluster: "true"
         patch:
           type: StrategicMerge
           value:
@@ -144,6 +146,7 @@ spec:
         pod:
           labels:
             ingress.home.arpa/from-lan: listed
+            egress.home.arpa/to-cluster: "true"
         patch:
           type: StrategicMerge
           value:
