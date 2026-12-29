@@ -14,5 +14,6 @@ spec:
         values:
           - ai
           - security
+          - selfhosted
   ingress:
     - {}
