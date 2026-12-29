@@ -70,6 +70,7 @@ spec:
             ingress.home.arpa/allow-gateway-internal: "true"
             ingress.home.arpa/from-gateway-internal: "true"
             ingress.home.arpa/allow-prometheus: "true"
+            ingress.home.arpa/from-prometheus: "true"
             egress.home.arpa/allow-world: "true"
             egress.home.arpa/to-internet: open
             ingress.home.arpa/from-consumers: "true"

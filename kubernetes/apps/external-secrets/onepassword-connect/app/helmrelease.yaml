@@ -16,6 +16,7 @@ spec:
       podLabels:
         egress.home.arpa/custom-egress: "true"
         ingress.home.arpa/allow-prometheus: "true"
+        ingress.home.arpa/from-prometheus: "true"
         ingress.home.arpa/from-consumers: "true"
         app.kubernetes.io/name: onepassword-connect
       annotations:

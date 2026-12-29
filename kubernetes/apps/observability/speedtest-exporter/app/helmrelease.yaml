@@ -34,6 +34,7 @@ spec:
       # AD-023 vocabulary: prometheus scrape + internet egress (allow-world) — not envoy-routed (scrape-only)
       labels:
         ingress.home.arpa/allow-prometheus: "true"
+        ingress.home.arpa/from-prometheus: "true"
         egress.home.arpa/allow-world: "true"
         egress.home.arpa/to-internet: open
       securityContext:

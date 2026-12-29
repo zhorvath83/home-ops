@@ -18,6 +18,7 @@ spec:
     # Grafana provisioning API, url-sourced dashboard downloads).
     podLabels:
       ingress.home.arpa/allow-prometheus: "true"
+      ingress.home.arpa/from-prometheus: "true"
       egress.home.arpa/custom-egress: "true"
       egress.home.arpa/to-grafana: "true"
     # Chart default podSecurityContext is empty {}; add pod-level seccomp. Container secctx

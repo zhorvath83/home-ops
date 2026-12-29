@@ -12,6 +12,7 @@ spec:
   inheritedMetadata:
     labels:
       ingress.home.arpa/allow-prometheus: "true"
+      ingress.home.arpa/from-prometheus: "true"
       ingress.home.arpa/from-consumers: "true"
   storage:
     size: 10Gi

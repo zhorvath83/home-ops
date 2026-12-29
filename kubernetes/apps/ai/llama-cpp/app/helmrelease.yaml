@@ -16,6 +16,7 @@ spec:
       # AD-023 vocabulary: Prometheus ingress, in-cluster consumers via to-llama-cpp (no route); custom-egress (HuggingFace only)
       labels:
         ingress.home.arpa/allow-prometheus: "true"
+        ingress.home.arpa/from-prometheus: "true"
         ingress.home.arpa/from-consumers: "true"
         egress.home.arpa/custom-egress: "true"
       securityContext:

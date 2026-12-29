@@ -70,6 +70,7 @@ spec:
     pod:
       labels:
         ingress.home.arpa/allow-prometheus: "true"
+        ingress.home.arpa/from-prometheus: "true"
         egress.home.arpa/custom-egress: "true"
         # http_2xx probe to idm hairpins through envoy-internal; allow-gateways grants that egress.
         egress.home.arpa/allow-gateways: "true"
