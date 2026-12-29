@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
 # Besides DNS, tuppr reaches only the Talos Image Factory and the kube-apiserver identity.
-# Its validating webhook is failurePolicy=Fail, so closing :9443 would reject every TalosUpgrade/KubernetesUpgrade write.
+# Its validating webhook (:9443, failurePolicy=Fail) and probes come from the host identity, which policy never filters.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -27,21 +27,4 @@ spec:
             - port: "6443"
               protocol: TCP
             - port: "50000"
-              protocol: TCP
-  ingress:
-    # apiserver → validating webhook (:9443) + kubelet probes (:8081); the node IP carries the kube-apiserver identity on the single node.
-    - fromEntities:
-        - kube-apiserver
-      toPorts:
-        - ports:
-            - port: "9443"
-              protocol: TCP
-            - port: "8081"
-              protocol: TCP
-    # host fallback for the kubelet probe path, in case it is ever classified as reserved:host rather than kube-apiserver.
-    - fromEntities:
-        - host
-      toPorts:
-        - ports:
-            - port: "8081"
               protocol: TCP

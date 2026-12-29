@@ -5,7 +5,6 @@ kind: Kustomization
 resources:
   - ./ocirepository.yaml
   - ./helmrelease.yaml
-  - ./ciliumnetworkpolicy.yaml
   - ./prometheusrule.yaml
 configMapGenerator:
   - name: vmalert-logs-rules

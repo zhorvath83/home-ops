@@ -11,15 +11,6 @@ spec:
     matchLabels:
       app.kubernetes.io/name: prometheus
       app.kubernetes.io/instance: kube-prometheus-stack
-  ingress:
-    # kubelet probes and the apiserver service proxy; the node IP carries the kube-apiserver identity.
-    - fromEntities:
-        - kube-apiserver
-        - host
-      toPorts:
-        - ports:
-            - port: "9090"
-              protocol: TCP
   egress:
     # OpenWRT router node-exporter scrape.
     - toCIDRSet:

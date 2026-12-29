@@ -32,11 +32,3 @@ spec:
         - ports:
             - port: "19001"
               protocol: TCP
-    # Kubelet readiness probe (host network).
-    - fromEntities:
-        - host
-        - remote-node
-      toPorts:
-        - ports:
-            - port: "19003"
-              protocol: TCP
