@@ -1,11 +1,11 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
-# DNS for every pod, custom-egress ones included. The L7 proxy logs each query to Hubble and feeds the toFQDNs rules;
+# DNS for every pod. The L7 proxy logs each query to Hubble and feeds the toFQDNs rules;
 # its replies take a local path past ingress policy, so pods with a strict ingress policy still resolve.
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:
-  name: allow-dns-egress
+  name: dns-egress
 spec:
   endpointSelector: {}
   egress:

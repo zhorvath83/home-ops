@@ -15,7 +15,6 @@ spec:
       enableServiceLinks: false
       # AD-023 vocabulary: envoy-internal (ingress-from-gateway-internal CCNP)
       labels:
-        ingress.home.arpa/allow-gateway-internal: "true"
         ingress.home.arpa/from-gateway-internal: "true"
       securityContext:
         runAsNonRoot: true

@@ -15,7 +15,6 @@ spec:
       enableServiceLinks: false
       # AD-023 vocabulary: internet egress (YouTube/Google + ctrld DoH) via the allow-world-egress CCNP
       labels:
-        egress.home.arpa/allow-world: "true"
         egress.home.arpa/to-internet: open
       dnsPolicy: None
       dnsConfig:

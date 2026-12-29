@@ -31,7 +31,6 @@ spec:
         type: RuntimeDefault
     # AD-023: kopia mover pushes backups to OVH S3 (world egress)
     moverPodLabels:
-      egress.home.arpa/allow-world: "true"
       egress.home.arpa/to-internet: open
     retain:
       hourly: ${VOLSYNC_RETAIN_HOURLY:=24}

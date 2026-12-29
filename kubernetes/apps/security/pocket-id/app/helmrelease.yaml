@@ -15,13 +15,9 @@ spec:
       enableServiceLinks: false
       # AD-023 vocabulary: custom-egress (chart CNP; no in-cluster peer) + envoy-routed (allow-gateway-external + -internal) + prometheus scrape (ServiceMonitor)
       labels:
-        egress.home.arpa/custom-egress: "true"
         egress.home.arpa/to-internet: listed
-        ingress.home.arpa/allow-gateway-external: "true"
         ingress.home.arpa/from-gateway-external: "true"
-        ingress.home.arpa/allow-gateway-internal: "true"
         ingress.home.arpa/from-gateway-internal: "true"
-        ingress.home.arpa/allow-prometheus: "true"
         ingress.home.arpa/from-prometheus: "true"
       securityContext:
         runAsNonRoot: true

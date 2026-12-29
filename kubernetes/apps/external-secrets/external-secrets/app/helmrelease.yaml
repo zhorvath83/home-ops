@@ -16,9 +16,7 @@ spec:
     installCRDs: true
     # AD-023 vocabulary: custom-egress (per-app CNP) + prometheus scrape (ServiceMonitor)
     podLabels:
-      egress.home.arpa/custom-egress: "true"
       egress.home.arpa/to-apiserver: "true"
-      ingress.home.arpa/allow-prometheus: "true"
       ingress.home.arpa/from-prometheus: "true"
       egress.home.arpa/to-onepassword-connect: "true"
     resources:
@@ -34,9 +32,7 @@ spec:
       image:
         repository: ghcr.io/external-secrets/external-secrets
       podLabels:
-        egress.home.arpa/custom-egress: "true"
         egress.home.arpa/to-apiserver: "true"
-        ingress.home.arpa/allow-prometheus: "true"
         ingress.home.arpa/from-prometheus: "true"
       resources:
         requests:
@@ -51,8 +47,6 @@ spec:
       image:
         repository: ghcr.io/external-secrets/external-secrets
       podLabels:
-        egress.home.arpa/custom-egress: "true"
-        ingress.home.arpa/allow-prometheus: "true"
         ingress.home.arpa/from-prometheus: "true"
       resources:
         requests:

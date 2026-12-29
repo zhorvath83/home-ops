@@ -24,7 +24,6 @@ spec:
       limits:
         memory: 128Mi
     podLabels:
-      ingress.home.arpa/allow-prometheus: "true"
       ingress.home.arpa/from-prometheus: "true"
     serviceMonitor:
       enabled: true

@@ -28,13 +28,9 @@ spec:
         # AD-023 vocabulary on the main pod only; the backup CronJob keeps baseline egress
         pod:
           labels:
-            egress.home.arpa/custom-egress: "true"
-            egress.home.arpa/allow-gateways: "true"
             egress.home.arpa/to-gateways: "true"
             egress.home.arpa/to-dragonfly: "true"
-            ingress.home.arpa/allow-gateway-external: "true"
             ingress.home.arpa/from-gateway-external: "true"
-            ingress.home.arpa/allow-gateway-internal: "true"
             ingress.home.arpa/from-gateway-internal: "true"
             ingress.home.arpa/from-consumers: "true"
         containers:

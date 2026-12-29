@@ -2,13 +2,12 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - ./allow-dns-egress.yaml
+  - ./dns-egress.yaml
   - ./flux-system-egress.yaml
   - ./from-gateway-external.yaml
   - ./from-gateway-internal.yaml
   - ./from-prometheus.yaml
   - ./ingress-default-deny.yaml
-  - ./ingress-none.yaml
   - ./to-apiserver.yaml
   - ./to-cluster.yaml
   - ./to-gateways.yaml

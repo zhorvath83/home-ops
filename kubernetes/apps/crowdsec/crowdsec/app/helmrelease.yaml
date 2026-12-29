@@ -90,7 +90,6 @@ spec:
       podLabels:
         app.kubernetes.io/name: crowdsec-lapi
         egress.home.arpa/to-internet: listed
-        ingress.home.arpa/allow-prometheus: "true"
         ingress.home.arpa/from-prometheus: "true"
         ingress.home.arpa/from-consumers: "true"
       deployAnnotations:
@@ -148,7 +147,6 @@ spec:
       podLabels:
         app.kubernetes.io/name: crowdsec-agent
         egress.home.arpa/to-internet: listed
-        ingress.home.arpa/allow-prometheus: "true"
         ingress.home.arpa/from-prometheus: "true"
       isDeployment: false
       hostVarLog: true
@@ -213,7 +211,6 @@ spec:
       podLabels:
         app.kubernetes.io/name: crowdsec-appsec
         egress.home.arpa/to-internet: listed
-        ingress.home.arpa/allow-prometheus: "true"
         ingress.home.arpa/from-prometheus: "true"
         ingress.home.arpa/from-consumers: "true"
       # Recreate at 1 replica = a guaranteed outage window on every rollout, and the WAF

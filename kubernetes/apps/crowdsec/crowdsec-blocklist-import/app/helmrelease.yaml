@@ -16,11 +16,9 @@ spec:
       # Egress comes only from the to-* labels and the per-app CNP (custom-egress stays until AD-029 Phase 7);
       # ingress-none (no Service/route/probes).
       labels:
-        egress.home.arpa/custom-egress: "true"
         egress.home.arpa/to-internet: listed
         egress.home.arpa/to-crowdsec-lapi: "true"
         egress.home.arpa/to-prometheus-pushgateway: "true"
-        ingress.home.arpa/none: "true"
       securityContext:
         runAsNonRoot: true
         # blocklist user is UID/GID 999 in the pinned image (verified from /etc/passwd).

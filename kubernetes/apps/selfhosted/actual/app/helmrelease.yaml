@@ -15,11 +15,8 @@ spec:
       enableServiceLinks: false
       # AD-023 vocabulary: custom-egress (per-app CNP) + allow-gateways (OIDC hairpin via envoy) + envoy-internal ingress (LAN-only route)
       labels:
-        egress.home.arpa/custom-egress: "true"
         egress.home.arpa/to-internet: listed
-        egress.home.arpa/allow-gateways: "true"
         egress.home.arpa/to-gateways: "true"
-        ingress.home.arpa/allow-gateway-internal: "true"
         ingress.home.arpa/from-gateway-internal: "true"
       securityContext:
         runAsNonRoot: true

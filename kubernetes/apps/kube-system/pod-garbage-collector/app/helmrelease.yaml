@@ -19,7 +19,6 @@ spec:
       automountServiceAccountToken: true
       enableServiceLinks: false
       labels:
-        ingress.home.arpa/none: "true"
         egress.home.arpa/to-apiserver: "true"
       securityContext:
         runAsNonRoot: true

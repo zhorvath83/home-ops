@@ -15,14 +15,10 @@ spec:
       enableServiceLinks: false
       # AD-023 vocabulary: envoy-routed (ingress-from-gateway-external + -internal CCNPs) + custom egress (chart-generated from values.networkpolicies.main below)
       labels:
-        ingress.home.arpa/allow-gateway-external: "true"
         ingress.home.arpa/from-gateway-external: "true"
-        ingress.home.arpa/allow-gateway-internal: "true"
         ingress.home.arpa/from-gateway-internal: "true"
-        egress.home.arpa/custom-egress: "true"
         egress.home.arpa/to-internet: listed
         egress.home.arpa/to-apiserver: "true"
-        egress.home.arpa/allow-gateways: "true"
         egress.home.arpa/to-gateways: "true"
       securityContext:
         runAsNonRoot: true

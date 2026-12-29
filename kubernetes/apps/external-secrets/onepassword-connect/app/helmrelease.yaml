@@ -14,9 +14,7 @@ spec:
     # readOnlyRootFilesystem, drop ALL caps, UID/GID 999.
     connect:
       podLabels:
-        egress.home.arpa/custom-egress: "true"
         egress.home.arpa/to-internet: listed
-        ingress.home.arpa/allow-prometheus: "true"
         ingress.home.arpa/from-prometheus: "true"
         ingress.home.arpa/from-consumers: "true"
         app.kubernetes.io/name: onepassword-connect

@@ -14,9 +14,7 @@ spec:
       automountServiceAccountToken: false
       # AD-023 vocabulary: direct OVH S3 (allow-world) + envoy-internal UI (allow-gateway-internal)
       labels:
-        egress.home.arpa/allow-world: "true"
         egress.home.arpa/to-internet: open
-        ingress.home.arpa/allow-gateway-internal: "true"
         ingress.home.arpa/from-gateway-internal: "true"
     controllers:
       kopia:

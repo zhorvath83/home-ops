@@ -33,5 +33,4 @@ spec:
         type: RuntimeDefault
     # AD-023: kopia mover pulls from OVH S3 on restore (world egress)
     moverPodLabels:
-      egress.home.arpa/allow-world: "true"
       egress.home.arpa/to-internet: open
