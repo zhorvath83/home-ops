@@ -23,6 +23,15 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
+    # Agent and appsec register with lapi; plumbing inside one product, kept explicit (AD-029).
+    - toEndpoints:
+        - matchLabels:
+            k8s-app: crowdsec
+            type: lapi
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
 # LAPI API consumers come from to-crowdsec-lapi; what stays here is in-product plumbing and a non-API port.
