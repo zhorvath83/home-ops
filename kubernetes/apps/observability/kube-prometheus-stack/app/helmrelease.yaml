@@ -422,6 +422,7 @@ spec:
               regex: "kube_replicaset_(status|spec|metadata|created).*"
               action: drop
       podLabels:
+        ingress.home.arpa/from-prometheus: "true"
         egress.home.arpa/to-apiserver: "true"
     # ============================================================================
     # Node Exporter
@@ -503,6 +504,7 @@ spec:
             regex: "go_sched_.*_bucket"
             action: drop
       podLabels:
+        ingress.home.arpa/from-prometheus: "true"
         egress.home.arpa/to-apiserver: "true"
     # ============================================================================
     # Prometheus

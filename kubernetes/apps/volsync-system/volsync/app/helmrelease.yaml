@@ -36,6 +36,7 @@ spec:
       limits:
         memory: 1024Mi
     podLabels:
+      ingress.home.arpa/from-prometheus: "true"
       egress.home.arpa/to-apiserver: "true"
   # P1.8: chart ServiceMonitor is hardcoded (no metricRelabelings hook), so patch
   # via postRenderers. Full endpoint included for CRD list-merge safety — kustomize

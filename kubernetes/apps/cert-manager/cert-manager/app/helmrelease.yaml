@@ -30,6 +30,7 @@ spec:
         limits:
           memory: 256Mi
       podLabels:
+        ingress.home.arpa/from-prometheus: "true"
         egress.home.arpa/to-apiserver: "true"
     webhook:
       resources:
@@ -39,12 +40,14 @@ spec:
         limits:
           memory: 128Mi
       podLabels:
+        ingress.home.arpa/from-prometheus: "true"
         egress.home.arpa/to-apiserver: "true"
     prometheus:
       enabled: true
       servicemonitor:
         enabled: true
     podLabels:
+      ingress.home.arpa/from-prometheus: "true"
       egress.home.arpa/to-apiserver: "true"
       egress.home.arpa/to-internet: open
     startupapicheck:
