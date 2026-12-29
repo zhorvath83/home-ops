@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# external-dns (AD-023): prometheus ingress via the from-prometheus CCNP; this CNP is the sole egress source -
-# the Cloudflare API (DNS record sync) + kube-apiserver (watches Ingress/HTTPRoute/Gateway sources). DNS via the cluster-wide dns-egress CCNP.
+# This CNP adds external-dns's Cloudflare API (DNS record sync); the kube-apiserver watch of the route sources
+# (to-apiserver) and Prometheus ingress come from its labels.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -18,11 +18,4 @@ spec:
       toPorts:
         - ports:
             - port: "443"
-              protocol: TCP
-    # kube-apiserver — watches Ingress / HTTPRoute / Gateway sources (post-DNAT backend port 6443).
-    - toEntities:
-        - kube-apiserver
-      toPorts:
-        - ports:
-            - port: "6443"
               protocol: TCP

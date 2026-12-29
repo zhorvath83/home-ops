@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# Besides DNS, tuppr reaches only the Talos Image Factory and the kube-apiserver identity.
+# This CNP adds the Talos Image Factory; the kube-apiserver and Talos apid come from to-apiserver and to-talos-api.
 # Its validating webhook (:9443, failurePolicy=Fail) and probes come from the host identity, which policy never filters.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -18,13 +18,4 @@ spec:
       toPorts:
         - ports:
             - port: "443"
-              protocol: TCP
-    # kube-apiserver identity — Kubernetes API (6443) + Talos apid (50000) both resolve to it on the single node.
-    - toEntities:
-        - kube-apiserver
-      toPorts:
-        - ports:
-            - port: "6443"
-              protocol: TCP
-            - port: "50000"
               protocol: TCP

@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
-# Egress to the kube-apiserver identity, which on the single node also carries Talos apid,
-# for pods labelled egress.home.arpa/to-apiserver (AD-029).
+# Egress to the kube-apiserver (6443) for pods labelled egress.home.arpa/to-apiserver (AD-029). The node identity also
+# serves the kubelet, Talos apid, node DNS and Hubble; each has its own to-* label, so this grant stays port-pinned.
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:
@@ -13,3 +13,7 @@ spec:
   egress:
     - toEntities:
         - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP

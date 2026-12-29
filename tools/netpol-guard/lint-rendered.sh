@@ -9,6 +9,8 @@
 # Listed grants (AD-029): a pod whose own CNP holds a public egress list carries to-internet open|listed (G1),
 # a LAN egress list to-lan: listed (G2), a CIDR ingress list from-lan: listed (G3), and listed never stands without
 # its list; G0 a list-holding CNP selects a rendered pod.
+# Node grants (AD-029): N1 no CiliumNetworkPolicy egress names a node entity; node access comes only from the
+# to-apiserver/to-kubelet/to-talos-api/to-node-dns/to-hubble labels (to-cluster covers the node too).
 set -euo pipefail
 
 rendered="${1:?usage: lint-rendered.sh <rendered.json>}"
@@ -149,6 +151,12 @@ def cidrs($k): ((.[$k] // []) | map(if type == "object" then .cidr else . end));
        elif (.by | length) == 0 and .v == "listed"
        then err(.g.rule; "\($w): \(.g.key) is listed but no CiliumNetworkPolicy selecting it holds such a list")
        else empty end),
+
+    ($objs[] | select(.kind == "CiliumNetworkPolicy") | "\(.metadata.namespace // "")/\(.metadata.name)" as $w
+     | ([.spec // empty] + (.specs // []))[] | (.egress // [])[]
+     | [(.toEntities // [])[] | select(IN("host", "kube-apiserver", "remote-node", "cluster", "all"))] as $hit
+     | select(($hit | length) > 0)
+     | err("N1"; "CiliumNetworkPolicy \($w): egress toEntities \($hit | join(", ")) reaches the node; grant it with a to-apiserver, to-kubelet, to-talos-api, to-node-dns or to-hubble label")),
 
     ($pods[] | (select((.held | length) > 0) | . + {rule: "I1", msg: "from-gateway-external with \(.held | join(", ")) gives an internet-exposed pod in-cluster or node egress"}),
                (select(.i2 | not) | . + {rule: "I2", msg: "from-gateway-external but no Service selecting it backs an envoy-external HTTPRoute"})

@@ -137,5 +137,10 @@ check listed-from-lan-no-list l2 1 '\[G3\].*Deployment web/internal.*listed but 
 check listed-cnp-unmatched l2 1 '\[G0\].*web/internal.*no rendered pod' "mut '${internal_cnp}.endpointSelector.matchLabels[\"app.kubernetes.io/name\"] = \"nope\"'"
 check listed-cnp-expressions l2 1 '\[G0\].*web/internal.*matchExpressions' "mut '${internal_cnp}.endpointSelector.matchExpressions = [{key: \"x\", operator: \"Exists\"}]'"
 
+echo "L2 - node grants"
+check node-entity-apiserver l2 1 '\[N1\].*web/internal.*kube-apiserver' "mut '${internal_cnp}.egress += [{toEntities: [\"kube-apiserver\"], toPorts: [{ports: [{port: \"6443\", protocol: \"TCP\"}]}]}]'"
+check node-entity-host-cluster l2 1 '\[N1\].*web/internal.*host, cluster' "mut '${internal_cnp}.egress += [{toEntities: [\"host\", \"world\", \"cluster\"]}]'"
+check node-entity-world-ok l2 0 '3 listed grant' "mut '${internal_cnp}.egress += [{toEntities: [\"world\"]}]'"
+
 printf '\n%s passed, %s failed\n' "${passed}" "${failed}"
 [ "${failed}" -eq 0 ]
