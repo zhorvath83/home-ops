@@ -643,3 +643,47 @@ tests:
         exp_samples:
           - labels: 'hubble_policy_denied_increase5m{source_namespace="observability",source_pod="prometheus-kube-prometheus-stack-0",source_workload="prometheus-kube-prometheus-stack",source_ip="10.244.0.147",destination_ip="10.244.0.163",traffic_direction="egress",protocol="TCP",reason="POLICY_DENIED"}'
             value: 4
+  # (36) prometheus-adapter keeps dialing the old Prometheus pod IP after a restart while the old kube-state-metrics
+  # still exports the old uid (live 2026-12-29 06:39-06:42): the newest-uid Prometheus IP is current, the other is muted.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_info{namespace="observability",pod="prometheus-kube-prometheus-stack-0",uid="old",pod_ip="10.244.0.134",host_network="false"}'
+        values: '1x20'
+      - series: 'kube_pod_info{namespace="observability",pod="prometheus-kube-prometheus-stack-0",uid="new",pod_ip="10.244.0.143",host_network="false"}'
+        values: '_x6 1x14'
+      - series: 'kube_pod_created{namespace="observability",pod="prometheus-kube-prometheus-stack-0",uid="old"}'
+        values: '100x20'
+      - series: 'kube_pod_created{namespace="observability",pod="prometheus-kube-prometheus-stack-0",uid="new"}'
+        values: '_x6 900x14'
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="observability",source_pod="prometheus-adapter-58dc776489-k4r7q",source_workload="prometheus-adapter",source_ip="10.244.0.61",destination_ip="10.244.0.134",traffic_direction="egress",protocol="TCP"}'
+        values: '0x6 66x5'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: HubblePolicyDeny
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HubblePolicyDeny
+        exp_alerts: []
+  # (37) COUNTER-CASE: prometheus-adapter denied to the CURRENT Prometheus pod IP (a real policy regression) MUST page.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_info{namespace="observability",pod="prometheus-kube-prometheus-stack-0",uid="old",pod_ip="10.244.0.134",host_network="false"}'
+        values: '1x20'
+      - series: 'kube_pod_info{namespace="observability",pod="prometheus-kube-prometheus-stack-0",uid="new",pod_ip="10.244.0.143",host_network="false"}'
+        values: '_x6 1x14'
+      - series: 'kube_pod_created{namespace="observability",pod="prometheus-kube-prometheus-stack-0",uid="old"}'
+        values: '100x20'
+      - series: 'kube_pod_created{namespace="observability",pod="prometheus-kube-prometheus-stack-0",uid="new"}'
+        values: '_x6 900x14'
+      - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="observability",source_pod="prometheus-adapter-58dc776489-k4r7q",source_workload="prometheus-adapter",source_ip="10.244.0.61",destination_ip="10.244.0.143",traffic_direction="egress",protocol="TCP"}'
+        values: '0x6 66x5'
+    promql_expr_test:
+      - eval_time: 10m
+        expr: hubble_policy_denied_increase5m
+        exp_samples:
+          - labels: 'hubble_policy_denied_increase5m{source_namespace="observability",source_pod="prometheus-adapter-58dc776489-k4r7q",source_workload="prometheus-adapter",source_ip="10.244.0.61",destination_ip="10.244.0.143",traffic_direction="egress",protocol="TCP",reason="POLICY_DENIED"}'
+            value: 66

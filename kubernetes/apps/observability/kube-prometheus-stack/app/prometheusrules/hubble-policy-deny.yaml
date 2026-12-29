@@ -21,6 +21,8 @@ spec:
         # A DNS reply landing after the client closed its socket draws an ICMP port-unreachable from the client kernel
         # to CoreDNS; the DNS CCNP allows only port 53, so ICMP egress to CoreDNS is muted for every source.
         # During an edge outage the edges answer the agent's QUIC with ICMP port-unreachable; BlackboxProbeFailed owns that.
+        # prometheus-adapter keeps dialing a restarted Prometheus pod's old IP while the old kube-state-metrics still exports
+        # the old uid, so the generic rule below misses it; only a Prometheus IP that is not the newest uid's is muted.
         # A client still dialing a just-deleted pod's IP (stale scrape target, cached DNS) is muted only for egress to a
         # non-hostNetwork pod IP vacated in the last 15m, and only if that flow was not already denying 10m earlier, so a
         # lasting stale peer still pages; the count() guard keeps a kube-state-metrics outage from muting everything.
@@ -45,6 +47,23 @@ spec:
               last_over_time(hubble_drop_total{reason="POLICY_DENIED", destination_namespace="kube-system", destination_workload="coredns", traffic_direction="egress", protocol=~"ICMPv[46]"}[5m])
               unless
               last_over_time(hubble_drop_total{reason="POLICY_DENIED", destination_namespace="networking", destination_pod=~"towonel-agent-.*", traffic_direction="ingress", protocol=~"ICMPv[46]"}[5m])
+              unless
+              (
+                last_over_time(hubble_drop_total{reason="POLICY_DENIED", source_namespace="observability", source_workload="prometheus-adapter", traffic_direction="egress"}[5m])
+                and on (destination_ip)
+                label_replace(
+                  group by (pod_ip) (
+                    max_over_time(kube_pod_info{namespace="observability", pod=~"prometheus-kube-prometheus-stack-[0-9]+", pod_ip!=""}[15m])
+                  )
+                  unless on (pod_ip)
+                  group by (pod_ip) (
+                    kube_pod_info{namespace="observability", pod=~"prometheus-kube-prometheus-stack-[0-9]+"}
+                    and on (uid)
+                    topk by (pod) (1, kube_pod_created{namespace="observability", pod=~"prometheus-kube-prometheus-stack-[0-9]+"})
+                  ),
+                  "destination_ip", "$1", "pod_ip", "(.+)"
+                )
+              )
               unless
               (
                 (
