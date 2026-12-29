@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
 # Prometheus: ingress closed to the to-prometheus query clients, since the API reveals every pod, address and metric.
-# Egress adds the LAN scrape targets, which no baseline policy reaches.
+# Egress adds the LAN scrape targets (to-lan: listed); to-cluster covers the in-cluster ones.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

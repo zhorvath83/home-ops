@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# Ingress only. Egress (xDS, route backends, ext_authz, DNS) rides the in-cluster baseline; no internet.
+# Ingress only. Egress (xDS, route backends, ext_authz, DNS) comes from the to-cluster label; no internet.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

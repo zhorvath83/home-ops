@@ -11,7 +11,7 @@ spec:
     name: cloudnative-pg
   values:
     # Chart defaults are hardened (non-root, seccomp, dropped caps, read-only rootfs).
-    # No CNP: the operator only talks to the API server and its webhook (baseline in-cluster egress).
+    # No CNP: the operator only talks to the API server and its webhook (to-apiserver label).
     crds:
       create: true
     resources:

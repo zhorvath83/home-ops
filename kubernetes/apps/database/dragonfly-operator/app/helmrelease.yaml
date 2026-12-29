@@ -10,7 +10,7 @@ spec:
     kind: OCIRepository
     name: dragonfly-operator
   values:
-    # No CNP: the manager only talks to the API server and its webhook (baseline in-cluster egress).
+    # No CNP: the manager only talks to the API server and its webhook (to-apiserver label).
     manager:
       resources:
         requests:
