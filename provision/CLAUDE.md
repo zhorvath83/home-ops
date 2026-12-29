@@ -7,7 +7,7 @@ This guide applies to everything under `provision/`. It is the routing layer for
 - `provision/cloudflare/` — Terraform-managed Cloudflare resources. See `docs/areas/cloudflare` in BM.
 - `provision/ovh/` — Terraform-managed OVH Cloud Project Storage (S3 backup buckets and the dedicated S3 user) used by the cluster backup planes. See `docs/areas/ovh-storage` in BM.
 - `provision/pocket-id/` — Terraform-managed Pocket ID identity objects (OIDC clients, groups) for the cluster IdP. See `docs/areas/iam` in BM.
-- `provision/tailscale/` — OpenTofu-managed private tailnet (policy file, split DNS) for remote cluster access through the OpenWrt router as subnet router.
+- `provision/tailscale/` — OpenTofu-managed private tailnet (policy file, split DNS) for remote LAN access through the OpenWrt router as subnet router.
 - `provision/openmediavault/` — `mod.just` recipes for the bare-metal OMV host
 - `provision/openwrt/` — `mod.just` recipes for the bare-metal OpenWRT router: backup, sysupgrade, and `plan`/`apply` of the declared uci settings in `uci/*.uci.j2` (`uci batch` lines rendered with the cluster-settings values, e.g. `VICTORIA_LOGS_SYSLOG_IP`) and of the whole files in `files/` (mirroring their router path, e.g. `files/etc/rc.local`)
 

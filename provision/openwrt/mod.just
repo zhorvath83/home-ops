@@ -230,8 +230,8 @@ reinstall-packages:
 [doc('Join the router to the private tailnet as the tag:router subnet router (single-use key from 1Password)')]
 [script]
 tailscale-up:
-    # Same /32 targets as provision/tailscale/locals.tf; 192.168.1.11 is the Talos control-plane node.
-    ROUTES="192.168.1.11/32,$(yq -e '.data.ENVOY_INTERNAL_IP' "{{ cluster_settings }}")/32,$(yq -e '.data.K8S_GATEWAY_IP' "{{ cluster_settings }}")/32"
+    # The whole LAN, as auto-approved in provision/tailscale/policy.tf.
+    ROUTES="$(yq -e '.data.LAN_SUBNET' "{{ cluster_settings }}")"
     # The key travels on stdin into a 0600 tmpfs file, never onto a command line.
     op read 'op://Private/Tailscale/router_auth_key' | {{ ssh_router }} "
       umask 077
