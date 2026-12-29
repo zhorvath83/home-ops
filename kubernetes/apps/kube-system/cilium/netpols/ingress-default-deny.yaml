@@ -13,6 +13,8 @@ spec:
         operator: In
         values:
           - ai
+          - downloads
+          - media
           - security
           - selfhosted
   ingress:
