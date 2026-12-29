@@ -13,7 +13,7 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023 vocabulary: custom-egress (DNS only, no in-cluster peer) + envoy-routed (allow-gateway-external + -internal) + prometheus scrape (ServiceMonitor)
+      # No egress beyond DNS (no in-cluster peer).
       labels:
         ingress.home.arpa/from-gateway-external: "true"
         ingress.home.arpa/from-gateway-internal: "true"

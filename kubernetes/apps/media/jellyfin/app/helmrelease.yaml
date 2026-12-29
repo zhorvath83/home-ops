@@ -13,8 +13,8 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023: both gateways (family Quick Connect on external); allow-world for metadata and plugins, allow-gateways for Pocket ID;
-      # custom-egress drops the in-cluster grant, so a pre-auth SSRF/RCE cannot reach other pods, the node or the apiserver.
+      # Both gateways (family Quick Connect on external); internet for metadata and plugins, to-gateways for Pocket ID;
+      # no to-cluster, so a pre-auth SSRF/RCE cannot reach other pods, the node or the apiserver.
       labels:
         ingress.home.arpa/from-gateway-external: "true"
         ingress.home.arpa/from-gateway-internal: "true"

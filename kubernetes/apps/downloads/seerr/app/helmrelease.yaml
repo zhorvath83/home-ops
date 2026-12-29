@@ -13,7 +13,7 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023 vocabulary: envoy-internal (ingress-from-gateway-internal CCNP) + internet egress (TMDB/github) via the allow-world-egress CCNP
+      # Internet egress: TMDB/github.
       labels:
         ingress.home.arpa/from-gateway-internal: "true"
         egress.home.arpa/to-internet: open

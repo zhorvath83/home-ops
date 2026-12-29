@@ -25,7 +25,7 @@ spec:
       paperless:
         annotations:
           reloader.stakater.com/auto: "true"
-        # AD-023 vocabulary on the main pod only; the backup CronJob keeps baseline egress
+        # Network labels on the main pod only; the backup CronJob has its own.
         pod:
           labels:
             egress.home.arpa/to-gateways: "true"

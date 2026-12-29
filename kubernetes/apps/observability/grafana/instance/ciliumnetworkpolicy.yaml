@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# grafana carries custom-egress: this CNP adds the internet hosts (gravatar, VictoriaLogs plugin download); the
+# This CNP adds grafana's internet hosts (gravatar, VictoriaLogs plugin download); the
 # in-cluster datasources, the OIDC hairpin and all ingress come from its labels.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy

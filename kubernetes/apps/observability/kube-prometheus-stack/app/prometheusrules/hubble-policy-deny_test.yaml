@@ -171,7 +171,7 @@ tests:
               description: |-
                 1 policy-denied drop(s) in 5m (egress) networking/towonel-agent-7d8b8cb69f-v8qsh [10.244.0.151] -> / [10.244.0.63] (proto: TCP).
                 Flow log (VictoriaLogs): {kubernetes.container_name="cilium-agent"} flow.verdict:=DROPPED flow.IP.source:="10.244.0.151" flow.IP.destination:="10.244.0.63"
-  # (10) COUNTER-CASE: UDP egress to a public IPv6 address (allow-world is IPv4-only) MUST still page.
+  # (10) COUNTER-CASE: UDP egress to a public IPv6 address (to-internet is IPv4-only) MUST still page.
   - interval: 1m
     input_series:
       - series: 'hubble_drop_total{reason="POLICY_DENIED",source_namespace="networking",source_pod="towonel-agent-7d8b8cb69f-v8qsh",source_ip="10.244.0.151",destination_ip="2001:db8::1",traffic_direction="egress",protocol="UDP"}'

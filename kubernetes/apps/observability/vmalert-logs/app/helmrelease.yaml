@@ -19,7 +19,7 @@ spec:
       automountToken: false
     server:
       fullnameOverride: vmalert-logs
-      # AD-023: custom-egress (VictoriaLogs + Alertmanager only, ciliumnetworkpolicy.yaml) + prometheus scrape via CCNP.
+      # Egress only to VictoriaLogs + Alertmanager (service labels); prometheus scrape via label.
       podLabels:
         ingress.home.arpa/from-prometheus: "true"
         egress.home.arpa/to-alertmanager: "true"

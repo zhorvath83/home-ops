@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# external-dns (AD-023): prometheus ingress via the matching CCNP; custom-egress opt-out, so this CNP is the sole egress source —
-# the Cloudflare API (DNS record sync) + kube-apiserver (watches Ingress/HTTPRoute/Gateway sources). DNS via the cluster-wide allow-dns-egress CCNP.
+# external-dns (AD-023): prometheus ingress via the from-prometheus CCNP; this CNP is the sole egress source -
+# the Cloudflare API (DNS record sync) + kube-apiserver (watches Ingress/HTTPRoute/Gateway sources). DNS via the cluster-wide dns-egress CCNP.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

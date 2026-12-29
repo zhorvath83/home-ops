@@ -14,7 +14,6 @@ spec:
     image:
       repository: ghcr.io/external-secrets/external-secrets
     installCRDs: true
-    # AD-023 vocabulary: custom-egress (per-app CNP) + prometheus scrape (ServiceMonitor)
     podLabels:
       egress.home.arpa/to-apiserver: "true"
       ingress.home.arpa/from-prometheus: "true"

@@ -14,7 +14,7 @@ spec:
       hostname: qbittorrent
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # Torrent peers feed hostile input, so no in-cluster egress (custom-egress): DNS plus internet (peers, trackers) only.
+      # Torrent peers feed hostile input, so no in-cluster egress: DNS plus internet (peers, trackers) only.
       labels:
         ingress.home.arpa/from-gateway-internal: "true"
         egress.home.arpa/to-internet: open

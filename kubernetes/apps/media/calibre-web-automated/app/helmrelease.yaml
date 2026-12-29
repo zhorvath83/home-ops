@@ -13,7 +13,7 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023 vocabulary: envoy-routed (ingress-from-gateway-external + -internal CCNPs) + custom-egress (per-app CNP → SMTP2GO only) + allow-gateways (upcoming OIDC hairpin)
+      # Egress: SMTP2GO only (per-app CNP); to-gateways for the upcoming OIDC hairpin.
       labels:
         ingress.home.arpa/from-gateway-external: "true"
         ingress.home.arpa/from-gateway-internal: "true"
@@ -221,7 +221,7 @@ spec:
         path: /backups/documents/personal/ebooks
         globalMounts:
           - path: /calibre-library
-    # calibre-web-automated (AD-023): sole egress source (custom-egress opt-out) — SMTP2GO only; DNS via allow-dns-egress CCNP.
+    # calibre-web-automated: SMTP2GO only, its sole egress beyond DNS.
     networkpolicies:
       main:
         type: cilium

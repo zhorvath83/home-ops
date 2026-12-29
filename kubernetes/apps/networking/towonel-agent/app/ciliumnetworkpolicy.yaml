@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# towonel-agent carries custom-egress without allow-world, so beyond DNS this is its whole egress: the envoy-external
+# Beyond DNS this is towonel-agent's whole egress: the envoy-external
 # origin, the towonel.dev hub and relays by FQDN, and the edges' iroh UDP port. Prometheus ingress comes from its label.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy

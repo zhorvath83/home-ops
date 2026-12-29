@@ -13,8 +13,7 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023 vocabulary: envoy-routed ingress (allow-gateway-external + -internal); custom-egress (no egress needs of its own) +
-      # allow-gateways for the public-issuer OIDC hairpin (allow-gateways-egress CCNP).
+      # No egress needs of its own; to-gateways for the public-issuer OIDC hairpin.
       labels:
         ingress.home.arpa/from-gateway-external: "true"
         ingress.home.arpa/from-gateway-internal: "true"

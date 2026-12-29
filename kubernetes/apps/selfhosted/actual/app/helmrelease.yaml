@@ -13,7 +13,7 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023 vocabulary: custom-egress (per-app CNP) + allow-gateways (OIDC hairpin via envoy) + envoy-internal ingress (LAN-only route)
+      # to-gateways for the OIDC hairpin via envoy; LAN-only route.
       labels:
         egress.home.arpa/to-internet: listed
         egress.home.arpa/to-gateways: "true"
@@ -113,7 +113,7 @@ spec:
               - path: /data
       tmp:
         type: emptyDir
-    # actual (AD-023): narrow-world egress — enablebanking.com only; DNS via the allow-dns-egress CCNP.
+    # actual (AD-023): narrow-world egress — enablebanking.com only; DNS via the dns-egress CCNP.
     networkpolicies:
       main:
         type: cilium

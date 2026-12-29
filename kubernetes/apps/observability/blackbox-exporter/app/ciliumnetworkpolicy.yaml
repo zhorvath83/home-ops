@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# blackbox-exporter carries custom-egress, so this is its egress besides DNS and the allow-gateways label
-# (http_2xx through envoy-internal): the NAS probes and the public-path probe. Prometheus ingress comes from its label.
+# Besides DNS and to-gateways (http_2xx through envoy-internal), this is blackbox-exporter's egress:
+# the NAS probes and the public-path probe. Prometheus ingress comes from its label.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

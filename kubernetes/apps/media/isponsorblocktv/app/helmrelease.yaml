@@ -13,7 +13,7 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023 vocabulary: internet egress (YouTube/Google + ctrld DoH) via the allow-world-egress CCNP
+      # Internet egress: YouTube/Google + ctrld DoH.
       labels:
         egress.home.arpa/to-internet: open
       dnsPolicy: None

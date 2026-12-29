@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# vmalert-logs (AD-023): custom-egress, so its only egress is the to-victoria-logs and to-alertmanager service labels.
-# Prometheus scrape arrives via the allow-prometheus CCNP.
+# vmalert-logs: its only egress is the to-victoria-logs and to-alertmanager service labels.
+# Prometheus scrape arrives via the from-prometheus CCNP.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

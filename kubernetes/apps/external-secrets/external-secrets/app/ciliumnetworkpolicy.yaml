@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
 # ESO no-world (AD-023) — reads/writes Secrets cluster-wide; prometheus scrape via the from-prometheus CCNP.
-# Controller fetches values THROUGH onepassword-connect (to-onepassword-connect), never directly to 1Password. DNS via the cluster-wide allow-dns-egress CCNP.
+# Controller fetches values THROUGH onepassword-connect (to-onepassword-connect), never directly to 1Password. DNS via the cluster-wide dns-egress CCNP.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

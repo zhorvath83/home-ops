@@ -25,7 +25,7 @@ spec:
       server:
         annotations:
           reloader.stakater.com/auto: "true"
-        # AD-023: allow-world for bank sync (api.enablebanking.com), allow-gateways for the
+        # to-internet for bank sync (api.enablebanking.com), to-gateways for the
         # Pocket ID token exchange hairpinning through envoy.
         pod:
           labels:

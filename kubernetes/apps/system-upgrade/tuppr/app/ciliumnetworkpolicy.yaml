@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# tuppr carries custom-egress: besides DNS it reaches only the Talos Image Factory and the kube-apiserver identity.
+# Besides DNS, tuppr reaches only the Talos Image Factory and the kube-apiserver identity.
 # Its validating webhook is failurePolicy=Fail, so closing :9443 would reject every TalosUpgrade/KubernetesUpgrade write.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy

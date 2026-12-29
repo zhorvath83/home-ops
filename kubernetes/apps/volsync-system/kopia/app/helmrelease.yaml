@@ -12,7 +12,7 @@ spec:
   values:
     defaultPodOptions:
       automountServiceAccountToken: false
-      # AD-023 vocabulary: direct OVH S3 (allow-world) + envoy-internal UI (allow-gateway-internal)
+      # Direct OVH S3 + envoy-internal UI.
       labels:
         egress.home.arpa/to-internet: open
         ingress.home.arpa/from-gateway-internal: "true"

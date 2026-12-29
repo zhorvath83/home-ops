@@ -13,7 +13,7 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023 vocabulary: envoy-internal app, ingress via the ingress-from-gateway-internal CCNP; custom-egress (per-app CNP) for OVH S3 + hc-ping.com
+      # Egress: OVH S3 + hc-ping.com (per-app CNP); LAN-only route.
       labels:
         ingress.home.arpa/from-gateway-internal: "true"
         egress.home.arpa/to-internet: listed

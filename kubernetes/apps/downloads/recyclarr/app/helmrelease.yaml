@@ -13,7 +13,7 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023 vocabulary: internet egress (TRaSH-Guides git repo on github.com) via the allow-world-egress CCNP
+      # Internet egress: TRaSH-Guides git repo on github.com.
       labels:
         egress.home.arpa/to-internet: open
         egress.home.arpa/to-radarr: "true"

@@ -13,7 +13,7 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023 vocabulary: custom-egress (per-app CNP) for OVH S3 + hc-ping.com; ingress-none (consumer-less headless cron workload — no Service/route/probes)
+      # Egress: OVH S3 + hc-ping.com (per-app CNP); no ingress (headless cron workload, no Service/route/probes).
       labels:
         egress.home.arpa/to-internet: listed
       securityContext:

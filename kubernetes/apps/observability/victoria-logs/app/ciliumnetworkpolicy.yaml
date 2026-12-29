@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# victoria-logs is a pure log sink: custom-egress and no egress rules, so it reaches only DNS. Gateway, Prometheus and
+# victoria-logs is a pure log sink: no egress rules, so it reaches only DNS. Gateway, Prometheus and
 # API clients (to-victoria-logs) come from labels; below are kubelet probes and the router syslog.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy

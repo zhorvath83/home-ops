@@ -13,7 +13,7 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # AD-023 vocabulary: Prometheus ingress, in-cluster consumers via to-llama-cpp (no route); custom-egress (HuggingFace only)
+      # Egress: HuggingFace only (per-app CNP); in-cluster consumers via to-llama-cpp, no route.
       labels:
         ingress.home.arpa/from-prometheus: "true"
         ingress.home.arpa/from-consumers: "true"
@@ -160,7 +160,7 @@ spec:
             app:
               - path: /tmp
                 subPath: app-tmp
-    # llama-cpp (AD-023): HuggingFace model egress — custom-egress opt-out, sole egress source.
+    # llama-cpp: HuggingFace model downloads, its only egress beyond DNS.
     networkpolicies:
       main:
         type: cilium

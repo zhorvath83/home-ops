@@ -20,7 +20,7 @@ spec:
       create: true
       automountToken: false
     server:
-      # AD-023 V5e: custom-egress sink (DNS-only; egress locked by ciliumnetworkpolicy.yaml) + envoy-internal route & prometheus scrape ingress via CCNPs.
+      # DNS-only sink (egress locked by ciliumnetworkpolicy.yaml); envoy-internal route and prometheus scrape via labels.
       podLabels:
         ingress.home.arpa/from-gateway-internal: "true"
         ingress.home.arpa/from-prometheus: "true"

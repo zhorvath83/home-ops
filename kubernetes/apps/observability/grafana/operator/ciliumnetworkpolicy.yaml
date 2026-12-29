@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# grafana-operator carries custom-egress: besides DNS it reaches the kube-apiserver and the dashboard download hosts;
+# Besides DNS, grafana-operator reaches the kube-apiserver and the dashboard download hosts;
 # the Grafana API comes from the to-grafana label, Prometheus ingress from its label.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy

@@ -34,7 +34,6 @@ spec:
       enabled: true
     podAnnotations:
       secret.reloader.stakater.com/reload: external-dns-secret
-    # AD-023 vocabulary: custom-egress (per-app CNP → Cloudflare API + kube-apiserver) + prometheus ingress (ServiceMonitor)
     podLabels:
       egress.home.arpa/to-internet: listed
       egress.home.arpa/to-apiserver: "true"
