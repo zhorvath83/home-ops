@@ -1,10 +1,10 @@
 ---
 title: network-policy-label-model
 type: roadmap
-permalink: docs/roadmap/network-policy-label-model
+permalink: docs/progress/network-policy-label-model
 topic: Label-readable Cilium network policy model - grant-only labels, service labels
   for in-cluster peers, default-deny where it is proportionate
-status: in-progress
+status: done
 priority: high
 scope: Make a pod's labels state what it may reach and who may reach it. Quick wins
   first (comment hygiene, a read-only policy matrix, three targeted closures), then
@@ -31,6 +31,8 @@ options:
   default-deny in app namespaces + targeted platform closures (chosen)
 ---
 
+> Originally at `docs/roadmap/network-policy-label-model`. Moved to `docs/progress/` upon completion (2026-12-29) per the project's "Fully implemented roadmap items -> progress/" convention.
+
 # network-policy-label-model
 
 Supersedes `network-policy-label-vocabulary` (note deleted 2026-12-27, kept in git history) and [[egress-fqdn-allowlisting]] (both dropped 2026-12-23). Their reusable parts - the to-*/from-* vocabulary, the evidence method, the break-glass procedure, the canary wave, the FQDN classification axis and Wave 1 - are folded in below.
@@ -38,7 +40,7 @@ Supersedes `network-policy-label-vocabulary` (note deleted 2026-12-27, kept in g
 ## Metadata (observation-form, schema validation)
 
 - [topic] Label-readable Cilium network policy model
-- [status] in-progress - Phase 1 started 2026-12-27 (direct to main, one commit per change, as exposed-app-egress-containment)
+- [status] done 2026-12-29 - Phases 0-7 live, all acceptance criteria met, AD-029 active; Phase 8 split out as [[fqdn-narrowing-credential-holders]] (was: in-progress since Phase 1, 2026-12-27)
 - [priority] high
 - [created] 2026-12-23
 - [effort] L - Phase 1 is one session; the service-label phase is one commit per service
@@ -197,21 +199,17 @@ R3 - targeted closures:
 
 ### Phase 8 - FQDN narrowing for credential holders (optional, low priority)
 
-- [method] Classify by who owns the destination list: image/git-owned -> convert; UI-owned (indexers, subtitle providers, notification agents, recipe URLs) -> keep open, converting installs a silent-breakage trap; DNS-blind (raw IPs, resolver bypassing the L7 proxy) -> structurally impossible.
-- [scope] Convert only: the backup plane (kopia UI, KopiaMaintenance, ReplicationSource/Destination movers via moverPodLabels) with a shared to-s3 label; alertmanager (api.pushover.net, hc-ping.com); recyclarr (github.com, raw.githubusercontent.com; radarr/sonarr via service labels); crosswatch (only the providers actually enabled).
-- [decision-open] to-s3 names the OVH endpoint in git while 1Password owns it for the movers; backrest already names it. A region change then breaks backups until the CCNP follows - write the coupling into the file comment.
-- [exception] Stay open, one-line reason next to the label: qbittorrent (DNS-blind peers), isponsorblocktv (DoH sidecar), prowlarr (UI-owned indexer concentrator - keeping it open is what lets sonarr/radarr reach trackers only through it), jellyfin (UI-owned plugins), mealie (scraping arbitrary URLs is the feature), speedtest-exporter (dynamic server pool), bazarr and wallos (UI-owned).
-- [rule] Per-app work unit: the label change and its CNP in one commit; rollback is reverting that commit.
+- [moved] 2026-12-29 (owner) Split out as its own roadmap item [[fqdn-narrowing-credential-holders]], with no dependency; the method, scope, exceptions and open decision moved there unchanged.
 
 ## Checkpoint
 
-- **Phase**: 7 (of Phases 0-8) - done, live 2026-12-29 18:26; AD-029 active. Phase 8 is independent and optional.
-- **State**: repo and cluster on the AD-029 model end to end: grant-only labels, ingress default-deny in 12 namespaces, port-pinned node labels (to-apiserver 6443, to-kubelet, to-talos-api, to-node-dns, to-hubble), netpol-guard I1/I2/S1-S5/G0-G3/N1.
-- **Commits**: 4a 7df494b09; 4b 98e502dd9, f5ccb6548, 037af5f22, a13d9899d; 4d 2c894e887; 4c 70dea0354; 4e 0067197e8, 8ed1c7b06, bfe8ad073, ab6517e2b, c8fb9f7a4; alert fixes 6eaff0cd3, 99e1a1be3; Phase 5 prep 5f06cbb72; flip a736f5430; Phase 6 c5ba6cbda, 075233614, df4e1ab03, 1ec80d3a3, 26e14d8a2, 247fb191e, 5def36f59; Phase 7 dd751de80, b933f3a68, 1a1bb2630, 755e57135, 13f7c5d47, 4033e1a25, 65c437a6f, 85f041730 - all pushed to main; docs: 3f60870a4, c663c1a4a, 6f339cefd, ff7f1d2fd, d63bb25d4, b59e089dd, d3484a3fc, cf93bfc74, fd21f8dc2, ac9264ff4, 3de6f59bf, 3e7c90199, 763cba988, 47b8300ba, 6844018f5 + the Phase 7e live docs commit
-- **Tests**: green - netpol-guard tests 72/72, L1 + L2 + N1 on the full render, promtool suite; captures p7a, p7c, p7d, p7e clean beyond the known classes; matrix 66/66 default-deny; Alertmanager: only Watchdog
-- **Next-Claude**: on the owner's go: move this note to docs/progress/network-policy-label-model (project convention for finished roadmap items; a rename, so ask), delete tmp/netpol-phase4 and tmp/netpol-phase5 (ask). The tuppr upgrade Jobs' to-talos-api path is first exercised by the next TalosUpgrade - watch it.
-- **Next-Human**: go for moving the roadmap note to docs/progress and the tmp cleanup
-- **Open questions**: subsyncarr arr calls stay denied; calibre-web-automated GitHub version check stays denied; hubble-live-capture stream drop and truncated JSON lines; Renovate PRs failed on the codeberg.org outage not re-run; stale crowdsec machine entries
+- **Phase**: done - Phases 0-7 live 2026-12-29, AD-029 active; Phase 8 split out as [[fqdn-narrowing-credential-holders]].
+- **State**: closed; no further work under this note.
+- **Commits**: see the Session entries; the last code commit is 15cbb31ad, all pushed to main.
+- **Tests**: green - netpol-guard 72/72, L1 + L2 + N1 on the full render, promtool suite; captures clean; matrix 66/66 default-deny.
+- **Next-Claude**: none.
+- **Next-Human**: none.
+- **Open questions**: left as they are by the owner (Session "Close").
 - **Maestro**: n/a
 
 ## Execution
@@ -498,6 +496,12 @@ R3 - targeted closures:
 - [verified] AC1: no policy file holds a 192.168.1.x literal (the rendered IPs come from ${ROUTER_IP}/${NAS_IP}); one namespace key form (57 x k8s:io.kubernetes.pod.namespace in the render); no policy comment block longer than 3 lines; no comment claims a baseline or names a removed label.
 - [status] AC1 met (above), AC2 met (show-cnp-matrix, Phase 1), AC3 met (Phase 1 R3 live), AC4 and AC9 met (netpol-guard S1-S5 and G0-G3 green on the full render), AC5 met (Phase 5, BPF map), AC6 met (Phase 6, 66/66 default-deny), AC7 met (compressed, Phase 5), AC8 met (Phase 7e), AC10 met (Phase 5 attribution check before the flip), AC11 met (AD-029 active, legend written).
 - [open] Phase 8 (FQDN narrowing for credential holders) is optional and not started. Small items: confirm the hubble-ui -> hubble-relay path once in the UI (Phase 1 note); the tuppr upgrade Jobs' to-talos-api path is first used by the next TalosUpgrade.
+
+### Session 2026-12-29 - Close
+
+- [verified] (owner) The hubble-ui -> hubble-relay path works in the UI (the Phase 1 note is closed).
+- [decision] (owner) The tuppr upgrade Jobs' to-talos-api path, subsyncarr, calibre-web-automated GitHub check, hubble capture truncation, Renovate codeberg re-runs and stale crowdsec machines are left as they are.
+- [decision] (owner) Phase 8 becomes its own roadmap item [[fqdn-narrowing-credential-holders]] with no dependency; this roadmap closes as done and moves to docs/progress; tmp/netpol-phase4 and tmp/netpol-phase5 deleted.
 
 ## Break-glass (Phases 1 R3, 5, 6)
 
