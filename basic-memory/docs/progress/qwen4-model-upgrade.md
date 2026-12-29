@@ -1,10 +1,10 @@
 ---
 title: qwen4-model-upgrade
 type: roadmap
-permalink: docs/roadmap/qwen4-model-upgrade
+permalink: docs/progress/qwen4-model-upgrade
 topic: Measured upgrade of the local chat model from Qwen3.6-35B-A3B to Qwen4-35B-A3B
   on the CPU-only llama-cpp server, with a rollback path at every step
-status: proposed
+status: dropped
 priority: medium
 scope: Replace Qwen3.6-35B-A3B UD-Q4_K_XL with Qwen4-35B-A3B UD-Q4_K_XL in ai/llama-cpp
   only if a same-node, same-build bake-off shows no regression in speed, tool calling,
@@ -32,12 +32,13 @@ options:
 
 # qwen4-model-upgrade
 
-Successor evaluation for the chat model chosen in [[local-ai-stack]] (bake-off 2026-10-12). Planning research 2026-12-29; nothing implemented yet.
+Successor evaluation for the chat model chosen in [[local-ai-stack]] (bake-off 2026-10-12). Planning research 2026-12-29. **Dropped 2026-12-29 by owner decision** - Qwen3.6 stays the served model; see Closure.
 
 ## Metadata (observation-form, schema validation)
 
 - [topic] Measured upgrade Qwen3.6-35B-A3B -> Qwen4-35B-A3B on ai/llama-cpp
-- [status] proposed - plan written 2026-12-29, awaiting owner acceptance and the open questions below
+- [status] dropped 2026-12-29 - owner decision, back to Qwen3.6-35B-A3B as before
+- [closed] 2026-12-29
 - [priority] medium - the backend is near-idle today, the value is in the quality of the paperless/sure/chat tasks
 - [created] 2026-12-29
 - [effort] M - three small commits, two bake-off runs (~30-40 min each), one real-data validation (~20 min), one ~10 min model download
@@ -161,6 +162,15 @@ Each phase lists its acceptance criteria with a concrete observable. Phases 1, 2
 - [question] Q1 - commits direct to main (as recent work) or via branch + PR?
 - [question] Q2 - approve re-running the read-only paperless/sure real-data exports for Phase 3 (data passes through the laptop memory as in October)?
 - [question] Q3 - ratify the decision rule thresholds (15% speed tolerance, quality equal or better, IQ4_XS only on demand)?
+
+## Closure (2026-12-29)
+
+- [decision] Dropped by the owner; Qwen3.6-35B-A3B UD-Q4_K_XL (alias qwen3.6-35b-a3b) stays the served chat model
+- [observation] Executed before the drop: Phase 1 download (d85084b45), Phase 2 switch to Qwen4 (6aa3fe5fb), a Gemma 4 re-measure (ec8ca4f15, 5dbd23fd0), a targeted Qwen4 re-run (a6b52af9a) and a Q8_0 engram download for a --ple check (680c926c4)
+- [gap] The bake-off measurements were not recorded in this note
+- [observation] Reverted in two commits, following the rollback order of this plan: 71c4d672e switches back to Qwen3.6 with memory 26/32Gi and sure OPENAI_MODEL qwen3.6-35b-a3b (Helm upgrade, the Qwen3.6 file was still verified on the PVC); 713c01389 removes the candidate lines from models.conf (ConfigMap-only, the downloader prunes ~75 GB)
+- [observation] Kept on purpose: the downloader basename/flat-storage change and the *.gguf_file prune glob from d85084b45/680c926c4 - generic, and needed to prune the engram table
+- [follow-up] The idle mmap reclaim item under Out of scope is still open and independent of the model choice
 
 ## Related
 
