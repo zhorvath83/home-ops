@@ -97,3 +97,7 @@ spec:
         effect: NoSchedule
     podLabels:
       egress.home.arpa/to-apiserver: "true"
+    rollingUpdate:
+      # Single replica: surge first, or the old pod stops before the new one is ready and cluster DNS drops out.
+      maxUnavailable: 0
+      maxSurge: 1
