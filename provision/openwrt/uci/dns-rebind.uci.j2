@@ -1,0 +1,5 @@
+{# DNS rebinding defense: dnsmasq drops private upstream answers, uhttpd rejects RFC1918 clients on the public WAN address (this also keeps masqueraded pods off LuCI). #}
+set dhcp.@dnsmasq[0].rebind_protection='1'
+set dhcp.@dnsmasq[0].rebind_localhost='1'
+set uhttpd.main.rfc1918_filter='1'
+{# The rebind_domain allowance for PUBLIC_DOMAIN stays router-held: uci batch cannot converge a list idempotently. #}
