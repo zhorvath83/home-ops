@@ -20,6 +20,7 @@ spec:
       ingress.home.arpa/allow-prometheus: "true"
       ingress.home.arpa/from-prometheus: "true"
       egress.home.arpa/custom-egress: "true"
+      egress.home.arpa/to-apiserver: "true"
       egress.home.arpa/to-grafana: "true"
     # Chart default podSecurityContext is empty {}; add pod-level seccomp. Container secctx
     # (drop ALL / APE false / roRoot true / runAsNonRoot) stays at chart defaults.

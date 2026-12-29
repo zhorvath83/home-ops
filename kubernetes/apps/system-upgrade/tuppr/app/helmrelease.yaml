@@ -19,6 +19,7 @@ spec:
     # AD-023 V5: custom-egress opt-out (per-app ciliumnetworkpolicy.yaml is the sole egress source); prometheus scrape via the CCNP + webhook/probe ingress in the CNP.
     podLabels:
       egress.home.arpa/custom-egress: "true"
+      egress.home.arpa/to-apiserver: "true"
       ingress.home.arpa/allow-prometheus: "true"
       ingress.home.arpa/from-prometheus: "true"
     monitoring:

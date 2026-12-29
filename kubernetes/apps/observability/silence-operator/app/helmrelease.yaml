@@ -34,3 +34,4 @@ spec:
                   metadata:
                     labels:
                       egress.home.arpa/to-alertmanager: "true"
+                      egress.home.arpa/to-apiserver: "true"
