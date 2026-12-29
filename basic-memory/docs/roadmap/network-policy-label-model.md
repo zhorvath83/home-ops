@@ -492,6 +492,13 @@ R3 - targeted closures:
 - [done] AD-029 -> active (AC11). AC8 holds in full: no AD-023 label or CCNP name in the repo outside basic-memory/ and tmp/, and no app CNP with a kube-apiserver (or any node) entity.
 - [status] Phase 7 done. Left: move this roadmap to docs/progress (asks first), tmp cleanup (asks first); Phase 8 is independent and optional.
 
+### Session 2026-12-29 - Acceptance review
+
+- [done] 15cbb31ad: six comments still named the removed in-cluster baseline (envoy-external/-internal and prometheus CNPs, cloudnative-pg, dragonfly-operator, dragonfly); they now name the granting label. Comment-only.
+- [verified] AC1: no policy file holds a 192.168.1.x literal (the rendered IPs come from ${ROUTER_IP}/${NAS_IP}); one namespace key form (57 x k8s:io.kubernetes.pod.namespace in the render); no policy comment block longer than 3 lines; no comment claims a baseline or names a removed label.
+- [status] AC1 met (above), AC2 met (show-cnp-matrix, Phase 1), AC3 met (Phase 1 R3 live), AC4 and AC9 met (netpol-guard S1-S5 and G0-G3 green on the full render), AC5 met (Phase 5, BPF map), AC6 met (Phase 6, 66/66 default-deny), AC7 met (compressed, Phase 5), AC8 met (Phase 7e), AC10 met (Phase 5 attribution check before the flip), AC11 met (AD-029 active, legend written).
+- [open] Phase 8 (FQDN narrowing for credential holders) is optional and not started. Small items: confirm the hubble-ui -> hubble-relay path once in the UI (Phase 1 note); the tuppr upgrade Jobs' to-talos-api path is first used by the next TalosUpgrade.
+
 ## Break-glass (Phases 1 R3, 5, 6)
 
 - [rule] A GitOps revert is not enough when a change breaks Flux (kustomize/helm-controller -> source-controller :9090), coredns or admission: nothing reconciles the revert.
