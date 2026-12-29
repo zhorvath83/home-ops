@@ -205,13 +205,13 @@ R3 - targeted closures:
 
 ## Checkpoint
 
-- **Phase**: 7 (of Phases 0-8) - steps a-d done and live; e done in the repo, its live part waits for the node. Phase 6 done incl. the revised D2.
-- **State**: node down since ~16:40 (nvme1 /var lost). origin/main ends at 4033e1a25 (node labels, additive, not yet applied); local main is ahead with 65c437a6f (to-apiserver pinned to 6443, N1) and 85f041730 (guides) plus the docs commit - do not push them before step 1 is verified live.
-- **Commits**: 4a 7df494b09; 4b 98e502dd9, f5ccb6548, 037af5f22, a13d9899d; 4d 2c894e887; 4c 70dea0354; 4e 0067197e8, 8ed1c7b06, bfe8ad073, ab6517e2b, c8fb9f7a4; alert fixes 6eaff0cd3, 99e1a1be3; Phase 5 prep 5f06cbb72; flip a736f5430; Phase 6 c5ba6cbda, 075233614, df4e1ab03, 1ec80d3a3, 26e14d8a2, 247fb191e, 5def36f59; Phase 7 dd751de80, b933f3a68, 1a1bb2630, 755e57135, 13f7c5d47, 4033e1a25 pushed; 65c437a6f, 85f041730 local; docs: 3f60870a4, c663c1a4a, 6f339cefd, ff7f1d2fd, d63bb25d4, b59e089dd, d3484a3fc, cf93bfc74, fd21f8dc2, ac9264ff4, 3de6f59bf, 3e7c90199, 763cba988, 47b8300ba (pushed) + this docs commit (local)
-- **Tests**: green - netpol-guard tests 72/72 with the new cases seen failing first; L1 + L2 + N1 green on the full render of 65c437a6f; 7d live checks and capture p7d clean.
-- **Next-Claude**: after the node is back and stable: (1) check 4033e1a25 live - the 4 CCNPs exist, the 5 workloads carry the labels and are Ready (coredns surge-first), kubectl top works, cluster DNS resolves a public name, the hubble capture works, a capture shows coredns :53, hubble-relay :4244 and metrics-server :10250 allowed by to-node-dns / to-hubble / to-kubelet; (2) push 65c437a6f + 85f041730 + the docs commit, capture during the rollout, then check: no drops beyond the known classes, BPF policy map of a to-apiserver pod has identity 1 only on 6443, tuppr and ESO webhooks pass a server dry-run, 0 down targets, routes; break-glass if DNS fails: restore the to-apiserver CCNP without toPorts by hand (kubectl apply), Flux cannot fetch while DNS is down; (3) AD-029 -> active, AC11, roadmap -> docs/progress.
-- **Next-Human**: say when the node is back; then go for pushing step 2
-- **Open questions**: tuppr upgrade Jobs' to-talos-api path is untested until the next TalosUpgrade; subsyncarr arr calls stay denied; calibre-web-automated GitHub version check stays denied; tmp/netpol-phase4 + netpol-phase5 cleanup (ask first); hubble-live-capture stream drop and truncated JSON lines; Renovate PRs failed on the codeberg.org outage not re-run; stale crowdsec machine entries
+- **Phase**: 7 (of Phases 0-8) - done, live 2026-12-29 18:26; AD-029 active. Phase 8 is independent and optional.
+- **State**: repo and cluster on the AD-029 model end to end: grant-only labels, ingress default-deny in 12 namespaces, port-pinned node labels (to-apiserver 6443, to-kubelet, to-talos-api, to-node-dns, to-hubble), netpol-guard I1/I2/S1-S5/G0-G3/N1.
+- **Commits**: 4a 7df494b09; 4b 98e502dd9, f5ccb6548, 037af5f22, a13d9899d; 4d 2c894e887; 4c 70dea0354; 4e 0067197e8, 8ed1c7b06, bfe8ad073, ab6517e2b, c8fb9f7a4; alert fixes 6eaff0cd3, 99e1a1be3; Phase 5 prep 5f06cbb72; flip a736f5430; Phase 6 c5ba6cbda, 075233614, df4e1ab03, 1ec80d3a3, 26e14d8a2, 247fb191e, 5def36f59; Phase 7 dd751de80, b933f3a68, 1a1bb2630, 755e57135, 13f7c5d47, 4033e1a25, 65c437a6f, 85f041730 - all pushed to main; docs: 3f60870a4, c663c1a4a, 6f339cefd, ff7f1d2fd, d63bb25d4, b59e089dd, d3484a3fc, cf93bfc74, fd21f8dc2, ac9264ff4, 3de6f59bf, 3e7c90199, 763cba988, 47b8300ba, 6844018f5 + the Phase 7e live docs commit
+- **Tests**: green - netpol-guard tests 72/72, L1 + L2 + N1 on the full render, promtool suite; captures p7a, p7c, p7d, p7e clean beyond the known classes; matrix 66/66 default-deny; Alertmanager: only Watchdog
+- **Next-Claude**: on the owner's go: move this note to docs/progress/network-policy-label-model (project convention for finished roadmap items; a rename, so ask), delete tmp/netpol-phase4 and tmp/netpol-phase5 (ask). The tuppr upgrade Jobs' to-talos-api path is first exercised by the next TalosUpgrade - watch it.
+- **Next-Human**: go for moving the roadmap note to docs/progress and the tmp cleanup
+- **Open questions**: subsyncarr arr calls stay denied; calibre-web-automated GitHub version check stays denied; hubble-live-capture stream drop and truncated JSON lines; Renovate PRs failed on the codeberg.org outage not re-run; stale crowdsec machine entries
 - **Maestro**: n/a
 
 ## Execution
@@ -481,6 +481,16 @@ R3 - targeted closures:
 - [done] 85f041730 (LOCAL): topology.md, app-scaffolding.md, security/CLAUDE.md in AD-029 terms; show-cnp-matrix shortname drops the dead allow-/ingress-from- prefixes. Repo grep for the AD-023 label and CCNP names outside basic-memory/ and tmp/: none (AC8 first half).
 - [done] BM: docs/areas/networking label legend (one table, global facts, HubblePolicyDeny triage) + component lines; k8s-workloads drift line + update; observability speedtest line + update; AD-029 decision on the node split. There is no separate HubblePolicyDeny runbook note; the triage line in the legend serves.
 - [incident] About 16:40 the node lost its nvme1 (/var XFS shut down; containerd, etcd, kubelet down) - a hardware event, owner investigating read-only. Unrelated to the policy work: 7d was live and green 16:20-16:30, 4033e1a25 never reached the cluster. Owner: leave 4033e1a25 up, Flux applies it on recovery.
+
+### Session 2026-12-29 - Phase 7 step e live
+
+- [verified] Node back 18:20 (Flux at 4033e1a2, every Kustomization/HelmRelease Ready, all pods Running). Step 1 live: the 4 CCNPs Valid, the labels on coredns/hubble-relay/metrics-server/tuppr, kubectl top and the metrics APIService work, a public name resolves, hubble-relay 1/1 nodes. The Cilium realized policy of each endpoint showed 53 <- to-node-dns, 4244 <- to-hubble, 10250 <- to-kubelet, 50000 <- to-talos-api, next to the 0/ANY entry of the unpinned to-apiserver.
+- [done] 65c437a6f, 85f041730, 6844018f5 pushed 18:25 (owner go).
+- [verified] Step 2 live by 18:26: to-apiserver and unlabelable-to-apiserver allow only 6443; no CNP egress names a node entity; the realized policy of external-dns, homepage, external-secrets and grafana-operator holds identity 1 only on 6443/TCP <- to-apiserver, the four exceptions keep their own port; tuppr TalosUpgrade/KubernetesUpgrade and an ExternalSecret pass a server dry-run; ExternalSecrets 87/87, HPA 11/11, every APIService Available, 0 down targets, no policy drop beyond the towonel class, only Watchdog. Capture p7e (18:25-18:35): no drop beyond the known classes; pod -> node flows only 6443, 53, 4244, 10250 and prometheus's to-cluster scrape ports, all FORWARDED.
+- [observation] One kubectl call timed out against the apiserver at 18:25:59, right after the node recovery; every later call was fine. The apiserver is hostNetwork, outside pod policy.
+- [observation] Route checks from the owner's Mac showed transient 000s: the Mac is on a mobile network (tailnet resolver), k8s-gateway answered every query; a retry gave every host its usual code.
+- [done] AD-029 -> active (AC11). AC8 holds in full: no AD-023 label or CCNP name in the repo outside basic-memory/ and tmp/, and no app CNP with a kube-apiserver (or any node) entity.
+- [status] Phase 7 done. Left: move this roadmap to docs/progress (asks first), tmp cleanup (asks first); Phase 8 is independent and optional.
 
 ## Break-glass (Phases 1 R3, 5, 6)
 

@@ -655,4 +655,4 @@ Service-label legend (repo, 2026-12-29):
 
 - [change] Ingress default-deny covers twelve namespaces (D2 revised); the AD-023 labels and CCNPs are gone (allow-dns-egress renamed dns-egress); the explicit host/kube-apiserver probe rules were dropped (host-to-pod needs none).
 - [change] The node identity was split by service: to-apiserver is pinned to 6443, and to-kubelet, to-talos-api, to-node-dns and to-hubble each grant one node port. Before this, to-apiserver opened every node port to 29 pods; every capture since Phase 5 showed only 6443 in use apart from these four.
-- [observation] [verify-status] The label legend above is repo state. The node-label split (4033e1a25 pushed, 65c437a6f local) was not yet live when this was written: the node lost its /var NVMe at about 16:40, so the live check waits for the recovery. verified_at not bumped.
+- [observation] [verify-status] The label legend above is repo state and live since 2026-12-29 18:26 (node-label split verified through the Cilium realized policy and capture p7e; roadmap Session "Phase 7 step e live"). verified_at not bumped: only the network-policy claims were verified.

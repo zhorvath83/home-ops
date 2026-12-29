@@ -5,7 +5,7 @@ permalink: docs/decisions/AD-029-network-policy-label-model
 decision_id: AD-029
 topic: Network policy label model - grant-only to-*/from-* vocabulary, service labels,
   egress flip, ingress default-deny scope
-status: proposed
+status: active
 decided_at: '2026-12-27'
 decision: Every network policy label is a grant that reads as the truth on the pod
   - generic to-*/from-* labels with open/listed values, a to-<app> service label plus
@@ -30,7 +30,7 @@ related_areas:
 ## Metadata (observation-form, schema validation)
 
 - [decision_id] AD-029
-- [status] proposed - becomes active when Phase 7 of [[network-policy-label-model]] lands
+- [status] active - since 2026-12-29, when Phase 7 of [[network-policy-label-model]] landed live (was: proposed until then)
 - [decided_at] 2026-12-27
 - [topic] Network policy label vocabulary, service labels, egress flip and ingress default-deny scope
 
