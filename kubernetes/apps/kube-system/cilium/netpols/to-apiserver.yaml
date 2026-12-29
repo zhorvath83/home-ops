@@ -1,0 +1,15 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
+# Egress to the kube-apiserver identity, which on the single node also carries Talos apid,
+# for pods labelled egress.home.arpa/to-apiserver (AD-029).
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: to-apiserver
+spec:
+  endpointSelector:
+    matchLabels:
+      egress.home.arpa/to-apiserver: "true"
+  egress:
+    - toEntities:
+        - kube-apiserver

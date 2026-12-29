@@ -1,0 +1,18 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
+# Coarse in-cluster egress (every pod, the node, the kube-apiserver) for pods labelled egress.home.arpa/to-cluster (AD-029).
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: to-cluster
+spec:
+  endpointSelector:
+    matchLabels:
+      egress.home.arpa/to-cluster: "true"
+  egress:
+    - toEndpoints:
+        - {}
+    - toEntities:
+        - cluster
+    - toEntities:
+        - kube-apiserver
