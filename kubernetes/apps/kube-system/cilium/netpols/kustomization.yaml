@@ -6,9 +6,7 @@ resources:
   - ./allow-dns-egress.yaml
   - ./allow-gateways-egress.yaml
   - ./allow-world-egress.yaml
-  - ./cert-manager-to-internet.yaml
-  - ./flux-system-to-cluster.yaml
-  - ./flux-system-to-internet.yaml
+  - ./flux-system-egress.yaml
   - ./from-gateway-external.yaml
   - ./from-gateway-internal.yaml
   - ./from-prometheus.yaml

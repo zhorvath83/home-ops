@@ -46,6 +46,7 @@ spec:
         enabled: true
     podLabels:
       egress.home.arpa/to-apiserver: "true"
+      egress.home.arpa/to-internet: open
     startupapicheck:
       podLabels:
         egress.home.arpa/to-apiserver: "true"

@@ -1,11 +1,11 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
-# Namespace grant (AD-029 D3): every flux-system pod reaches the public internet, LAN and CGNAT excluded.
-# Its vendored controllers carry no pod labels; same grant as allow-world-egress until Phase 7.
+# Namespace grant (AD-029 D3): flux-system pods keep internet and coarse in-cluster egress, unlabelled.
+# A wrong per-controller grant would stop Flux from reconciling its own revert.
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:
-  name: flux-system-to-internet
+  name: flux-system-egress
 spec:
   endpointSelector:
     matchLabels:
@@ -18,3 +18,8 @@ spec:
             - 172.16.0.0/12
             - 192.168.0.0/16
             - 100.64.0.0/10
+    - toEndpoints:
+        - {}
+    - toEntities:
+        - cluster
+        - kube-apiserver
