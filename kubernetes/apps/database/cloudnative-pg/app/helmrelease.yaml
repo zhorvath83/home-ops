@@ -20,3 +20,5 @@ spec:
         memory: 100Mi
       limits:
         memory: 512Mi
+    podLabels:
+      egress.home.arpa/to-apiserver: "true"

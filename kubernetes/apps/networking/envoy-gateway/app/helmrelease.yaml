@@ -39,3 +39,11 @@ spec:
             memory: 192Mi
           limits:
             memory: 1024Mi
+      pod:
+        labels:
+          egress.home.arpa/to-apiserver: "true"
+    certgen:
+      job:
+        pod:
+          labels:
+            egress.home.arpa/to-apiserver: "true"

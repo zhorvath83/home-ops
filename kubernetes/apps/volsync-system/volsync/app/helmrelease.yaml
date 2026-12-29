@@ -35,6 +35,8 @@ spec:
         memory: 140Mi
       limits:
         memory: 1024Mi
+    podLabels:
+      egress.home.arpa/to-apiserver: "true"
   # P1.8: chart ServiceMonitor is hardcoded (no metricRelabelings hook), so patch
   # via postRenderers. Full endpoint included for CRD list-merge safety — kustomize
   # merges by port: https, preserving interval/tlsConfig while adding metricRelabelings.

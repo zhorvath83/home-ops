@@ -17,3 +17,20 @@ spec:
       privileged: true
       healthMonitoring:
         enabled: false
+  # The chart has no pod-labels value.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: DaemonSet
+              name: intel-gpu-resource-driver-kubelet-plugin
+            patch: |-
+              apiVersion: apps/v1
+              kind: DaemonSet
+              metadata:
+                name: intel-gpu-resource-driver-kubelet-plugin
+              spec:
+                template:
+                  metadata:
+                    labels:
+                      egress.home.arpa/to-apiserver: "true"

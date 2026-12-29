@@ -42,6 +42,8 @@ spec:
       relay:
         enabled: true
         rollOutPods: true
+        podLabels:
+          egress.home.arpa/to-apiserver: "true"
       ui:
         enabled: true
         rollOutPods: true
@@ -51,6 +53,7 @@ spec:
         podLabels:
           ingress.home.arpa/allow-gateway-internal: "true"
           ingress.home.arpa/from-gateway-internal: "true"
+          egress.home.arpa/to-apiserver: "true"
       metrics:
         enabled:
           - dns:labelsContext=source_namespace,source_pod,source_workload

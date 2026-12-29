@@ -21,3 +21,5 @@ spec:
         issuerRef:
           name: k8tz-webhook-issuer
           kind: Issuer
+    labels:
+      egress.home.arpa/to-apiserver: "true"

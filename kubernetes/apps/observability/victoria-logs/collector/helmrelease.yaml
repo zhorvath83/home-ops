@@ -16,6 +16,7 @@ spec:
       ingress.home.arpa/allow-prometheus: "true"
       ingress.home.arpa/from-prometheus: "true"
       egress.home.arpa/to-victoria-logs: "true"
+      egress.home.arpa/to-apiserver: "true"
     global:
       image:
         registry: quay.io

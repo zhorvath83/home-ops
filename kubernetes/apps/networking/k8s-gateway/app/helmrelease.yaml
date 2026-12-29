@@ -39,3 +39,5 @@ spec:
         memory: 24Mi
       limits:
         memory: 128Mi
+    customLabels:
+      egress.home.arpa/to-apiserver: "true"

@@ -421,6 +421,8 @@ spec:
                 - __name__
               regex: "kube_replicaset_(status|spec|metadata|created).*"
               action: drop
+      podLabels:
+        egress.home.arpa/to-apiserver: "true"
     # ============================================================================
     # Node Exporter
     # ============================================================================
@@ -500,6 +502,8 @@ spec:
               - __name__
             regex: "go_sched_.*_bucket"
             action: drop
+      podLabels:
+        egress.home.arpa/to-apiserver: "true"
     # ============================================================================
     # Prometheus
     # ============================================================================
@@ -540,6 +544,7 @@ spec:
           labels:
             ingress.home.arpa/from-consumers: "true"
             egress.home.arpa/to-lan: listed
+            egress.home.arpa/to-cluster: "true"
         # Image declares no USER; 64535 is the upstream-documented operator context
         securityContext:
           runAsNonRoot: true

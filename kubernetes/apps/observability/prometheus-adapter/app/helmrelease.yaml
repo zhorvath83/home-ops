@@ -34,6 +34,7 @@ spec:
           metricsQuery: max_over_time(<<.Series>>{<<.LabelMatchers>>}[2m])
     podLabels:
       egress.home.arpa/to-prometheus: "true"
+      egress.home.arpa/to-apiserver: "true"
     resources:
       requests:
         cpu: 10m
