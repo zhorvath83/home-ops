@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
-# Ingress default-deny in the app namespaces (AD-029 D1): a pod there gets only the ingress its labels grant.
-# Platform namespaces stay outside (D2); the list grows one wave at a time.
+# Ingress default-deny (AD-029 D1/D2): a pod in a listed namespace gets only the ingress its labels grant.
+# kube-system, flux-system and networking stay outside: a break there blocks the recovery path.
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:
@@ -13,9 +13,13 @@ spec:
         operator: In
         values:
           - ai
+          - crowdsec
+          - database
           - downloads
+          - external-secrets
           - media
           - security
           - selfhosted
+          - system-upgrade
   ingress:
     - {}
