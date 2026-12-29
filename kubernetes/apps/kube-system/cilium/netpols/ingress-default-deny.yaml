@@ -13,13 +13,16 @@ spec:
         operator: In
         values:
           - ai
+          - cert-manager
           - crowdsec
           - database
           - downloads
           - external-secrets
           - media
+          - observability
           - security
           - selfhosted
           - system-upgrade
+          - volsync-system
   ingress:
     - {}
