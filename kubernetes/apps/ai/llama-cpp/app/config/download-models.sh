@@ -6,7 +6,7 @@ set -eu
 
 # Prune GGUFs no longer listed, so the PVC holds only the current candidates.
 listed="$(awk '!/^#/ && NF { n = split($3, p, "/"); print p[n] }' /config/models.conf)"
-for path in /models/*.gguf; do
+for path in /models/*.gguf /models/*.gguf_file; do
   [ -e "${path}" ] || continue
   name="$(basename "${path}")"
   if ! echo "${listed}" | grep -qxF "${name}"; then
