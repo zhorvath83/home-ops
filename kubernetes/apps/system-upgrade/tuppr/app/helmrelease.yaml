@@ -23,6 +23,10 @@ spec:
       egress.home.arpa/to-apiserver: "true"
       ingress.home.arpa/allow-prometheus: "true"
       ingress.home.arpa/from-prometheus: "true"
+    controller:
+      # The upgrade Job pods reach Talos apid and the kube-apiserver (AD-029 to-apiserver).
+      jobPodLabels:
+        egress.home.arpa/to-apiserver: "true"
     monitoring:
       serviceMonitor:
         enabled: true
