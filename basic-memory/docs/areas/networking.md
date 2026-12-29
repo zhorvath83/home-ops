@@ -95,13 +95,44 @@ come from the `cluster-settings` ConfigMap (`kubernetes/components/common/vars/c
 - [component] HTTPRoute/https-redirect — shared HTTP→HTTPS 301, attached to both Gateways at sectionName=http (gateway-policies.yaml:402+)
 - [component] ValidatingAdmissionPolicy (native CEL) — idm.${PUBLIC_DOMAIN} reserved for the security namespace, no wildcard route hostnames, routes outside security may only attach to the two known gateways, and a route-level SecurityPolicy must set `mergeType: StrategicMerge` (validatingadmissionpolicy.yaml)
 - [component] geoipupdate — Flux stage `envoy-gateway-geoip` (envoy-gateway-config depends on it); daily update into PVC `geoip` (64Mi); ExternalSecret from 1Password `maxmind` (envoy-gateway/geoip/)
-- [component] CiliumNetworkPolicy/envoy-external — ingress only from the towonel-agent pod (10080/10443 TCP, the PROXY v2 trust anchor), Prometheus 19001, host/remote-node 19003 probe (ciliumnetworkpolicy-external.yaml)
-- [component] CiliumNetworkPolicy/envoy-internal — data ports 10080/10443 TCP from RFC1918 fromCIDR + cluster/host/remote-node entities; Prometheus 19001; probe 19003 (ciliumnetworkpolicy-internal.yaml)
+- [component] CiliumNetworkPolicy/envoy-external — ingress only from the towonel-agent pod (10080/10443 TCP, the PROXY v2 trust anchor), Prometheus 19001; kubelet probes need no rule (host identity) (ciliumnetworkpolicy-external.yaml)
+- [component] CiliumNetworkPolicy/envoy-internal — data ports 10080/10443 TCP from RFC1918 fromCIDR + the cluster entity; Prometheus 19001 (ciliumnetworkpolicy-internal.yaml)
 - [component] external-dns v0.24.0 — Cloudflare provider, source `gateway-httproute` with `--gateway-name=envoy-external`, policy sync, domainFilter ${PUBLIC_DOMAIN}, TXT prefix `k8s.`; records are DNS-only (external-dns/app/helmrelease.yaml)
 - [component] k8s-gateway 1.7.0 — LAN split-DNS for ${PUBLIC_DOMAIN}, watches HTTPRoutes of GatewayClass envoy-internal, VIP ${K8S_GATEWAY_IP} (k8s-gateway/app/helmrelease.yaml)
 - [component] echo-server — OIDC-gated test target (gateway-oidc) used by the edge and auth checks (echo-server/app/)
 - [component] CiliumLoadBalancerIPPool/default (${LB_IP_POOL_START}–${LB_IP_POOL_STOP}) + CiliumL2AnnouncementPolicy (kube-system/cilium/config/)
-- [component] CiliumClusterwideNetworkPolicy baseline (AD-023) — 8 CCNPs in kube-system/cilium/netpols/ (allow-cluster-egress, allow-dns-egress, allow-gateways-egress, allow-world-egress, ingress-from-gateway-external, ingress-from-gateway-internal, ingress-from-prometheus, ingress-none) with the 7-label egress.home.arpa / ingress.home.arpa dictionary; per-app CNPs cover app-unique needs (details: Update 2026-07-11 and 2026-08-03)
+- [component] CiliumClusterwideNetworkPolicy baseline (AD-029) - the cluster-wide policies in kube-system/cilium/netpols/: dns-egress, ingress-default-deny, the from-gateway-external/-internal and from-prometheus ingress grants, the to-internet/to-gateways/to-cluster egress grants, the port-pinned node grants to-apiserver/to-kubelet/to-talos-api/to-node-dns/to-hubble, and the exceptions flux-system-egress and unlabelable-to-apiserver; per-app CNPs hold only app-unique lists. Legend: section "Label legend (AD-029)".
+
+## Label legend (AD-029)
+
+Every label is a grant: inside the default-deny scope a pod's labels are its whole network right. Repo state 2026-12-29 ([[AD-029-network-policy-label-model]]); Update sections before this date use the AD-023 names in the last column.
+
+| Label (`ingress.home.arpa/` or `egress.home.arpa/`) | Grants | Replaces (AD-023) |
+|---|---|---|
+| (none) | DNS through `dns-egress` (every pod), replies to allowed flows, host-to-pod traffic | allow-dns-egress |
+| from-gateway-external | envoy-external to the pod | allow-gateway-external |
+| from-gateway-internal | envoy-internal to the pod | allow-gateway-internal |
+| from-prometheus | the Prometheus scrape | allow-prometheus |
+| from-consumers | the `to-<app>` consumers on the callee's API ports (callee side of a service label) | per-app CNP rules |
+| from-lan: listed | marker: the pod's own CNP holds a LAN source list | - |
+| to-<app> | egress to that app's API ports (service label, legend in Update 2026-12-29 Phase 3) | per-app CNP rules |
+| to-internet: open | the public internet, LAN carved out | allow-world |
+| to-internet: listed | marker: the pod's own CNP holds an FQDN/public-CIDR list | custom-egress + list |
+| to-lan: listed | marker: the pod's own CNP holds a LAN destination list | - |
+| to-gateways | Envoy :10443, the OIDC hairpin by public hostname | allow-gateways |
+| to-cluster | every pod, the node (all ports) and the apiserver; envoy-external/-internal and prometheus only | the allow-cluster-egress baseline |
+| to-apiserver | node TCP 6443 | per-app kube-apiserver rules |
+| to-kubelet | node TCP 10250 (metrics-server) | to-apiserver (all node ports) |
+| to-talos-api | node TCP 50000 (tuppr controller and upgrade Jobs) | tuppr CNP |
+| to-node-dns | node UDP/TCP 53 (coredns upstream) | to-apiserver (all node ports) |
+| to-hubble | node TCP 4244 (hubble-relay) | to-apiserver (all node ports) |
+
+- [fact] Ingress default-deny (CCNP ingress-default-deny) covers ai, cert-manager, crowdsec, database, downloads, external-secrets, media, observability, security, selfhosted, system-upgrade, volsync-system. kube-system, flux-system and networking stay outside: a break there blocks the recovery path; there a pod's ingress is open unless a CNP selects it.
+- [fact] Egress is enforced for every non-hostNetwork pod (dns-egress selects all), so a pod reaches nothing beyond DNS that a label or its own CNP does not grant.
+- [fact] Host-to-pod traffic (kubelet probes, webhook calls, the apiserver service proxy) passes without a rule: the node is Cilium identity 1 (reserved:host + reserved:kube-apiserver) and AllowLocalhost is always.
+- [exception] flux-system-egress (namespace-wide, Flux pods cannot carry labels) and unlabelable-to-apiserver (one spec per pod that cannot carry a label, with its reason); explicit per-app rules listed in Update 2026-12-29 Phase 3.
+- [rule] Node access comes only from the node labels: netpol-guard N1 rejects a CiliumNetworkPolicy egress rule to host, kube-apiserver, remote-node, cluster or all. I1 keeps to-cluster, to-kubelet and to-talos-api off internet-exposed pods; I2, S1-S5 and G0-G3 as described in tools/netpol-guard.
+- [method] HubblePolicyDeny triage: under grant-only labels a legitimate drop is a missing grant. An egress drop means the source lacks a label (or its CNP a list entry), an ingress drop that the destination lacks one; `just k8s show-cnp-matrix <app>` shows the pod's grants. Fix it with the label, never with a broad rule; the flow log query in the alert description shows the ports.
 
 ## Claims (verified against repo)
 - [claim] "Public ingress is towonel: the agent forwards `*.${PUBLIC_DOMAIN}` to envoy-external:443 with proxy_protocol v2, and CiliumNetworkPolicy/envoy-external admits data ports only from the towonel-agent pod" (evidence: repo + live, ref: towonel-agent/app/helmrelease.yaml:16-19, ciliumnetworkpolicy-external.yaml; live Hubble DROP for a non-agent pod, verified: 2026-12-06)
@@ -619,3 +650,9 @@ Service-label legend (repo, 2026-12-29):
 - [exception] Kept as explicit per-app rules: CNPG operator -> postgres, dragonfly operator 9999, crowdsec agent/appsec -> lapi; flux notification-controller -> alertmanager; crowdsec-web-ui -> lapi/agent/appsec 6060.
 - [observation] The downloads namespace has no own CNP left; media keeps only calibre-web-automated. The AD-023 generic labels (allow-*, custom-egress, ingress-none) are unchanged until Phases 4-7.
 - [observation] [verify-status] verified_at deliberately NOT bumped; only the claims above were verified 2026-12-29 (repo grep + Session 2026-12-28 live captures).
+
+## Update - 2026-12-29: AD-029 complete in the repo (Phases 6-7)
+
+- [change] Ingress default-deny covers twelve namespaces (D2 revised); the AD-023 labels and CCNPs are gone (allow-dns-egress renamed dns-egress); the explicit host/kube-apiserver probe rules were dropped (host-to-pod needs none).
+- [change] The node identity was split by service: to-apiserver is pinned to 6443, and to-kubelet, to-talos-api, to-node-dns and to-hubble each grant one node port. Before this, to-apiserver opened every node port to 29 pods; every capture since Phase 5 showed only 6443 in use apart from these four.
+- [observation] [verify-status] The label legend above is repo state. The node-label split (4033e1a25 pushed, 65c437a6f local) was not yet live when this was written: the node lost its /var NVMe at about 16:40, so the live check waits for the recovery. verified_at not bumped.
