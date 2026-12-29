@@ -33,14 +33,15 @@ Common live patterns:
 
 ## Cluster-Wide Network Policy Baseline
 
-`kubernetes/apps/kube-system/cilium/netpols/` contains the opinionated cluster-wide baseline:
+`kubernetes/apps/kube-system/cilium/netpols/` holds the cluster-wide policies of the AD-029 label model. Every label is a grant, so a pod's labels state its whole network right; the label legend is BM `docs/areas/networking`.
 
-- `allow-cluster-egress` — in-cluster egress only (cluster endpoints + kube-apiserver) for every pod without the opt-out label `egress.home.arpa/custom-egress`; public internet is not in the baseline
-- `allow-dns-egress` — UDP/TCP 53 to kube-dns with L7 DNS proxy (`rules.dns.matchPattern: "*"`)
-- `allow-world-egress` — public-internet egress opt-in (`egress.home.arpa/allow-world`), LAN carved out
-- `allow-gateways-egress` — egress to the Envoy proxies for custom-egress pods that call cluster services by public hostname (`egress.home.arpa/allow-gateways`)
-- `ingress-from-gateway-external` / `ingress-from-gateway-internal` / `ingress-from-prometheus` — label-gated ingress grants (`ingress.home.arpa/allow-*`)
-- `ingress-none` — near-deny ingress (kube-apiserver only) for consumer-less workers (`ingress.home.arpa/none`)
+- `dns-egress` — every pod: UDP/TCP 53 to kube-dns through the L7 DNS proxy (`rules.dns.matchPattern: "*"`), which feeds the `toFQDNs` rules
+- `ingress-default-deny` — ingress is enforced in every namespace except kube-system, flux-system and networking; there a pod gets only the ingress its labels grant
+- Ingress grants (`ingress.home.arpa/<name>: "true"`): `from-gateway-external`, `from-gateway-internal`, `from-prometheus`
+- Egress grants (`egress.home.arpa/<name>`): `to-internet` (`open` = the public internet with the LAN carved out, `listed` = the pod's own CNP holds the list), `to-gateways` (Envoy :10443, the OIDC hairpin by public hostname), `to-cluster` (every pod, the node and the apiserver; envoy and prometheus only). `to-lan: listed` and `from-lan: listed` have no CCNP: they mark a LAN list in the pod's own CNP
+- Node grants, one per node service and port-pinned: `to-apiserver` (6443), `to-kubelet` (10250), `to-talos-api` (50000), `to-node-dns` (53, coredns upstream), `to-hubble` (4244, hubble-relay). netpol-guard N1 rejects a CNP egress rule to a node entity, and I1 keeps `to-cluster`, `to-kubelet` and `to-talos-api` off internet-exposed pods
+- Exceptions: `flux-system-egress` (namespace-wide; Flux pods cannot carry labels), `unlabelable-to-apiserver` (one spec per unlabelable pod, with its reason)
+- Host-to-pod traffic (kubelet probes, webhooks, the apiserver service proxy) needs no rule: the node is Cilium identity 1 and `AllowLocalhost` is `always`
 
 ### Service labels (AD-029)
 

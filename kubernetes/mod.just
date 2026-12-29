@@ -281,7 +281,7 @@ show-cnp-matrix app="":
     # Pods of one app with different grant profiles stay separate rows, suffixed by controller/gateway.
     jq -r --arg app "{{ app }}" --slurpfile cnp "$tmpd/cnp.json" --slurpfile ccnp "$tmpd/ccnp.json" '
       def stripk: gsub("^(k8s:|any:)"; "");
-      def shortname: sub("^allow-"; "") | sub("^ingress-from-"; "") | sub("^ingress-"; "") | sub("-egress$"; "");
+      def shortname: sub("^ingress-"; "") | sub("-egress$"; "");
       def matches(sel; lbls):
         (((sel.matchLabels // {}) | with_entries(.key |= stripk)) | to_entries | all(lbls[.key] == .value))
         and (((sel.matchExpressions // []) | map(.key |= stripk)) | all(
