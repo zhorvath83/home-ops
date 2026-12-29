@@ -81,7 +81,7 @@ repos:
       - id: netpol-guard
         name: netpol-guard
         language: system
-        # A gateway-external pod drops the in-cluster egress baseline and has an envoy-external route (L1, offline).
+        # A gateway-external pod carries no to-cluster grant and has an envoy-external route (L1, offline).
         entry: tools/netpol-guard/lint.sh
         pass_filenames: false
         files: ^(kubernetes/.*\.ya?ml|tools/netpol-guard/(exemptions\.yaml|lint\.sh))$

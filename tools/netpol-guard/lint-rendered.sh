@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exposed-app egress guard, layer 2 (rendered): checks a full render (flate build all -o json) for
-# every carrier of ingress.home.arpa/allow-gateway-external, whatever the chart. I1: the pod
-# template also carries egress.home.arpa/custom-egress. I2: a Service selecting the pod is the
+# every carrier of ingress.home.arpa/from-gateway-external, whatever the chart. I1: the pod
+# template does not carry egress.home.arpa/to-cluster. I2: a Service selecting the pod is the
 # backend of an envoy-external HTTPRoute. Exemptions: exemptions.yaml (layer 1 owns their checks).
 # Service labels (AD-029): S1 every egress.home.arpa/to-<x> label has a CCNP to-<x>; S2 every callee of
 # a to-<x> CCNP carries ingress.home.arpa/from-consumers; S5 <x> is the callee's name (cnpg.io/cluster,
@@ -95,17 +95,17 @@ def cidrs($k): ((.[$k] // []) | map(if type == "object" then .cidr else . end));
    | select((.kind // "Service") == "Service" and (.group // "") == "")
    | {ns: (.namespace // $rns), name}] as $backends
 | [$svcs[] | . as $s | select(any($backends[]; .ns == $s.ns and .name == $s.name))] as $routed
-| [$workloads[] | select(.labels["ingress.home.arpa/allow-gateway-external"] == "true") | . as $w
+| [$workloads[] | select(.labels["ingress.home.arpa/from-gateway-external"] == "true") | . as $w
    | {key: "\($w.ns)/\($w.labels["app.kubernetes.io/instance"] // $w.name)",
       where: "\($w.kind) \($w.ns)/\($w.name)",
-      i1: ($w.labels | has("egress.home.arpa/custom-egress")),
+      i1: ($w.labels["egress.home.arpa/to-cluster"] != "true"),
       i2: any($routed[]; .ns == $w.ns and (.sel | length) > 0
                          and (.sel | to_entries | all(.value == $w.labels[.key])))}] as $pods
 | [
     # L2.1 sanity: an empty or partial render must never pass.
     (select(($workloads | length) == 0) | err("L2.1"; "rendered stream has no workload")),
     (select(($backends | length) == 0) | err("L2.1"; "rendered stream has no envoy-external HTTPRoute backend")),
-    (select(($pods | length) == 0) | err("L2.1"; "no rendered pod carries ingress.home.arpa/allow-gateway-external")),
+    (select(($pods | length) == 0) | err("L2.1"; "no rendered pod carries ingress.home.arpa/from-gateway-external")),
     (select(($ccnps | length) == 0) | err("L2.1"; "rendered stream has no CiliumClusterwideNetworkPolicy")),
 
     ($members[] | . as $m | .labels | keys[] | select(startswith("egress.home.arpa/to-"))
@@ -149,8 +149,8 @@ def cidrs($k): ((.[$k] // []) | map(if type == "object" then .cidr else . end));
        then err(.g.rule; "\($w): \(.g.key) is listed but no CiliumNetworkPolicy selecting it holds such a list")
        else empty end),
 
-    ($pods[] | (select(.i1 | not) | . + {rule: "I1", msg: "allow-gateway-external without egress.home.arpa/custom-egress keeps the in-cluster egress baseline"}),
-               (select(.i2 | not) | . + {rule: "I2", msg: "allow-gateway-external but no Service selecting it backs an envoy-external HTTPRoute"})
+    ($pods[] | (select(.i1 | not) | . + {rule: "I1", msg: "from-gateway-external with egress.home.arpa/to-cluster gives an internet-exposed pod in-cluster egress"}),
+               (select(.i2 | not) | . + {rule: "I2", msg: "from-gateway-external but no Service selecting it backs an envoy-external HTTPRoute"})
      | . as $v | $ex[$v.key] as $e
      | if $e != null and (($e.rules // []) | index($v.rule)) != null
        then warn("EXEMPT"; "\($v.where): \($v.rule) exempted by \($v.key): \($e.reason)")
@@ -158,7 +158,7 @@ def cidrs($k): ((.[$k] // []) | map(if type == "object" then .cidr else . end));
   ] | unique_by(.text) as $out
 | ($out[] | if .level == "error" then "  \u001b[31m✗\u001b[0m \(.text)" else "  \u001b[33m!\u001b[0m \(.text)" end),
   (if any($out[]; .level == "error") then "FAIL"
-   else "  \u001b[32m✓\u001b[0m \($pods | length) rendered exposed pod(s) carry custom-egress and an envoy-external route",
+   else "  \u001b[32m✓\u001b[0m \($pods | length) rendered exposed pod(s) lack to-cluster and have an envoy-external route",
         "  \u001b[32m✓\u001b[0m \($svc | length) service label CCNP(s) match their consumers and callees",
         "  \u001b[32m✓\u001b[0m \([$listed[] | select(.v == "listed" and (.by | length) > 0)] | length) listed grant(s) match their labels" end)
 ' | {

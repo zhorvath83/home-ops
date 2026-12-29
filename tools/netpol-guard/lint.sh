@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Exposed-app egress guard, layer 1 (static): an app-template pod labelled
-# ingress.home.arpa/allow-gateway-external also carries egress.home.arpa/custom-egress (I1), and its
+# ingress.home.arpa/from-gateway-external does not carry egress.home.arpa/to-cluster (I1), and its
 # app directory publishes an envoy-external route in values.route or a sibling HTTPRoute (I2).
 # Exemptions: exemptions.yaml, keyed <namespace>/<release>. Layer 2 (lint-rendered.sh) sees every chart.
 set -euo pipefail
@@ -52,7 +52,7 @@ jq -rn \
     --slurpfile routes <(printf '%s\n' "${routes}") \
     --slurpfile kss <(printf '%s\n' "${kustomizations}") '
 def dir: sub("/[^/]*$"; "");
-def exposed: .["ingress.home.arpa/allow-gateway-external"] == "true";
+def exposed: .["ingress.home.arpa/from-gateway-external"] == "true";
 def nonempty: type == "string" and length > 0;
 def err($rule; $where; $msg): {level: "error", text: "[\($rule)] \($where): \($msg)"};
 def warn($rule; $where; $msg): {level: "warn", text: "[\($rule)] \($where): \($msg)"};
@@ -65,12 +65,12 @@ def warn($rule; $where; $msg): {level: "warn", text: "[\($rule)] \($where): \($m
  | .pods[] | select(.labels | exposed)
  | {key: "\($owner.ns // "?")/\($r.release)",
     where: "\($r.file) (controller \(.controller))",
-    i1: (.labels | has("egress.home.arpa/custom-egress")),
+    i1: (.labels["egress.home.arpa/to-cluster"] != "true"),
     i2: ($parents | index("envoy-external") != null)}] as $pods
 | [($pods[] | select(.i1 | not)
-   | {rule: "I1", key, where, msg: "allow-gateway-external without egress.home.arpa/custom-egress keeps the in-cluster egress baseline"}),
+   | {rule: "I1", key, where, msg: "from-gateway-external with egress.home.arpa/to-cluster gives an internet-exposed pod in-cluster egress"}),
   ($pods[] | select(.i2 | not)
-   | {rule: "I2", key, where, msg: "allow-gateway-external but the app directory has no envoy-external route (values.route or a sibling HTTPRoute)"})] as $viol
+   | {rule: "I2", key, where, msg: "from-gateway-external but the app directory has no envoy-external route (values.route or a sibling HTTPRoute)"})] as $viol
 | ([
     ($viol[] | . as $v | $ex[$v.key] as $e
      | if $e != null and (($e.rules // []) | index($v.rule)) != null
@@ -99,7 +99,7 @@ def warn($rule; $where; $msg): {level: "warn", text: "[\($rule)] \($where): \($m
   ] | unique_by(.text)) as $out
 | ($out[] | if .level == "error" then "  \u001b[31m✗\u001b[0m \(.text)" else "  \u001b[33m!\u001b[0m \(.text)" end),
   (if any($out[]; .level == "error") then "FAIL"
-   else "  \u001b[32m✓\u001b[0m \($pods | length) exposed pod(s) carry custom-egress and an envoy-external route" end)
+   else "  \u001b[32m✓\u001b[0m \($pods | length) exposed pod(s) lack to-cluster and have an envoy-external route" end)
 ' | {
     status=0
     while IFS= read -r line; do

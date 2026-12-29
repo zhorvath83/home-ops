@@ -20,8 +20,7 @@
             "app.kubernetes.io/instance": "exposed",
             "app.kubernetes.io/name": "exposed",
             "app.kubernetes.io/controller": "exposed",
-            "egress.home.arpa/custom-egress": "true",
-            "ingress.home.arpa/allow-gateway-external": "true"
+            "ingress.home.arpa/from-gateway-external": "true"
           }
         },
         "spec": {
@@ -106,8 +105,7 @@
             "app.kubernetes.io/instance": "sibling",
             "app.kubernetes.io/name": "sibling",
             "app.kubernetes.io/controller": "sibling",
-            "egress.home.arpa/custom-egress": "true",
-            "ingress.home.arpa/allow-gateway-external": "true"
+            "ingress.home.arpa/from-gateway-external": "true"
           }
         },
         "spec": {
@@ -230,7 +228,7 @@
             "app.kubernetes.io/instance": "internal",
             "app.kubernetes.io/name": "internal",
             "app.kubernetes.io/controller": "internal",
-            "ingress.home.arpa/allow-gateway-internal": "true",
+            "ingress.home.arpa/from-gateway-internal": "true",
             "egress.home.arpa/to-postgres": "true",
             "egress.home.arpa/to-dragonfly": "true",
             "egress.home.arpa/to-internet": "listed",
@@ -955,6 +953,27 @@
                 }
               ]
             }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "apiVersion": "cilium.io/v2",
+    "kind": "CiliumClusterwideNetworkPolicy",
+    "metadata": {
+      "name": "to-cluster"
+    },
+    "spec": {
+      "endpointSelector": {
+        "matchLabels": {
+          "egress.home.arpa/to-cluster": "true"
+        }
+      },
+      "egress": [
+        {
+          "toEntities": [
+            "cluster"
           ]
         }
       ]

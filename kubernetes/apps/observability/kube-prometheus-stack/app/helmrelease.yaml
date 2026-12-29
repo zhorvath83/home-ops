@@ -214,7 +214,7 @@ spec:
     kube-state-metrics:
       # Pod labels for the exposed-app egress invariant (prometheusrules/exposed-pod-egress.yaml).
       metricLabelsAllowlist:
-        - pods=[ingress.home.arpa/allow-gateway-external,egress.home.arpa/custom-egress]
+        - pods=[ingress.home.arpa/from-gateway-external,egress.home.arpa/to-cluster]
       resources:
         requests:
           cpu: 5m

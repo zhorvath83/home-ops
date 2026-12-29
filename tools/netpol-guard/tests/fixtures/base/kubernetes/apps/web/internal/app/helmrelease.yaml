@@ -7,7 +7,7 @@ spec:
   values:
     defaultPodOptions:
       labels:
-        ingress.home.arpa/allow-gateway-internal: "true"
+        ingress.home.arpa/from-gateway-internal: "true"
     controllers:
       internal:
         containers:

@@ -10,19 +10,19 @@ spec:
       rules:
         # Runtime layer of tools/netpol-guard: catches operator-generated pods and out-of-band applies.
         - alert: ExposedPodClusterEgress
-          expr: kube_pod_labels{label_ingress_home_arpa_allow_gateway_external="true", label_egress_home_arpa_custom_egress=""}
+          expr: kube_pod_labels{label_ingress_home_arpa_from_gateway_external="true", label_egress_home_arpa_to_cluster="true"}
           for: 5m
           labels:
             severity: critical
           annotations:
-            summary: "Internet-exposed pod keeps in-cluster egress"
-            description: "Pod {{ $labels.namespace }}/{{ $labels.pod }} carries ingress.home.arpa/allow-gateway-external without egress.home.arpa/custom-egress, so it reaches every pod, the node and the kube-apiserver."
+            summary: "Internet-exposed pod has in-cluster egress"
+            description: "Pod {{ $labels.namespace }}/{{ $labels.pod }} carries ingress.home.arpa/from-gateway-external and egress.home.arpa/to-cluster, so it reaches every pod, the node and the kube-apiserver."
         # The rule above is blind if kube-state-metrics stops exporting the label (allowlist dropped).
         - alert: ExposedPodLabelsAbsent
-          expr: absent(kube_pod_labels{label_ingress_home_arpa_allow_gateway_external="true"})
+          expr: absent(kube_pod_labels{label_ingress_home_arpa_from_gateway_external="true"})
           for: 15m
           labels:
             severity: warning
           annotations:
             summary: "Exposed-pod egress guard is blind"
-            description: "No kube_pod_labels series carries label_ingress_home_arpa_allow_gateway_external; check the kube-state-metrics metricLabelsAllowlist."
+            description: "No kube_pod_labels series carries label_ingress_home_arpa_from_gateway_external; check the kube-state-metrics metricLabelsAllowlist."
