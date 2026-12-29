@@ -60,9 +60,10 @@ spec:
               tag: server-b13258@sha256:9547102e04ebb17443c8251ee0dd7fddfe4ecfe5a770d8a8dfba6ad12abc84b0
             args:
               - --model
-              - /models/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf
+              # Split GGUF: the second part (engram) is lazy-loaded from the same directory.
+              - /models/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
               - --alias
-              - gemma-4-26b-a4b
+              - qwen4-35b-a3b
             env:
               LLAMA_ARG_HOST: 0.0.0.0
               LLAMA_ARG_PORT: "8080"
