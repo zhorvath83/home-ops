@@ -64,7 +64,7 @@ spec:
               protocol: TCP
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# Single-rule doc on purpose: the clusterwide ingress-from-prometheus CCNP selects these
+# Single-rule doc on purpose: the clusterwide from-prometheus CCNP selects these
 # pods via the global prometheus label and flips their ingress to default-deny, so without
 # this doc the web-ui metrics scrape of 6060 would be dropped.
 apiVersion: cilium.io/v2

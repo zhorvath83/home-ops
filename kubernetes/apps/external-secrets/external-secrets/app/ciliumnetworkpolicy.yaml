@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# ESO no-world (AD-023) — reads/writes Secrets cluster-wide; prometheus scrape via the ingress-from-prometheus CCNP.
+# ESO no-world (AD-023) — reads/writes Secrets cluster-wide; prometheus scrape via the from-prometheus CCNP.
 # Controller fetches values THROUGH onepassword-connect (to-onepassword-connect), never directly to 1Password. DNS via the cluster-wide allow-dns-egress CCNP.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -19,7 +19,7 @@ spec:
               protocol: TCP
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# ESO cert-controller no-world (AD-023): prometheus scrape via the ingress-from-prometheus CCNP; manages the webhook CA bundle via kube-apiserver only.
+# ESO cert-controller no-world (AD-023): prometheus scrape via the from-prometheus CCNP; manages the webhook CA bundle via kube-apiserver only.
 # kubelet healthz probe (8081) rides the local-host fast-path, no explicit rule needed.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -38,7 +38,7 @@ spec:
               protocol: TCP
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# ESO webhook no-world (AD-023): prometheus scrape via the ingress-from-prometheus CCNP; pure admission server, initiates no egress (DNS via the cluster-wide CCNP).
+# ESO webhook no-world (AD-023): prometheus scrape via the from-prometheus CCNP; pure admission server, initiates no egress (DNS via the cluster-wide CCNP).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
