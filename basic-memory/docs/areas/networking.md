@@ -587,3 +587,35 @@ Executed from [[onprem-geoip-country-filter]] (roadmap), phases 0–5, directly 
 - [finding] The gateway (Bun) resolved `fin` through public DNS even with Tailscale on (six more bans 10:18-10:27Z while on the tailnet; tailnet sources would appear as 192.168.1.1). Split DNS therefore does not protect it; only a name that has no public record does.
 - [verified] 2026-12-21: fin-mcp resolves to the envoy-internal VIP on the LAN/tailnet path and has no public A record (DoH); POST /mcp without bearer 401, GET / 404. CrowdSec ban on the owner IP removed after the fix.
 - [observation] [verify-status] verified_at deliberately NOT bumped; only the claims above were verified 2026-12-21.
+
+## Update — 2026-12-29: service labels (AD-029 Phase 3)
+
+- [component] Seventeen `to-<app>` service-label CCNPs, each in its callee's app directory (`app/ciliumclusterwidenetworkpolicy.yaml`). Spec 1: pods labelled `egress.home.arpa/to-<app>: "true"` egress to the callee on its consumer ports. Spec 2: the callee, labelled `ingress.home.arpa/from-consumers: "true"`, admits exactly those pods on those ports. One declaration per in-cluster edge; the explicit rules they replaced were removed on both sides (roadmap [[network-policy-label-model]], Session 2026-12-28).
+- [rule] `<app>` is the callee's `app.kubernetes.io/name` (or `cnpg.io/cluster` / `app.kubernetes.io/instance` where the chart owns the name); `app.kubernetes.io/name` is mandatory on every pod (kubernetes/CLAUDE.md).
+- [component] `tools/netpol-guard/lint-rendered.sh` S1-S5 in CI: S1 label without CCNP (error), S2 callee without from-consumers (error), S5 name does not match the callee (error), S3/S4 unused CCNP or callee label (warning).
+
+Service-label legend (repo, 2026-12-29):
+
+| CCNP / label | Callee (namespace) | Port | Consumers |
+|---|---|---|---|
+| to-postgres | postgres (database) | 5432 | postgres backup, sure |
+| to-dragonfly | dragonfly (database) | 6379 | paperless, sure |
+| to-llama-cpp | llama-cpp (ai) | 8080 | open-webui, paperless-gpt, sure |
+| to-paperless | paperless (selfhosted) | 8000 | paperless-gpt |
+| to-alertmanager | alertmanager (observability) | 9093 | grafana, silence-operator, vmalert-logs |
+| to-prometheus | prometheus (observability) | 9090 | grafana, prometheus-adapter, crowdsec-web-ui |
+| to-prometheus-pushgateway | pushgateway (observability) | 9091 | crowdsec-blocklist-import |
+| to-grafana | grafana (observability) | 3000 | grafana-operator |
+| to-victoria-logs | victoria-logs (observability) | 9428 | grafana, victoria-logs collector, vmalert-logs |
+| to-onepassword-connect | onepassword-connect (external-secrets) | 8080 | external-secrets |
+| to-crowdsec-lapi | crowdsec-lapi (crowdsec) | 8080 | crowdsec-bouncer, crowdsec-blocklist-import, crowdsec-web-ui |
+| to-crowdsec-appsec | crowdsec-appsec (crowdsec) | 7422 | crowdsec-bouncer |
+| to-radarr | radarr (downloads) | 7878 | arr-search, bazarr, maintainerr, prowlarr, recyclarr, seerr |
+| to-sonarr | sonarr (downloads) | 8989 | arr-search, bazarr, maintainerr, prowlarr, recyclarr, seerr |
+| to-prowlarr | prowlarr (downloads) | 9696 | radarr, sonarr |
+| to-qbittorrent | qbittorrent (downloads) | 8080 | radarr, sonarr |
+| to-jellyfin | jellyfin (media) | 8096 | maintainerr, seerr, crosswatch |
+
+- [exception] Kept as explicit per-app rules: CNPG operator -> postgres, dragonfly operator 9999, crowdsec agent/appsec -> lapi; flux notification-controller -> alertmanager; crowdsec-web-ui -> lapi/agent/appsec 6060.
+- [observation] The downloads namespace has no own CNP left; media keeps only calibre-web-automated. The AD-023 generic labels (allow-*, custom-egress, ingress-none) are unchanged until Phases 4-7.
+- [observation] [verify-status] verified_at deliberately NOT bumped; only the claims above were verified 2026-12-29 (repo grep + Session 2026-12-28 live captures).

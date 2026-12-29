@@ -277,3 +277,9 @@ Full re-verification against the repo at HEAD and the live cluster, closing the 
 - [rule] A pod with `ingress.home.arpa/allow-gateway-external` carries `custom-egress`, and its only in-cluster peers are named grants (`allow-gateways`, a per-app CNP). A Phase 4 drift guard will enforce it.
 - [change] wallos and actual no longer carry `ingress.home.arpa/allow-gateway-external` (routes are envoy-internal only).
 - [observation] [verify-status] verified_at deliberately NOT bumped; only the claims above were verified 2026-12-21.
+
+## Update — 2026-12-29: service labels for in-cluster calls (AD-029 Phase 3)
+
+- [rule] An app calling another in-cluster app uses the callee's `to-<app>` service label (`egress.home.arpa/to-<app>: "true"` in the pod labels) instead of a per-app egress rule; the callee-side ingress comes with the CCNP. If the callee has none, add the CCNP in the callee's app directory together with `ingress.home.arpa/from-consumers` on the callee (one commit), then drop the redundant explicit rules. Legend and guard: [[networking]] Update 2026-12-29.
+- [observation] Every pod carries `app.kubernetes.io/name` (kubernetes/CLAUDE.md); the service label is named after it.
+- [observation] [verify-status] verified_at deliberately NOT bumped; only the claims above were verified 2026-12-29.
