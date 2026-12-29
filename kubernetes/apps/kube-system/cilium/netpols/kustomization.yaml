@@ -9,6 +9,7 @@ resources:
   - ./from-gateway-external.yaml
   - ./from-gateway-internal.yaml
   - ./from-prometheus.yaml
+  - ./ingress-default-deny.yaml
   - ./ingress-from-gateway-external.yaml
   - ./ingress-from-gateway-internal.yaml
   - ./ingress-from-prometheus.yaml
