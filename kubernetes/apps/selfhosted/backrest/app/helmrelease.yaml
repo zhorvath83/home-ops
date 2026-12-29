@@ -18,6 +18,7 @@ spec:
         ingress.home.arpa/allow-gateway-internal: "true"
         ingress.home.arpa/from-gateway-internal: "true"
         egress.home.arpa/custom-egress: "true"
+        egress.home.arpa/to-internet: listed
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

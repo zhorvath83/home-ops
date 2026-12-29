@@ -6,6 +6,9 @@
 # Service labels (AD-029): S1 every egress.home.arpa/to-<x> label has a CCNP to-<x>; S2 every callee of
 # a to-<x> CCNP carries ingress.home.arpa/from-consumers; S5 <x> is the callee's name (cnpg.io/cluster,
 # app.kubernetes.io/name or app.kubernetes.io/instance in the callee selector); S3/S4 warn on an unused CCNP or callee label.
+# Listed grants (AD-029): a pod whose own CNP holds a public egress list carries to-internet open|listed (G1),
+# a LAN egress list to-lan: listed (G2), a CIDR ingress list from-lan: listed (G3), and listed never stands without
+# its list; G0 a list-holding CNP selects a rendered pod.
 set -euo pipefail
 
 rendered="${1:?usage: lint-rendered.sh <rendered.json>}"
@@ -29,6 +32,9 @@ def selmatch($sel; $p):
         | if $k == "io.kubernetes.pod.namespace" then .value == $p.ns else $p.labels[$k] == .value end);
 def err($rule; $msg): {level: "error", text: "[\($rule)] \($msg)"};
 def warn($rule; $msg): {level: "warn", text: "[\($rule)] \($msg)"};
+# RFC1918 and CGNAT count as LAN; any other CIDR is the public internet.
+def lan: test("^(10\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|192\\.168\\.|100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\.)");
+def cidrs($k): ((.[$k] // []) | map(if type == "object" then .cidr else . end));
 
 [$stream[] | if type == "array" then .[] else . end | select(type == "object")] as $objs
 | [$objs[] | select(.kind as $k | ["Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Pod"] | index($k))
@@ -51,12 +57,37 @@ def warn($rule; $msg): {level: "warn", text: "[\($rule)] \($msg)"};
                   "app.kubernetes.io/managed-by": "prometheus-operator", "operator.prometheus.io/name": .metadata.name})}
    elif .kind == "Grafana" and ($api | startswith("grafana.integreatly.org/")) then
      {labels: ((.spec.deployment.spec.template.metadata.labels // {}) + {"app": .metadata.name})}
-   else empty end]) as $members
+   else empty end]
+   # Envoy Gateway makes one proxy per Gateway, labelled from its EnvoyProxy (Gateway ref, else the GatewayClass ref).
+   + [$objs[] | select(.kind == "Gateway") | . as $gw
+      | ($gw.spec.infrastructure.parametersRef
+         // [$objs[] | select(.kind == "GatewayClass" and .metadata.name == $gw.spec.gatewayClassName)][0].spec.parametersRef) as $ref
+      | [$objs[] | select(.kind == "EnvoyProxy" and $ref != null and .metadata.name == $ref.name)][0] as $ep
+      | {ns: ($ep.metadata.namespace // $gw.metadata.namespace // ""), name: $gw.metadata.name, kind: "Gateway",
+         labels: (($ep.spec.provider.kubernetes.envoyDeployment.pod.labels // {})
+                  + {"app.kubernetes.io/name": "envoy", "app.kubernetes.io/component": "proxy",
+                     "app.kubernetes.io/managed-by": "envoy-gateway", "gateway.envoyproxy.io/owning-gateway-name": $gw.metadata.name,
+                     "gateway.envoyproxy.io/owning-gateway-namespace": ($gw.metadata.namespace // "")})}]) as $members
 | [$objs[] | select(.kind == "CiliumClusterwideNetworkPolicy")
    | {name: .metadata.name, specs: ([.spec // empty] + (.specs // []))}] as $ccnps
 | [$ccnps[] | {name, consumer: "egress.home.arpa/\(.name)",
                callees: [.specs[].endpointSelector // {} | select((.matchLabels // {}) | has("ingress.home.arpa/from-consumers"))]}
    | select(.callees | length > 0)] as $svc
+| [$objs[] | select(.kind == "CiliumNetworkPolicy") | (.metadata.namespace // "") as $ns | .metadata.name as $n
+   | ([.spec // empty] + (.specs // []))[] | [(.egress // [])[]] as $eg | [(.ingress // [])[]] as $in
+   | {name: $n, ns: $ns, sel: (.endpointSelector // {}),
+      "egress.home.arpa/to-internet": any($eg[]; ((.toFQDNs // []) | length) > 0 or any((cidrs("toCIDR") + cidrs("toCIDRSet"))[]; lan | not)),
+      "egress.home.arpa/to-lan": any($eg[]; any((cidrs("toCIDR") + cidrs("toCIDRSet"))[]; lan)),
+      "ingress.home.arpa/from-lan": any($in[]; ((cidrs("fromCIDR") + cidrs("fromCIDRSet")) | length) > 0)}
+   | select(.["egress.home.arpa/to-internet"] or .["egress.home.arpa/to-lan"] or .["ingress.home.arpa/from-lan"])] as $lists
+| [{rule: "G1", key: "egress.home.arpa/to-internet", ok: ["open", "listed"]},
+   {rule: "G2", key: "egress.home.arpa/to-lan", ok: ["listed"]},
+   {rule: "G3", key: "ingress.home.arpa/from-lan", ok: ["listed"]}] as $grants
+| [$members[] | . as $m | $grants[] | . as $g
+   | {m: $m, g: $g, v: $m.labels[$g.key],
+      by: [$lists[] | select(.[$g.key] and ((.sel.matchExpressions // []) | length) == 0
+                             and selmatch({matchLabels: ((.sel.matchLabels // {}) + {"k8s:io.kubernetes.pod.namespace": .ns})}; $m))
+           | "\(.ns)/\(.name)"] | unique}] as $listed
 | [$objs[] | select(.kind == "Service") | {ns: (.metadata.namespace // ""), name: .metadata.name, sel: (.spec.selector // {})}] as $svcs
 | [$objs[] | select(.kind == "HTTPRoute" and any(.spec.parentRefs[]?; .name == "envoy-external"))
    | (.metadata.namespace // "") as $rns
@@ -79,6 +110,7 @@ def warn($rule; $msg): {level: "warn", text: "[\($rule)] \($msg)"};
 
     ($members[] | . as $m | .labels | keys[] | select(startswith("egress.home.arpa/to-"))
      | sub("^egress.home.arpa/"; "") as $n
+     | select($m.labels["egress.home.arpa/\($n)"] != "listed")
      | select(any($ccnps[]; .name == $n) | not)
      | err("S1"; "\($m.kind) \($m.ns)/\($m.name): label egress.home.arpa/\($n) but no CiliumClusterwideNetworkPolicy \($n)")),
     ($svc[] | . as $s | .callees[]
@@ -104,6 +136,19 @@ def warn($rule; $msg): {level: "warn", text: "[\($rule)] \($msg)"};
      | select(any($svc[]; any(.callees[]; selmatch(.; $m))) | not)
      | warn("S4"; "\(.kind) \(.ns)/\(.name): ingress.home.arpa/from-consumers but no service label CCNP selects it")),
 
+    ($lists[] | if ((.sel.matchExpressions // []) | length) > 0
+       then err("G0"; "CiliumNetworkPolicy \(.ns)/\(.name): a list-holding selector uses matchExpressions, which the guard cannot evaluate")
+       else . as $l | select(any($members[]; selmatch({matchLabels: (($l.sel.matchLabels // {}) + {"k8s:io.kubernetes.pod.namespace": $l.ns})}; .)) | not)
+         | err("G0"; "CiliumNetworkPolicy \(.ns)/\(.name): no rendered pod matches its selector") end),
+    ($listed[] | "\(.m.kind) \(.m.ns)/\(.m.name)" as $w | .v as $v
+     | if $v != null and (.g.ok | index($v)) == null
+       then err(.g.rule; "\($w): \(.g.key) has value \(.v), allowed \(.g.ok | join(" or "))")
+       elif (.by | length) > 0 and .v == null
+       then err(.g.rule; "\($w): \(.by | join(", ")) holds a list without \(.g.key)")
+       elif (.by | length) == 0 and .v == "listed"
+       then err(.g.rule; "\($w): \(.g.key) is listed but no CiliumNetworkPolicy selecting it holds such a list")
+       else empty end),
+
     ($pods[] | (select(.i1 | not) | . + {rule: "I1", msg: "allow-gateway-external without egress.home.arpa/custom-egress keeps the in-cluster egress baseline"}),
                (select(.i2 | not) | . + {rule: "I2", msg: "allow-gateway-external but no Service selecting it backs an envoy-external HTTPRoute"})
      | . as $v | $ex[$v.key] as $e
@@ -114,7 +159,8 @@ def warn($rule; $msg): {level: "warn", text: "[\($rule)] \($msg)"};
 | ($out[] | if .level == "error" then "  \u001b[31m✗\u001b[0m \(.text)" else "  \u001b[33m!\u001b[0m \(.text)" end),
   (if any($out[]; .level == "error") then "FAIL"
    else "  \u001b[32m✓\u001b[0m \($pods | length) rendered exposed pod(s) carry custom-egress and an envoy-external route",
-        "  \u001b[32m✓\u001b[0m \($svc | length) service label CCNP(s) match their consumers and callees" end)
+        "  \u001b[32m✓\u001b[0m \($svc | length) service label CCNP(s) match their consumers and callees",
+        "  \u001b[32m✓\u001b[0m \([$listed[] | select(.v == "listed" and (.by | length) > 0)] | length) listed grant(s) match their labels" end)
 ' | {
     status=0
     while IFS= read -r line; do

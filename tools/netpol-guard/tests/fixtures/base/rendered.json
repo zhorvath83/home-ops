@@ -232,7 +232,9 @@
             "app.kubernetes.io/controller": "internal",
             "ingress.home.arpa/allow-gateway-internal": "true",
             "egress.home.arpa/to-postgres": "true",
-            "egress.home.arpa/to-dragonfly": "true"
+            "egress.home.arpa/to-dragonfly": "true",
+            "egress.home.arpa/to-internet": "listed",
+            "egress.home.arpa/to-lan": "listed"
           }
         },
         "spec": {
@@ -818,6 +820,144 @@
           "ingress.home.arpa/from-consumers": "true"
         }
       }
+    }
+  },
+  {
+    "apiVersion": "cilium.io/v2",
+    "kind": "CiliumNetworkPolicy",
+    "metadata": {
+      "name": "internal",
+      "namespace": "web"
+    },
+    "spec": {
+      "endpointSelector": {
+        "matchLabels": {
+          "app.kubernetes.io/name": "internal"
+        }
+      },
+      "egress": [
+        {
+          "toFQDNs": [
+            {
+              "matchName": "api.example.com"
+            }
+          ],
+          "toPorts": [
+            {
+              "ports": [
+                {
+                  "port": "443",
+                  "protocol": "TCP"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "toCIDR": [
+            "192.168.1.10/32"
+          ],
+          "toPorts": [
+            {
+              "ports": [
+                {
+                  "port": "9100",
+                  "protocol": "TCP"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "apiVersion": "gateway.networking.k8s.io/v1",
+    "kind": "GatewayClass",
+    "metadata": {
+      "name": "envoy-internal"
+    },
+    "spec": {
+      "controllerName": "gateway.envoyproxy.io/gatewayclass-controller",
+      "parametersRef": {
+        "group": "gateway.envoyproxy.io",
+        "kind": "EnvoyProxy",
+        "name": "envoy-internal",
+        "namespace": "networking"
+      }
+    }
+  },
+  {
+    "apiVersion": "gateway.networking.k8s.io/v1",
+    "kind": "Gateway",
+    "metadata": {
+      "name": "envoy-internal",
+      "namespace": "networking"
+    },
+    "spec": {
+      "gatewayClassName": "envoy-internal",
+      "listeners": [
+        {
+          "name": "http",
+          "protocol": "HTTP",
+          "port": 80
+        }
+      ]
+    }
+  },
+  {
+    "apiVersion": "gateway.envoyproxy.io/v1alpha1",
+    "kind": "EnvoyProxy",
+    "metadata": {
+      "name": "envoy-internal",
+      "namespace": "networking"
+    },
+    "spec": {
+      "provider": {
+        "type": "Kubernetes",
+        "kubernetes": {
+          "envoyDeployment": {
+            "pod": {
+              "labels": {
+                "ingress.home.arpa/from-lan": "listed"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "cilium.io/v2",
+    "kind": "CiliumNetworkPolicy",
+    "metadata": {
+      "name": "envoy-internal",
+      "namespace": "networking"
+    },
+    "spec": {
+      "endpointSelector": {
+        "matchLabels": {
+          "app.kubernetes.io/name": "envoy",
+          "gateway.envoyproxy.io/owning-gateway-name": "envoy-internal"
+        }
+      },
+      "ingress": [
+        {
+          "fromCIDR": [
+            "10.0.0.0/8"
+          ],
+          "toPorts": [
+            {
+              "ports": [
+                {
+                  "port": "10443",
+                  "protocol": "TCP"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   }
 ]

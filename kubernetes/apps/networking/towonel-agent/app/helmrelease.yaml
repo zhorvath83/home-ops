@@ -22,6 +22,7 @@ spec:
     defaultPodOptions:
       labels:
         egress.home.arpa/custom-egress: "true"
+        egress.home.arpa/to-internet: listed
         ingress.home.arpa/allow-prometheus: "true"
         ingress.home.arpa/from-prometheus: "true"
     controllers:

@@ -141,6 +141,9 @@ spec:
               cpu: 5m
             limits:
               memory: 1Gi
+        pod:
+          labels:
+            ingress.home.arpa/from-lan: listed
         patch:
           type: StrategicMerge
           value:

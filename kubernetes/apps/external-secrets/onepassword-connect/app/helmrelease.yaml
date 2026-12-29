@@ -15,6 +15,7 @@ spec:
     connect:
       podLabels:
         egress.home.arpa/custom-egress: "true"
+        egress.home.arpa/to-internet: listed
         ingress.home.arpa/allow-prometheus: "true"
         ingress.home.arpa/from-prometheus: "true"
         ingress.home.arpa/from-consumers: "true"

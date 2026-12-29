@@ -72,6 +72,8 @@ spec:
         ingress.home.arpa/allow-prometheus: "true"
         ingress.home.arpa/from-prometheus: "true"
         egress.home.arpa/custom-egress: "true"
+        egress.home.arpa/to-internet: listed
+        egress.home.arpa/to-lan: listed
         # http_2xx probe to idm hairpins through envoy-internal; allow-gateways grants that egress.
         egress.home.arpa/allow-gateways: "true"
         egress.home.arpa/to-gateways: "true"

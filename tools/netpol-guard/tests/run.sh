@@ -114,5 +114,25 @@ check svc-name-instance l2 0 '6 service label CCNP' "mut '(.[] | select(.metadat
 check svc-name-unnamed-callee l2 1 '\[S5\].*to-llama-cpp.*names no app' "mut '(.[] | select(.metadata.name == \"to-llama-cpp\") | .specs[1].endpointSelector.matchLabels) |= del(.[\"app.kubernetes.io/name\"])'"
 check svc-no-ccnp-rendered l2 1 '\[L2\.1\].*CiliumClusterwideNetworkPolicy' "mut 'map(select(.kind != \"CiliumClusterwideNetworkPolicy\"))'"
 
+echo "L2 - listed grants"
+internal_labels='(.[] | select(.kind == "Deployment" and .metadata.name == "internal") | .spec.template.metadata.labels)'
+internal_cnp='(.[] | select(.kind == "CiliumNetworkPolicy" and .metadata.name == "internal") | .spec)'
+envoy_pod_labels='(.[] | select(.kind == "EnvoyProxy") | .spec.provider.kubernetes.envoyDeployment.pod.labels)'
+check listed-clean l2 0 '3 listed grant' ':'
+check listed-lan-needs-no-ccnp l2 0 '6 service label CCNP' ':'
+check listed-internet-hidden l2 1 '\[G1\].*Deployment web/internal.*without egress.home.arpa/to-internet' "mut '${internal_labels} |= del(.[\"egress.home.arpa/to-internet\"])'"
+check listed-internet-open-covers l2 0 '2 listed grant' "mut '${internal_labels}[\"egress.home.arpa/to-internet\"] = \"open\" | . + [{kind: \"CiliumClusterwideNetworkPolicy\", metadata: {name: \"to-internet\"}, spec: {endpointSelector: {matchLabels: {\"egress.home.arpa/to-internet\": \"open\"}}}}]'"
+check listed-internet-no-list l2 1 '\[G1\].*Deployment web/internal.*listed but no' "mut '${internal_cnp}.egress |= map(select(.toFQDNs | not))'"
+check listed-internet-public-cidr l2 0 '3 listed grant' "mut '${internal_cnp}.egress[0] = {toCIDRSet: [{cidr: \"0.0.0.0/0\", except: [\"10.0.0.0/8\"]}]}'"
+check listed-internet-bad-value l2 1 '\[G1\].*Deployment web/internal.*value true' "mut '${internal_labels}[\"egress.home.arpa/to-internet\"] = \"true\"'"
+check listed-lan-hidden l2 1 '\[G2\].*Deployment web/internal.*without egress.home.arpa/to-lan' "mut '${internal_labels} |= del(.[\"egress.home.arpa/to-lan\"])'"
+check listed-lan-no-list l2 1 '\[G2\].*Deployment web/internal.*listed but no' "mut '${internal_cnp}.egress |= map(select(.toCIDR | not))'"
+check listed-lan-bad-value l2 1 '\[G2\].*Deployment web/internal.*value open' "mut '${internal_labels}[\"egress.home.arpa/to-lan\"] = \"open\"'"
+check listed-envoy-hidden l2 1 '\[G3\].*Gateway networking/envoy-internal.*without ingress.home.arpa/from-lan' "mut '${envoy_pod_labels} = {}'"
+check listed-envoy-gateway-ref l2 0 '3 listed grant' "mut '(.[] | select(.kind == \"Gateway\") | .spec.infrastructure) = {parametersRef: {group: \"gateway.envoyproxy.io\", kind: \"EnvoyProxy\", name: \"envoy-internal\"}} | (.[] | select(.kind == \"GatewayClass\") | .spec) |= del(.parametersRef)'"
+check listed-from-lan-no-list l2 1 '\[G3\].*Deployment web/internal.*listed but no' "mut '${internal_labels}[\"ingress.home.arpa/from-lan\"] = \"listed\"'"
+check listed-cnp-unmatched l2 1 '\[G0\].*web/internal.*no rendered pod' "mut '${internal_cnp}.endpointSelector.matchLabels[\"app.kubernetes.io/name\"] = \"nope\"'"
+check listed-cnp-expressions l2 1 '\[G0\].*web/internal.*matchExpressions' "mut '${internal_cnp}.endpointSelector.matchExpressions = [{key: \"x\", operator: \"Exists\"}]'"
+
 printf '\n%s passed, %s failed\n' "${passed}" "${failed}"
 [ "${failed}" -eq 0 ]

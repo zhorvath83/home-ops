@@ -539,6 +539,7 @@ spec:
         podMetadata:
           labels:
             ingress.home.arpa/from-consumers: "true"
+            egress.home.arpa/to-lan: listed
         # Image declares no USER; 64535 is the upstream-documented operator context
         securityContext:
           runAsNonRoot: true

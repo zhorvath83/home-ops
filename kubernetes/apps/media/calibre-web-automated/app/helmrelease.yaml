@@ -20,6 +20,7 @@ spec:
         ingress.home.arpa/allow-gateway-internal: "true"
         ingress.home.arpa/from-gateway-internal: "true"
         egress.home.arpa/custom-egress: "true"
+        egress.home.arpa/to-internet: listed
         egress.home.arpa/allow-gateways: "true"
         egress.home.arpa/to-gateways: "true"
       securityContext:

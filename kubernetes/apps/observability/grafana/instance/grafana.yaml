@@ -80,6 +80,7 @@ spec:
             ingress.home.arpa/from-prometheus: "true"
             ingress.home.arpa/from-consumers: "true"
             egress.home.arpa/custom-egress: "true"
+            egress.home.arpa/to-internet: listed
             egress.home.arpa/allow-gateways: "true"
             egress.home.arpa/to-gateways: "true"
             egress.home.arpa/to-alertmanager: "true"

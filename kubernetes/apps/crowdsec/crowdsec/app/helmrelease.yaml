@@ -89,6 +89,7 @@ spec:
     lapi:
       podLabels:
         app.kubernetes.io/name: crowdsec-lapi
+        egress.home.arpa/to-internet: listed
         ingress.home.arpa/allow-prometheus: "true"
         ingress.home.arpa/from-prometheus: "true"
         ingress.home.arpa/from-consumers: "true"
@@ -146,6 +147,7 @@ spec:
     agent:
       podLabels:
         app.kubernetes.io/name: crowdsec-agent
+        egress.home.arpa/to-internet: listed
         ingress.home.arpa/allow-prometheus: "true"
         ingress.home.arpa/from-prometheus: "true"
       isDeployment: false
@@ -210,6 +212,7 @@ spec:
       enabled: true
       podLabels:
         app.kubernetes.io/name: crowdsec-appsec
+        egress.home.arpa/to-internet: listed
         ingress.home.arpa/allow-prometheus: "true"
         ingress.home.arpa/from-prometheus: "true"
         ingress.home.arpa/from-consumers: "true"

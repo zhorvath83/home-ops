@@ -28,6 +28,7 @@ spec:
         ingress.home.arpa/allow-prometheus: "true"
         ingress.home.arpa/from-prometheus: "true"
         ingress.home.arpa/from-consumers: "true"
+        ingress.home.arpa/from-lan: listed
       persistentVolume:
         enabled: true
         size: 10Gi
