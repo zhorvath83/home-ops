@@ -22,6 +22,7 @@ spec:
   # AD-023: kopia maintenance pods talk to OVH S3 (world egress)
   moverPodLabels:
     egress.home.arpa/allow-world: "true"
+    egress.home.arpa/to-internet: open
   repository:
     repository: volsync-secret
   trigger:

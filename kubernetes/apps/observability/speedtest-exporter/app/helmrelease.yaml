@@ -35,6 +35,7 @@ spec:
       labels:
         ingress.home.arpa/allow-prometheus: "true"
         egress.home.arpa/allow-world: "true"
+        egress.home.arpa/to-internet: open
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
