@@ -157,6 +157,18 @@ Verification only, nothing committed. Scratch evidence: helm template of chart 0
 - [verified] Local: kustomize build OK; helm template (chart 0.3.12) renders the four --fileCollector flags, no bare argument, the kubernetes collector flags unchanged, /var/log still read-only; pre-commit all hooks passed (flate-test outside the sandbox: the Go TLS verifier fails inside it)
 - [commit] 69b876e (code), pushed to main 2026-12-30; live verification pending
 
+- [verified] Live 2026-12-30: Flux applied b443663be, the DaemonSet rolled out at 20:49:10Z (pod p444x, 0 restarts) with the four --fileCollector flags. vlagent logs `-fileCollector.extraFields="{\"hostname\":\"k8s-cp0\"}"` (kubelet expansion worked) and `no checkpoints file found ... vlagent will read log files from the beginning`; no warn or error line
+- [verified] VictoriaLogs: one stream `{file="/var/log/kernel.log",hostname="k8s-cp0"}`, collector_pod set; 21652 lines (the whole current kernel.log, kernel.log.1 not read) ingested 20:49:12-20:49:23Z; the 2026-12-24 AER line is there with _time 20:49:12Z, the expected backlog
+- [verified] Lag: the first line after the start (kernel 20:59:58.61Z) has _time 21:00:08.60Z, 10 s (the refresh interval); criterion "within ~1 min" met
+- [note] The ~250 KB/day ingestion criterion is read after a day; vlagent reads the file 1:1 and the file grows ~240 KB/day
+
+### Phase 3 - alert rules (2026-12-30)
+
+- [step] vmalert-logs/app/rules/talos-kernel.yaml, group talos-kernel (vlogs, 1m): KernelNVMeControllerFailure, KernelBlockIOError, KernelXFSError, KernelPCIeUncorrectedError (critical); KernelNVMeIOTimeout, KernelPCIeCorrectedError, KernelLogSilent (warning); configMapGenerator key talos-kernel.yaml
+- [verified] The exact exprs from the file on the live VictoriaLogs: all seven evaluate without error and return nothing on live data; the AER rule over 1h finds the backlog AER line without the age filter (dev 0000:01:00.0) and nothing with it - the roadmap backlog criterion; 19 synthetic lines through the exact filters fire the right rule with the right dev, the same lines with the 2026-12-24 timestamp fire nothing; KernelLogSilent returns lines=0 on an empty stream
+- [verified] kustomize build lists the talos-kernel.yaml key in vmalert-logs-rules; pre-commit passed (flate-test outside the sandbox)
+- [commit] 46f063981 (code), pushed to main 2026-12-30; vmalert-logs load check pending
+
 ## Acceptance criteria
 
 - [criterion] Kernel lines of k8s-cp0 are searchable in VictoriaLogs within ~1 min of being written
