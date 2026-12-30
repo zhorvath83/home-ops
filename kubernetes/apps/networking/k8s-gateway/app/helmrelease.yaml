@@ -41,3 +41,4 @@ spec:
         memory: 128Mi
     customLabels:
       egress.home.arpa/to-apiserver: "true"
+      ingress.home.arpa/from-lan: listed

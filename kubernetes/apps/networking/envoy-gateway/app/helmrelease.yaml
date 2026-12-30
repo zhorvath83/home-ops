@@ -42,6 +42,7 @@ spec:
       pod:
         labels:
           egress.home.arpa/to-apiserver: "true"
+          ingress.home.arpa/from-prometheus: "true"
     certgen:
       job:
         pod:
