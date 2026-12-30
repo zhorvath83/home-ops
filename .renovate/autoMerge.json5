@@ -77,5 +77,11 @@
       minimumReleaseAgeBehaviour: "timestamp-optional",
       addLabels: ["renovate/release-age-gate"],
     },
+    {
+      // Keep after every automerge rule: it reads the automerge value they settled on.
+      description: "Label every update Renovate will not merge itself",
+      matchJsonata: ["$exists(updateType) and automerge = false"],
+      addLabels: ["renovate/manual-merge"],
+    },
   ],
 }
