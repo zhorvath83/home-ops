@@ -127,7 +127,7 @@ Every label is a grant: inside the default-deny scope a pod's labels are its who
 | to-node-dns | node UDP/TCP 53 (coredns upstream) | to-apiserver (all node ports) |
 | to-hubble | node TCP 4244 (hubble-relay) | to-apiserver (all node ports) |
 
-- [fact] Ingress default-deny (CCNP ingress-default-deny) covers ai, cert-manager, crowdsec, database, downloads, external-secrets, media, observability, security, selfhosted, system-upgrade, volsync-system. kube-system, flux-system and networking stay outside: a break there blocks the recovery path; there a pod's ingress is open unless a CNP selects it.
+- [fact] Ingress default-deny (CCNP ingress-default-deny) covers every namespace except kube-system, flux-system and networking (Exists + NotIn on the namespace label, since 2026-12-30), so a new namespace starts closed. Those three stay outside: a break there blocks the recovery path; there a pod's ingress is open unless a CNP selects it.
 - [fact] Egress is enforced for every non-hostNetwork pod (dns-egress selects all), so a pod reaches nothing beyond DNS that a label or its own CNP does not grant.
 - [fact] Host-to-pod traffic (kubelet probes, webhook calls, the apiserver service proxy) passes without a rule: the node is Cilium identity 1 (reserved:host + reserved:kube-apiserver) and AllowLocalhost is always.
 - [exception] flux-system-egress (namespace-wide, Flux pods cannot carry labels) and unlabelable-to-apiserver (one spec per pod that cannot carry a label, with its reason); explicit per-app rules listed in Update 2026-12-29 Phase 3.
@@ -656,3 +656,9 @@ Service-label legend (repo, 2026-12-29):
 - [change] Ingress default-deny covers twelve namespaces (D2 revised); the AD-023 labels and CCNPs are gone (allow-dns-egress renamed dns-egress); the explicit host/kube-apiserver probe rules were dropped (host-to-pod needs none).
 - [change] The node identity was split by service: to-apiserver is pinned to 6443, and to-kubelet, to-talos-api, to-node-dns and to-hubble each grant one node port. Before this, to-apiserver opened every node port to 29 pods; every capture since Phase 5 showed only 6443 in use apart from these four.
 - [observation] [verify-status] The label legend above is repo state and live since 2026-12-29 18:26 (node-label split verified through the Cilium realized policy and capture p7e; roadmap Session "Phase 7 step e live"). verified_at not bumped: only the network-policy claims were verified.
+
+## Update - 2026-12-30: ingress default-deny fails closed
+
+- [change] ingress-default-deny selects every pod whose namespace is not kube-system, flux-system or networking (matchExpressions Exists AND NotIn) instead of listing the twelve closed namespaces, so a new namespace starts closed ([[netpol-residual-hardening]] Phase 1, commit d7bf7814d).
+- [fact] A NotIn selector alone also matches identities without a namespace label; Exists keeps reserved:health and reserved:host out. Live evidence: dns-egress (endpointSelector {}) already selects reserved:health, whose endpoint is egress-enforced.
+- [observation] [verify-status] Verified live 2026-12-30: cilium-dbg endpoint list identical to the pre-deploy baseline (84 endpoints) and a probe pod in default got ingress enforcement. verified_at not bumped: only this claim was verified.

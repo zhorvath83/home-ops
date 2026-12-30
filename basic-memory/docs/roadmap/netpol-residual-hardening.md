@@ -42,7 +42,7 @@ The plan was reviewed on 2026-12-30 (repo + live); the owner accepted every prop
 ## Metadata (observation-form, schema validation)
 
 - [topic] Residual network policy hardening after AD-029
-- [status] in-progress (2026-12-30, Phase 1 started; was: proposed 2026-12-29)
+- [status] in-progress (2026-12-30, Phase 1 live, its 24h watch open; was: proposed 2026-12-29)
 - [priority] medium
 - [created] 2026-12-29
 - [effort] M - Phases 1, 2 and 4 are one commit each, Phase 3 is two (3a, 3b) with a capture between them
@@ -73,6 +73,8 @@ The plan was reviewed on 2026-12-30 (repo + live); the owner accepted every prop
 - [step] ingress-default-deny.yaml: endpointSelector matchExpressions k8s:io.kubernetes.pod.namespace Exists AND NotIn [flux-system, kube-system, networking]; Exists keeps the label-less reserved identities out; the header comment says a new namespace starts closed.
 - [step] Networking legend fact: ingress default-deny covers every namespace except the three recovery-path ones. AD-029 gets a dated D2 revision line, not a rewrite of D1/D2.
 - [criterion] Live: the CCNP is valid; cilium-dbg endpoint list shows the health endpoint's ingress enforcement unchanged and ingress enforcement enabled on a throwaway pod in the existing default namespace (out-of-band kubectl run, deleted after); no new HubblePolicyDeny for 24h.
+- [progress] 2026-12-30 live: commit d7bf7814d applied by the cilium-netpols Kustomization; the CCNP is Valid; cilium-dbg endpoint list is identical to the pre-deploy baseline (84 endpoints, reserved:health egress-only, reserved:host none); a netpol-probe pod in default got enforcement both (egress-only before) and was deleted; no POLICY_DENIED drop in the first 25 minutes. Open: the 24h HubblePolicyDeny watch, until 2026-12-31 15:40.
+- [fact] dns-egress (endpointSelector {}) already selects reserved:health, so that endpoint is egress-enforced today; harmless on one node, and the live evidence for the Exists guard.
 
 ## Phase 2 - truthful gateway labels, guard I3 and I4 (F6)
 
