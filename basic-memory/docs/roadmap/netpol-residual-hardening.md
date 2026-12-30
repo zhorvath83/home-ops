@@ -4,25 +4,29 @@ type: roadmap
 permalink: docs/roadmap/netpol-residual-hardening
 topic: Residual network policy hardening after AD-029 - gateway proxy egress, fail-closed
   ingress default-deny, truthful labels, internet egress of exposed apps
-status: proposed
+status: in-progress
 priority: medium
-scope: Four findings of the 2026-12-29 CNP security review. Replace to-cluster on
-  the two Envoy proxies with a gateway-egress CCNP that mirrors the from-gateway-*
-  ingress grants; invert ingress-default-deny to every namespace except kube-system,
-  flux-system and networking; remove the stale alertmanager from-gateway-internal
-  label and guard against the class; decide the internet egress of sure-server.
+scope: Four findings of the 2026-12-29 CNP security review. Make ingress-default-deny
+  fail closed (every namespace except kube-system, flux-system and networking); drop
+  the stale alertmanager from-gateway-internal label and make netpol-guard check the
+  gateway labels in both directions; replace to-cluster on the two Envoy proxies with
+  grants in the existing AD-029 carriers; decide the internet egress of sure-server.
 rationale: AD-029 holds and its structure is sound, but the most exposed pod in the
   cluster (envoy-external parses internet HTTP) carries the widest in-cluster grant,
   and netpol-guard I1 never looks at it because it is not labelled from-gateway-external.
   The namespace allowlist of ingress-default-deny fails open for any new namespace.
   One label still lies, which is exactly what AD-029 set out to remove.
 options:
-- A - gateway-egress CCNP mirroring the ingress grants plus named platform extras
-  (recommended)
+- A - one new label-less gateway-egress CCNP holding every proxy egress rule (rejected
+  2026-12-30 - re-encodes the to-gateways hairpin, keeps the ingress mirror in a separate
+  file that can drift, adds a carrier kind AD-029 does not have)
 - B - keep to-cluster on the proxies and accept the node and platform-namespace reach
   (rejected - contradicts I1 for the most exposed pod)
 - C - per-route egress generated from the HTTPRoutes (rejected - machinery for no
   extra containment, the callee ingress labels already decide)
+- D - the existing AD-029 carriers - backend egress as a second spec of from-gateway-*,
+  the OIDC hairpin through the to-gateways label, the proxies' own plumbing explicit
+  in their CNPs (chosen 2026-12-30)
 related_areas:
 - networking
 - k8s-workloads
@@ -33,13 +37,16 @@ related_areas:
 
 Findings 1, 2, 5 and 6 of the CNP security review of 2026-12-29, run on the day [[network-policy-label-model]] closed and [[AD-029-network-policy-label-model]] became active. Finding 3 (shared Dragonfly) is [[dragonfly-tenant-isolation]]; finding 4 (router WAN address) was assessed in the same session: a to-internet pod reaches the router WAN address, uhttpd rfc1918_filter answers 403 and dropbear listens on the LAN address only; the rebinding controls are now declared in provision/openwrt/uci/dns-rebind.uci.j2.
 
+The plan was reviewed on 2026-12-30 (repo + live); the owner accepted every proposal, and every follow-up stays in this item.
+
 ## Metadata (observation-form, schema validation)
 
 - [topic] Residual network policy hardening after AD-029
-- [status] proposed (2026-12-29)
+- [status] in-progress (2026-12-30, Phase 1 started; was: proposed 2026-12-29)
 - [priority] medium
 - [created] 2026-12-29
-- [effort] M - Phases 1 and 2 are one commit each, Phase 3 needs an egress capture first, Phase 4 a full-cycle capture
+- [effort] M - Phases 1, 2 and 4 are one commit each, Phase 3 is two (3a, 3b) with a capture between them
+- [decision] 2026-12-30 (owner) Accept the plan review below; no new roadmap item for any follow-up.
 
 ## Review baseline (2026-12-29, repo + live)
 
@@ -50,43 +57,56 @@ Findings 1, 2, 5 and 6 of the CNP security review of 2026-12-29, run on the day 
 - [finding] F5 (low) - internet-exposed pods with to-internet: open: jellyfin, mealie, sure-server. jellyfin and mealie are accepted exceptions in [[fqdn-narrowing-credential-holders]]; sure-server (financial data, app-native auth, no gateway OIDC) is in neither its scope nor its exception list.
 - [finding] F6 (hygiene) - alertmanager carries ingress.home.arpa/from-gateway-internal although its envoy-internal route was removed; a live check of every from-gateway-* label against the route backends found this one stale grant. Its to-internet: open to api.pushover.net is already in the scope of [[fqdn-narrowing-credential-holders]].
 
+## Plan review (2026-12-30, repo + live)
+
+- [fact] F1, F2, F5 and F6 hold against the repo: to-cluster on both EnvoyProxy pod labels (envoy-gateway/config/envoy.yaml); the 15 repo namespaces are the 12 listed plus the three recovery-path ones; no default-deny namespace has a fromEntities cluster/world or an empty fromEndpoints ingress; the alertmanager label backs no route; sure-server and sure-worker both carry to-internet: open.
+- [fact] Route backends in the ingress-open namespaces: echo-server (both gateway labels), hubble-ui (from-gateway-internal) and the flux webhook-receiver (flux-operator pods, unlabelable).
+- [fact] Live: the EG controller pod carries control-plane=envoy-gateway and app.kubernetes.io/name=gateway-helm; xDS is 18000 (18001 ratelimit and 18002 wasm are unused, rate limiting is local); webhook-receiver selects app=notification-controller with targetPort http-webhook = 9292.
+- [fact] Live 45 s capture: both proxies reached only coredns 53, pocket-id 1411 (a route backend with both gateway labels), crowdsec-bouncer 8080 and the EG controller 18000. No OIDC login ran in the window, so the idm hairpin to envoy-internal 10443 was not seen.
+- [fact] Hubble policy-verdict events (event_type 5) carry egress_allowed_by with every policy that allowed the flow (e.g. notification-controller to the GitHub API: flux-system-egress, to-internet). Verdicts fire on new connections only, and the proxies' xDS, bouncer and backend connections are long-lived.
+- [gap] lint-rendered I1 and I2 iterate the rendered workloads only; operator-made pods (Alertmanager, Prometheus, Grafana, CNPG, Dragonfly) and the Gateway proxies exist only in the modelled members, so a literal I2 mirror would miss the alertmanager case.
+- [gap] After Phase 3 a backend's from-gateway-* label is the proxy's egress grant, but in the three ingress-open namespaces nothing requires it today: a new route there without the label would 503.
+- [gap] A NotIn selector also matches identities without the namespace label (reserved:health, reserved:host). Harmless on one node (host to local endpoint passes); with a second node the remote health probe would break.
+
 ## Phase 1 - fail-closed ingress default-deny (F2)
 
-- [step] ingress-default-deny.yaml: endpointSelector matchExpressions key k8s:io.kubernetes.pod.namespace operator NotIn [kube-system, flux-system, networking]; header comment says new namespaces start closed.
-- [step] Update the networking label legend fact and AD-029 D1/D2 wording (every namespace except the three recovery-path ones).
-- [criterion] Live: the CCNP is valid, no new HubblePolicyDeny for 24h, and a throwaway pod in a namespace outside the old list gets its ingress dropped (Hubble shows POLICY_DENIED, ingress-default-deny).
+- [step] ingress-default-deny.yaml: endpointSelector matchExpressions k8s:io.kubernetes.pod.namespace Exists AND NotIn [flux-system, kube-system, networking]; Exists keeps the label-less reserved identities out; the header comment says a new namespace starts closed.
+- [step] Networking legend fact: ingress default-deny covers every namespace except the three recovery-path ones. AD-029 gets a dated D2 revision line, not a rewrite of D1/D2.
+- [criterion] Live: the CCNP is valid; cilium-dbg endpoint list shows the health endpoint's ingress enforcement unchanged and ingress enforcement enabled on a throwaway pod in the existing default namespace (out-of-band kubectl run, deleted after); no new HubblePolicyDeny for 24h.
 
-## Phase 2 - truthful alertmanager labels and guard I3 (F6)
+## Phase 2 - truthful gateway labels, guard I3 and I4 (F6)
 
 - [step] Drop ingress.home.arpa/from-gateway-internal from the alertmanager podMetadata in the kube-prometheus-stack HelmRelease.
-- [step] netpol-guard lint-rendered.sh: new rule I3 - a pod labelled from-gateway-internal must be selected by a Service that backs an envoy-internal HTTPRoute (the I2 mirror), with a fixture test in tools/netpol-guard/tests.
-- [criterion] lint-rendered passes; the I3 fixture fails on a stale label; live: alertmanager still reachable from grafana, silence-operator and flux notification-controller.
+- [step] netpol-guard lint-rendered.sh: I2 moves to the modelled members, and the new I3 mirrors it for envoy-internal - a member labelled from-gateway-internal must be selected by a Service that backs an envoy-internal HTTPRoute.
+- [step] netpol-guard I4 (route to label): every rendered Service backing an envoy-X HTTPRoute selects a member labelled from-gateway-X; a backend the render cannot see (flux-operator's webhook-receiver) is an exemptions.yaml entry whose control names the explicit egress rule in the proxy CNP.
+- [criterion] lint-rendered passes on the full render; fixtures: a stale from-gateway-internal label fails I3 on an Alertmanager CR and on a Deployment; a route backend without its label fails I4; netpol-guard tests green; live: alertmanager still reachable from grafana, silence-operator and flux notification-controller.
 
-## Phase 3 - gateway-egress replaces to-cluster on the proxies (F1)
+## Phase 3 - the proxies leave to-cluster (F1, option D)
 
-- [step] Evidence first: a Hubble capture of both proxies' FORWARDED egress (just k8s hubble-live-capture, then hubble-analyze per proxy) covering an OIDC login, a GitHub webhook delivery and a CrowdSec check.
-- [step] New CCNP gateway-egress in kube-system/cilium/netpols, one spec per proxy, selected by app.kubernetes.io/name=envoy + gateway.envoyproxy.io/owning-gateway-name:
-  - envoy-external: pods labelled ingress.home.arpa/from-gateway-external (any namespace); envoy-internal pods on 10443 (OIDC token endpoint hairpin by public hostname); envoy-gateway on 18000 (xDS); crowdsec-bouncer on 8080 (ext_authz); flux-system notification-controller on its webhook-receiver target port (github-webhook route).
-  - envoy-internal: pods labelled ingress.home.arpa/from-gateway-internal; envoy-internal 10443 hairpin; envoy-gateway 18000; crowdsec-bouncer 8080.
-- [step] Remove egress.home.arpa/to-cluster from both EnvoyProxy pod labels (envoy-gateway/config/envoy.yaml); update the header comments of ciliumnetworkpolicy-external/-internal.yaml.
-- [step] netpol-guard: extend I1 to the Envoy proxy members (kind Gateway in lint-rendered) so to-cluster, to-kubelet and to-talos-api cannot return on them.
-- [step] Legend: to-cluster is prometheus only; gateway-egress gets its own row.
-- [criterion] Live after the switch: every route answers on both gateways (OIDC login, github-webhook, a CrowdSec ban test), zero HubblePolicyDeny egress from either proxy for 24h, and a probe from the envoy-external pod to the node on 10250 is dropped.
-- [rollback] Re-add the to-cluster label to the EnvoyProxy pod labels; networking is outside ingress default-deny, so a miss shows as a 503 on one route plus an egress drop from the proxy and cannot block its own revert.
+- [step] 3a, one commit, to-cluster still on the proxies, so it narrows nothing:
+  - from-gateway-external and from-gateway-internal become two-spec CCNPs: spec 1 is the current ingress rule; spec 2 selects the owning proxy (matchLabels namespace networking, app.kubernetes.io/name=envoy, gateway.envoyproxy.io/owning-gateway-name) with egress to every pod carrying the label, any namespace, no port list (D1).
+  - Both EnvoyProxy pod labels add egress.home.arpa/to-gateways: "true" for the idm OIDC hairpin (coredns rewrites idm.* to the envoy-internal Service).
+  - ciliumnetworkpolicy-external/-internal.yaml gain an egress section: EG controller (control-plane=envoy-gateway) 18000 for xDS; crowdsec-bouncer 8080 for ext_authz; envoy-external only: flux-system app=notification-controller 9292 for the github-webhook route. The header comment names the egress sources in one line.
+- [step] Capture across the 3a rollout: the label change restarts both proxies, so every upstream connection is new. Start just k8s hubble-live-capture before the reconcile, then run an OIDC login on each gateway, a GitHub webhook delivery, a CrowdSec check and one request per route.
+- [criterion] 3a: every proxy egress policy verdict (event_type 5) lists at least one policy other than to-cluster in egress_allowed_by.
+- [step] 3b, one commit: drop egress.home.arpa/to-cluster from both EnvoyProxy pod labels; netpol-guard I1 extends to the Gateway members, so to-cluster, to-kubelet and to-talos-api cannot return on a proxy; legend: to-cluster is prometheus only, and the proxy row names its three egress carriers.
+- [criterion] 3b live: every route answers on both gateways (OIDC login, github-webhook, a CrowdSec ban test), zero HubblePolicyDeny egress from either proxy for 24h, and a probe from the envoy-external pod to the node on 10250 is dropped.
+- [rollback] 3b: re-add the to-cluster label. networking is outside ingress default-deny, so a miss shows as a 503 on one route plus an egress drop from the proxy and cannot block its own revert. If the miss is the github-webhook route, the revert lands on the 1h GitRepository interval unless flux reconcile source git is run by hand.
 
 ## Phase 4 - sure-server internet egress (F5)
 
 - [step] Capture sure-server and sure-worker internet destinations over a full cycle (incl. the scheduled Sidekiq jobs) and classify them by the fqdn-narrowing method (image-owned -> listed, UI-owned -> stay open with a reason).
 - [criterion] Either to-internet: listed with its FQDN list (G1 passes, no legitimate drop over a full cycle) or to-internet: open with a one-line reason next to the label.
 
-## Open decisions
+## Decisions
 
-- [decision-open] D1 - gateway-egress grants any port on the labelled backends (recommended: the callee's ingress label and the route decide, a port list duplicates the HTTPRoutes) or route ports only.
-- [decision-open] D2 - Phase 4 here or moved into [[fqdn-narrowing-credential-holders]] as one more scope line.
+- [decision] D1 2026-12-30 (owner) The proxies' backend egress grants any port: the from-gateway-* ingress side has no port list either, so an egress-only port list would contain nothing, and the HTTPRoutes already name the ports.
+- [decision] D2 2026-12-30 (owner) Phase 4 stays in this item.
+- [decision] D3 2026-12-30 (owner) Phase 3 uses option D, the existing AD-029 carriers; option A is rejected.
 
 ## Rules
 
-- [rule] One phase per commit, each verified live before the next; Phase 3 needs break-glass readiness like any networking change.
+- [rule] One phase per commit, each verified live before the next; Phase 3 is two commits (3a widens nothing, 3b removes to-cluster) with the capture between them, and needs break-glass readiness like any networking change.
 - [rule] No public addresses or hostnames in the manifests; cluster-settings variables only.
 
 ## Relations
