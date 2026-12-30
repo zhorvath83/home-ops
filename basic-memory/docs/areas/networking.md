@@ -131,7 +131,7 @@ Every label is a grant: inside the default-deny scope a pod's labels are its who
 - [fact] Egress is enforced for every non-hostNetwork pod (dns-egress selects all), so a pod reaches nothing beyond DNS that a label or its own CNP does not grant.
 - [fact] Host-to-pod traffic (kubelet probes, webhook calls, the apiserver service proxy) passes without a rule: the node is Cilium identity 1 (reserved:host + reserved:kube-apiserver) and AllowLocalhost is always.
 - [exception] flux-system-egress (namespace-wide, Flux pods cannot carry labels) and unlabelable-to-apiserver (one spec per pod that cannot carry a label, with its reason); explicit per-app rules listed in Update 2026-12-29 Phase 3.
-- [rule] Node access comes only from the node labels: netpol-guard N1 rejects a CiliumNetworkPolicy egress rule to host, kube-apiserver, remote-node, cluster or all. I1 keeps to-cluster, to-kubelet and to-talos-api off internet-exposed pods; I2, S1-S5 and G0-G3 as described in tools/netpol-guard.
+- [rule] Node access comes only from the node labels: netpol-guard N1 rejects a CiliumNetworkPolicy egress rule to host, kube-apiserver, remote-node, cluster or all. I1 keeps to-cluster, to-kubelet and to-talos-api off internet-exposed pods; I2/I3 back every from-gateway-external/-internal label (operator-made pods included) with a route of that gateway; I4 requires every pod behind a gateway route backend to carry that gateway's label; S1-S5 and G0-G3 as described in tools/netpol-guard.
 - [method] HubblePolicyDeny triage: under grant-only labels a legitimate drop is a missing grant. An egress drop means the source lacks a label (or its CNP a list entry), an ingress drop that the destination lacks one; `just k8s show-cnp-matrix <app>` shows the pod's grants. Fix it with the label, never with a broad rule; the flow log query in the alert description shows the ports.
 
 ## Claims (verified against repo)
@@ -662,3 +662,9 @@ Service-label legend (repo, 2026-12-29):
 - [change] ingress-default-deny selects every pod whose namespace is not kube-system, flux-system or networking (matchExpressions Exists AND NotIn) instead of listing the twelve closed namespaces, so a new namespace starts closed ([[netpol-residual-hardening]] Phase 1, commit d7bf7814d).
 - [fact] A NotIn selector alone also matches identities without a namespace label; Exists keeps reserved:health and reserved:host out. Live evidence: dns-egress (endpointSelector {}) already selects reserved:health, whose endpoint is egress-enforced.
 - [observation] [verify-status] Verified live 2026-12-30: cilium-dbg endpoint list identical to the pre-deploy baseline (84 endpoints) and a probe pod in default got ingress enforcement. verified_at not bumped: only this claim was verified.
+
+## Update - 2026-12-30: gateway labels guarded both ways
+
+- [change] alertmanager no longer carries ingress.home.arpa/from-gateway-internal (its envoy-internal route was removed earlier); live: the Cilium BPF policy of the alertmanager endpoint allows grafana, silence-operator and notification-controller on 9093 and prometheus on any port, and has no entry for envoy-internal ([[netpol-residual-hardening]] Phase 2, commit d84c2e042).
+- [change] netpol-guard lint-rendered: I1/I2 cover the modelled operator pods too, I3 mirrors I2 for envoy-internal, I4 checks route backend to label; the grafana-operator Service (<cr>-service, app=<cr>) is modelled from the Grafana CR; flux-system/webhook-receiver is exempt from I4 (flux-operator owns the Service and pods).
+- [observation] [verify-status] Verified live 2026-12-30 (BPF policy, Hubble) and in CI (Netpol Guard green on d84c2e042). verified_at not bumped: only these claims were verified.

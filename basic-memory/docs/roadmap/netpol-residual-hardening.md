@@ -42,7 +42,8 @@ The plan was reviewed on 2026-12-30 (repo + live); the owner accepted every prop
 ## Metadata (observation-form, schema validation)
 
 - [topic] Residual network policy hardening after AD-029
-- [status] in-progress (2026-12-30, Phase 1 live, its 24h watch open; was: proposed 2026-12-29)
+- [status] in-progress (2026-12-30, Phases 1 and 2 live, the Phase 1 24h watch open; was: proposed 2026-12-29)
+- [decision] 2026-12-30 (owner) Do not wait for the Phase 1 24h watch before Phase 2; the watch keeps running alongside.
 - [priority] medium
 - [created] 2026-12-29
 - [effort] M - Phases 1, 2 and 4 are one commit each, Phase 3 is two (3a, 3b) with a capture between them
@@ -82,6 +83,8 @@ The plan was reviewed on 2026-12-30 (repo + live); the owner accepted every prop
 - [step] netpol-guard lint-rendered.sh: I2 moves to the modelled members, and the new I3 mirrors it for envoy-internal - a member labelled from-gateway-internal must be selected by a Service that backs an envoy-internal HTTPRoute.
 - [step] netpol-guard I4 (route to label): every rendered Service backing an envoy-X HTTPRoute selects a member labelled from-gateway-X; a backend the render cannot see (flux-operator's webhook-receiver) is an exemptions.yaml entry whose control names the explicit egress rule in the proxy CNP.
 - [criterion] lint-rendered passes on the full render; fixtures: a stale from-gateway-internal label fails I3 on an Alertmanager CR and on a Deployment; a route backend without its label fails I4; netpol-guard tests green; live: alertmanager still reachable from grafana, silence-operator and flux notification-controller.
+- [progress] 2026-12-30 live: commit d84c2e042 (CI Netpol Guard, Flate and Route Auth Guard green). On the real render before the label removal the new guard failed exactly I3 on the Alertmanager and I4 on flux-system/webhook-receiver; after it: 11 exposed pods (grafana now counted), 41 gateway route backends, the webhook-receiver I4 exemption. Tests 82/82, the 10 new cases each seen failing first. The alertmanager pod rolled without the label; its BPF policy allows grafana, silence-operator and notification-controller on 9093 and prometheus on any port, with no entry for envoy-internal.
+- [fact] I4 exemptions are keyed <namespace>/<service>; lint-rendered owns the staleness of I3/I4 exemptions, lint.sh keeps the registry checks and the I1/I2 staleness. The grafana-operator Service is modelled as <cr>-service selecting app=<cr> (live: grafana-service selects app=grafana).
 
 ## Phase 3 - the proxies leave to-cluster (F1, option D)
 
