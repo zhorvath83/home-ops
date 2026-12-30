@@ -100,7 +100,7 @@ The SK hynix PC801 (OS / EPHEMERAL / etcd disk, see [[AD-012-nvme-split-os-vs-da
 - [follow-up] APST off on k8s-cp0 - deferred by the owner 2026-12-29; trigger: a recurrence of the hang (Talos upgrade + reboot run by the owner)
 - [follow-up] Unsafe-shutdown counter experiment at the next planned clean reboot
 - [follow-up] OMV scheduled long self-test for the NAS HDD
-- [follow-up] [[talos-kernel-log-to-victorialogs]] (accepted 2026-12-29)
+- [follow-up] [[talos-kernel-log-to-victorialogs]] (done 2026-12-30: 69b876e0b collector, 46f063981 alert rules)
 - [follow-up] [[smartctl-swap-proof-identity]] (accepted 2026-12-29)
 - [follow-up] Offered, undecided: check that the external heartbeat side alerts on a missed ping, etcd snapshot backup, smart plug for out-of-band power
 - [follow-up] If the hang recurs with APST off: replace the PC801

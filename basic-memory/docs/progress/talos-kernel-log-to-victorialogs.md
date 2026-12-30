@@ -1,10 +1,10 @@
 ---
 title: talos-kernel-log-to-victorialogs
 type: roadmap
-permalink: docs/roadmap/talos-kernel-log-to-victorialogs
+permalink: docs/progress/talos-kernel-log-to-victorialogs
 topic: Forward the Talos kernel log of k8s-cp0 to VictoriaLogs through the existing
   vlagent collector and alert on kernel storage errors
-status: accepted
+status: done
 priority: medium
 scope: Add a fileCollector for /var/log/kernel.log to the existing victoria-logs-collector
   DaemonSet and one vmalert-logs rule group for kernel storage errors (NVMe timeout
@@ -34,12 +34,14 @@ options:
 
 # talos-kernel-log-to-victorialogs
 
-Follow-up of [[pc801-nvme-controller-hang]]. Plan written and accepted by the owner 2026-12-29; nothing implemented yet.
+> Originally at `docs/roadmap/talos-kernel-log-to-victorialogs`. Moved to `docs/progress/` upon completion per the project's "Fully implemented roadmap items -> progress/" convention.
+
+Follow-up of [[pc801-nvme-controller-hang]]. Plan accepted by the owner 2026-12-29, delivered 2026-12-30.
 
 ## Metadata (observation-form, schema validation)
 
 - [topic] Talos kernel.log -> VictoriaLogs via the existing vlagent collector, plus kernel storage-error alerts
-- [status] in progress - plan approved 2026-12-29 (option A); Phase 1 verified 2026-12-30, D6-D9 decided
+- [status] done - Phases 1-4 delivered and verified live 2026-12-30 (69b876e0b collector, 46f063981 rules)
 - [priority] medium - closes the "kernel errors are seen only by luck" gap; does not cover an OS-disk death
 - [created] 2026-12-29
 - [effort] S - one HelmRelease flag, one rules file, one configMapGenerator line, live verification
@@ -167,7 +169,15 @@ Verification only, nothing committed. Scratch evidence: helm template of chart 0
 - [step] vmalert-logs/app/rules/talos-kernel.yaml, group talos-kernel (vlogs, 1m): KernelNVMeControllerFailure, KernelBlockIOError, KernelXFSError, KernelPCIeUncorrectedError (critical); KernelNVMeIOTimeout, KernelPCIeCorrectedError, KernelLogSilent (warning); configMapGenerator key talos-kernel.yaml
 - [verified] The exact exprs from the file on the live VictoriaLogs: all seven evaluate without error and return nothing on live data; the AER rule over 1h finds the backlog AER line without the age filter (dev 0000:01:00.0) and nothing with it - the roadmap backlog criterion; 19 synthetic lines through the exact filters fire the right rule with the right dev, the same lines with the 2026-12-24 timestamp fire nothing; KernelLogSilent returns lines=0 on an empty stream
 - [verified] kustomize build lists the talos-kernel.yaml key in vmalert-logs-rules; pre-commit passed (flate-test outside the sandbox)
-- [commit] 46f063981 (code), pushed to main 2026-12-30; vmalert-logs load check pending
+- [commit] 46f063981 (code), pushed to main 2026-12-30
+- [verified] Live: ConfigMap vmalert-logs-rules carries talos-kernel.yaml; vmalert-logs loaded the group, all seven rules evaluated at 21:06:56Z with health ok and no lastError; vmalert_config_last_reload_successful 1 and vmalert_alerting_rules_errors_total 0 for every rule, so VMAlertLogsConfigReloadFailed and RuleErrors stay silent
+- [verified] Backlog in production: the vlagent-persistent-checkpoint rollout re-created the collector at 21:03:53Z (pod zhwhb, empty PVC) and it re-read the whole kernel.log, the 2026-12-24 AER line included; the 21:06:56Z evaluation had that line inside its 5m window and KernelPCIeCorrectedError stayed inactive
+- [observation] The next re-create (pod mwdlj, 21:07:03Z) read 1 new line: with the PVC the file checkpoint survives a pod re-create ([[vlagent-persistent-checkpoint]])
+
+### Phase 4 - documentation (2026-12-30)
+
+- [step] docs/areas/observability: Update section for the kernel log source, the talos-kernel group, the embedded-timestamp convention and the OS-disk limit
+- [step] This note moved from docs/roadmap to docs/progress; the incident follow-up marked done
 
 ## Acceptance criteria
 

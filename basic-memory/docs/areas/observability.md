@@ -425,3 +425,13 @@ Implements [[grafana-victorialogs-datasource]]; supersedes D13 of [[grafana-oper
 
 - [change] observability is under ingress-default-deny; Prometheus, victoria-logs and vmalert-logs lost their explicit host/kube-apiserver probe rules (host-to-pod needs none), and the ingress-only vmalert-logs CNP was deleted. grafana-operator and silence-operator reach the apiserver through to-apiserver (6443) only. Labels and legend: [[networking]] "Label legend (AD-029)"; older Update sections use the AD-023 names.
 - [method] HubblePolicyDeny triage under AD-029: [[networking]] "Label legend (AD-029)", the [method] line.
+
+## Update - 2026-12-30: Talos kernel log in VictoriaLogs + kernel storage alerts
+
+- [component] The victoria-logs-collector file collector reads /var/log/kernel.log (Talos kmsg lines plus [talos] machined lines, plain text) into the stream `{file="/var/log/kernel.log", hostname=<node>}`; hostname comes from the kubelet's $(NODE_NAME) expansion, vlagent's own hostname field (the pod name) is stored as collector_pod; kernel.log.1 is not read (69b876e0b) ([[talos-kernel-log-to-victorialogs]])
+- [fact] Plain-text lines carry no parsed time: _time is the read time, about 10 s after the kernel timestamp (measured 2026-12-30)
+- [alert] vmalert-logs group talos-kernel (`rules/talos-kernel.yaml`, 46f063981): critical KernelNVMeControllerFailure, KernelBlockIOError, KernelXFSError, KernelPCIeUncorrectedError; warning KernelNVMeIOTimeout, KernelPCIeCorrectedError, KernelLogSilent (no kernel.log line for 1h; the node writes one at least every 15 min)
+- [convention] A log rule over a plain-text source must filter on the timestamp embedded in the line, not on _time alone: `extract "[<ktime>]: " | math round((now() - ktime) / 1e9) as age_s | filter age_s:<900`. Without it a re-read of the file (first start, lost checkpoint) re-fires old errors. Verified live 2026-12-30: a re-read 2026-12-24 AER line inside the 5m window left KernelPCIeCorrectedError inactive
+- [convention] Kernel patterns are anchored to `^kern: +[a-z]+: \[...\]: ` and the kernel's own format strings: plain `AER:` matches the boot line "AER: enabled with IRQ" and plain `timeout` matches the Talos dns-resolve-cache warnings in the same file
+- [limit] An OS-disk (PC801) death is not recorded: kernel.log, the collector and VictoriaLogs all depend on that disk; only `talosctl dmesg` before a reboot captures it ([[pc801-nvme-controller-hang]]). A kernel line ingested more than 15 min late is searchable but does not page
+- [gotcha] victoria-logs-collector chart 0.3.12 renders an empty-string extraArgs value as a bare positional argument (no `--`), which breaks the vlagent command line; never set a flag to "" through extraArgs
