@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
-# Ingress only. Egress (xDS, route backends, ext_authz, DNS) comes from the to-cluster label; no internet.
+# Egress: route backends from from-gateway-internal, the idm hairpin from to-gateways, DNS from dns-egress, the rest below; no internet.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -38,4 +38,24 @@ spec:
       toPorts:
         - ports:
             - port: "19001"
+              protocol: TCP
+  egress:
+    # xDS from the Envoy Gateway controller.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: networking
+            control-plane: envoy-gateway
+      toPorts:
+        - ports:
+            - port: "18000"
+              protocol: TCP
+    # CrowdSec ext_authz; the bouncer chart offers no pod labels.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: crowdsec
+            app.kubernetes.io/name: crowdsec-bouncer
+            app.kubernetes.io/instance: crowdsec-bouncer
+      toPorts:
+        - ports:
+            - port: "8080"
               protocol: TCP

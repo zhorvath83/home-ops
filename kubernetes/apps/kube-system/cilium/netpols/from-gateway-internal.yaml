@@ -1,21 +1,31 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
-# Ingress from envoy-internal for pods labelled ingress.home.arpa/from-gateway-internal (AD-029).
+# Pods labelled ingress.home.arpa/from-gateway-internal take ingress from envoy-internal, and that proxy may reach them (AD-029).
+# No port list on either side: the HTTPRoutes name the ports.
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:
   name: from-gateway-internal
-spec:
-  endpointSelector:
-    matchLabels:
-      ingress.home.arpa/from-gateway-internal: "true"
-  ingress:
-    - fromEndpoints:
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: networking
-            app.kubernetes.io/name: envoy
-          matchExpressions:
-            - key: gateway.envoyproxy.io/owning-gateway-name
-              operator: In
-              values:
-                - envoy-internal
+specs:
+  - endpointSelector:
+      matchLabels:
+        ingress.home.arpa/from-gateway-internal: "true"
+    ingress:
+      - fromEndpoints:
+          - matchLabels:
+              k8s:io.kubernetes.pod.namespace: networking
+              app.kubernetes.io/name: envoy
+            matchExpressions:
+              - key: gateway.envoyproxy.io/owning-gateway-name
+                operator: In
+                values:
+                  - envoy-internal
+  - endpointSelector:
+      matchLabels:
+        k8s:io.kubernetes.pod.namespace: networking
+        app.kubernetes.io/name: envoy
+        gateway.envoyproxy.io/owning-gateway-name: envoy-internal
+    egress:
+      - toEndpoints:
+          - matchLabels:
+              ingress.home.arpa/from-gateway-internal: "true"

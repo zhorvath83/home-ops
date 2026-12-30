@@ -46,7 +46,10 @@ spec:
                 claimName: geoip
                 readOnly: true
           labels:
+            # Redundant with the explicit egress; dropped once a capture proves it complete (netpol-residual-hardening 3b).
             egress.home.arpa/to-cluster: "true"
+            # OIDC token calls: coredns sends idm.* to the envoy-internal Service.
+            egress.home.arpa/to-gateways: "true"
         patch:
           type: StrategicMerge
           value:
@@ -146,7 +149,10 @@ spec:
         pod:
           labels:
             ingress.home.arpa/from-lan: listed
+            # Redundant with the explicit egress; dropped once a capture proves it complete (netpol-residual-hardening 3b).
             egress.home.arpa/to-cluster: "true"
+            # OIDC token calls: coredns sends idm.* to the envoy-internal Service.
+            egress.home.arpa/to-gateways: "true"
         patch:
           type: StrategicMerge
           value:
