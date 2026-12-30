@@ -2,7 +2,8 @@
 # Exposed-app egress guard, layer 1 (static): an app-template pod labelled
 # ingress.home.arpa/from-gateway-external carries none of to-cluster, to-kubelet, to-talos-api (I1), and its
 # app directory publishes an envoy-external route in values.route or a sibling HTTPRoute (I2).
-# Exemptions: exemptions.yaml, keyed <namespace>/<release>. Layer 2 (lint-rendered.sh) sees every chart.
+# Exemptions: exemptions.yaml, keyed <namespace>/<release>. Layer 2 (lint-rendered.sh) sees every chart and
+# alone evaluates I3/I4, so it checks their staleness; this layer checks the registry and I1/I2 staleness.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -84,13 +85,13 @@ def warn($rule; $where; $msg): {level: "warn", text: "[\($rule)] \($where): \($m
     ($ex | to_entries[] | .key as $k | .value
      | (select((.reason | nonempty) | not) | err("REG"; "exempt.\($k)"; "reason is mandatory")),
        (select((.control | nonempty) | not) | err("REG"; "exempt.\($k)"; "control is mandatory")),
-       (select(((.rules // []) | length) == 0 or any((.rules // [])[]; . != "I1" and . != "I2"))
-        | err("REG"; "exempt.\($k)"; "rules must be a non-empty subset of I1, I2")),
+       (select(((.rules // []) | length) == 0 or any((.rules // [])[]; IN("I1", "I2", "I3", "I4") | not))
+        | err("REG"; "exempt.\($k)"; "rules must be a non-empty subset of I1, I2, I3, I4")),
        (select(.temporary == true and ((.tracking | nonempty) | not))
         | err("REG"; "exempt.\($k)"; "temporary exemption needs a tracking BM permalink"))),
 
     # No stale exemptions.
-    ($ex | to_entries[] | .key as $k | (.value.rules // [])[] | . as $rule
+    ($ex | to_entries[] | .key as $k | (.value.rules // [])[] | select(IN("I1", "I2")) | . as $rule
      | select(any($viol[]; .key == $k and .rule == $rule) | not)
      | err("STALE"; "exempt.\($k)"; "no pod violates \($rule), remove the exemption")),
 

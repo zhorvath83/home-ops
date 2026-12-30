@@ -142,5 +142,21 @@ check node-entity-apiserver l2 1 '\[N1\].*web/internal.*kube-apiserver' "mut '${
 check node-entity-host-cluster l2 1 '\[N1\].*web/internal.*host, cluster' "mut '${internal_cnp}.egress += [{toEntities: [\"host\", \"world\", \"cluster\"]}]'"
 check node-entity-world-ok l2 0 '3 listed grant' "mut '${internal_cnp}.egress += [{toEntities: [\"world\"]}]'"
 
+echo "L2 - gateway labels"
+int_label='ingress.home.arpa/from-gateway-internal'
+ghost_route="mut '. + [{kind: \"HTTPRoute\", metadata: {name: \"ghost\", namespace: \"web\"}, spec: {parentRefs: [{name: \"envoy-internal\"}], rules: [{backendRefs: [{name: \"ghost\", port: 80}]}]}}]'"
+exempt_i4='yq -i ".exempt[\"web/ghost\"] = {\"rules\": [\"I4\"], \"reason\": \"r\", \"control\": \"c\"}" exemptions.yaml'
+grafana_ext="mut '(.[] | select(.kind == \"Grafana\") | .spec.deployment.spec.template.metadata.labels[\"${ext_label}\"]) = \"true\"'"
+check gw-i3-deployment l2 1 '\[I3\].*Deployment web/raw' "raw_deploy '{\"${int_label}\": \"true\"}'"
+check gw-i3-alertmanager l2 1 '\[I3\].*Alertmanager observability/kube-prometheus-stack' "mut '(.[] | select(.kind == \"Alertmanager\") | .spec.podMetadata.labels[\"${int_label}\"]) = \"true\"'"
+check gw-i2-grafana l2 1 '\[I2\].*Grafana observability/grafana' "${grafana_ext}"
+check gw-grafana-operator-service l2 0 '3 rendered exposed pod' "${grafana_ext} && mut '. + [{kind: \"HTTPRoute\", metadata: {name: \"grafana\", namespace: \"observability\"}, spec: {parentRefs: [{name: \"envoy-external\"}], rules: [{backendRefs: [{name: \"grafana-service\", port: 3000}]}]}}]'"
+check gw-i4-unlabelled l2 1 '\[I4\].*Service web/internal.*Deployment web/internal lacks ingress.home.arpa/from-gateway-internal' "mut '(.[] | select(.kind == \"Deployment\" and .metadata.name == \"internal\") | .spec.template.metadata.labels) |= del(.[\"${int_label}\"])'"
+check gw-i4-not-rendered l2 1 '\[I4\].*Service web/ghost.*not in the render' "${ghost_route}"
+check gw-i4-no-pod l2 1 '\[I4\].*Service web/ghost.*selects no rendered pod' "${ghost_route} && mut '. + [{kind: \"Service\", metadata: {name: \"ghost\", namespace: \"web\"}, spec: {selector: {app: \"ghost\"}}}]'"
+check gw-i4-exempted l2 0 '\[EXEMPT\].*I4 exempted by web/ghost' "${ghost_route} && ${exempt_i4}"
+check gw-i4-stale l2 1 '\[STALE\].*web/ghost' "${exempt_i4}"
+check gw-i4-exemption-l1 l1 0 '2 exposed pod' "${exempt_i4}"
+
 printf '\n%s passed, %s failed\n' "${passed}" "${failed}"
 [ "${failed}" -eq 0 ]

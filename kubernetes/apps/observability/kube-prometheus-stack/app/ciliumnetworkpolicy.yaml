@@ -31,7 +31,7 @@ spec:
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
 # flux notification-controller cannot carry pod labels, so it stays explicit (AD-029 exception b);
-# the other API callers use to-alertmanager, gateway and Prometheus ingress come from the labels.
+# the other API callers use to-alertmanager, Prometheus ingress comes from its label.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

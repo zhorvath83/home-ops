@@ -1,4 +1,9 @@
 ---
-# Exposed-app egress guard exemptions, keyed <namespace>/<release>.
-# Each entry: rules (I1 and/or I2), reason, control; a known gap adds temporary: true + tracking: <BM permalink>.
-exempt: {}
+# Exposed-app egress guard exemptions, keyed <namespace>/<release> (I4: <namespace>/<service>).
+# Each entry: rules (I1-I4), reason, control; a known gap adds temporary: true + tracking: <BM permalink>.
+exempt:
+  flux-system/webhook-receiver:
+    rules:
+      - I4
+    reason: flux-operator creates the Service and the notification-controller pods, so the render holds neither and they cannot carry a gateway label
+    control: envoy-external reaches it through to-cluster today; Phase 3 of docs/roadmap/netpol-residual-hardening replaces that with an explicit egress rule in CiliumNetworkPolicy networking/envoy-external

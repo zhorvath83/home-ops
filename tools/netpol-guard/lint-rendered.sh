@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Exposed-app egress guard, layer 2 (rendered): checks a full render (flate build all -o json) for
-# every carrier of ingress.home.arpa/from-gateway-external, whatever the chart. I1: the pod
-# template carries none of to-cluster, to-kubelet, to-talos-api. I2: a Service selecting the pod is the
-# backend of an envoy-external HTTPRoute. Exemptions: exemptions.yaml (layer 1 owns their checks).
+# every carrier of ingress.home.arpa/from-gateway-external, whatever the chart or operator. I1: the pod
+# template carries none of to-cluster, to-kubelet, to-talos-api. I2 (I3): a Service selecting the pod is the
+# backend of an envoy-external (envoy-internal) HTTPRoute. I4: every pod behind a gateway's route backend carries
+# that gateway's label, which is the proxy's egress grant. Exemptions: exemptions.yaml (layer 1 owns their checks,
+# this layer the staleness of I3/I4).
 # Service labels (AD-029): S1 every egress.home.arpa/to-<x> label has a CCNP to-<x>; S2 every callee of
 # a to-<x> CCNP carries ingress.home.arpa/from-consumers; S5 <x> is the callee's name (cnpg.io/cluster,
 # app.kubernetes.io/name or app.kubernetes.io/instance in the callee selector); S3/S4 warn on an unused CCNP or callee label.
@@ -33,6 +35,10 @@ def selmatch($sel; $p):
   | all((.key | sub("^(k8s|any):"; "")) as $k
         | if $k == "io.kubernetes.pod.namespace" then .value == $p.ns else $p.labels[$k] == .value end);
 def nodegrants: ["egress.home.arpa/to-cluster", "egress.home.arpa/to-kubelet", "egress.home.arpa/to-talos-api"];
+# A Service selector against a rendered pod of its namespace; an empty selector selects nothing.
+def selects($s; $p): $s.ns == $p.ns and ($s.sel | length) > 0 and ($s.sel | to_entries | all(.value == $p.labels[.key]));
+def mkey: "\(.ns)/\(.labels["app.kubernetes.io/instance"] // .name)";
+def mwhere: "\(.kind) \(.ns)/\(.name)";
 def err($rule; $msg): {level: "error", text: "[\($rule)] \($msg)"};
 def warn($rule; $msg): {level: "warn", text: "[\($rule)] \($msg)"};
 # RFC1918 and CGNAT count as LAN; any other CIDR is the public internet.
@@ -91,19 +97,40 @@ def cidrs($k): ((.[$k] // []) | map(if type == "object" then .cidr else . end));
       by: [$lists[] | select(.[$g.key] and ((.sel.matchExpressions // []) | length) == 0
                              and selmatch({matchLabels: ((.sel.matchLabels // {}) + {"k8s:io.kubernetes.pod.namespace": .ns})}; $m))
            | "\(.ns)/\(.name)"] | unique}] as $listed
-| [$objs[] | select(.kind == "Service") | {ns: (.metadata.namespace // ""), name: .metadata.name, sel: (.spec.selector // {})}] as $svcs
-| [$objs[] | select(.kind == "HTTPRoute" and any(.spec.parentRefs[]?; .name == "envoy-external"))
-   | (.metadata.namespace // "") as $rns
-   | .spec.rules[]?.backendRefs[]?
-   | select((.kind // "Service") == "Service" and (.group // "") == "")
-   | {ns: (.namespace // $rns), name}] as $backends
-| [$svcs[] | . as $s | select(any($backends[]; .ns == $s.ns and .name == $s.name))] as $routed
-| [$workloads[] | select(.labels["ingress.home.arpa/from-gateway-external"] == "true") | . as $w
-   | {key: "\($w.ns)/\($w.labels["app.kubernetes.io/instance"] // $w.name)",
-      where: "\($w.kind) \($w.ns)/\($w.name)",
-      held: ([nodegrants[] as $k | select($w.labels[$k] == "true") | $k] | map(sub("^egress.home.arpa/"; ""))),
-      i2: any($routed[]; .ns == $w.ns and (.sel | length) > 0
-                         and (.sel | to_entries | all(.value == $w.labels[.key])))}] as $pods
+# grafana-operator makes the Service <cr>-service selecting app=<cr>; the render holds only the CR.
+| ([$objs[] | select(.kind == "Service") | {ns: (.metadata.namespace // ""), name: .metadata.name, sel: (.spec.selector // {})}]
+   + [$objs[] | select(.kind == "Grafana" and ((.apiVersion // "") | startswith("grafana.integreatly.org/")))
+      | {ns: (.metadata.namespace // ""), name: "\(.metadata.name)-service", sel: {app: .metadata.name}}]) as $svcs
+| [{gw: "envoy-external", label: "ingress.home.arpa/from-gateway-external", rule: "I2"},
+   {gw: "envoy-internal", label: "ingress.home.arpa/from-gateway-internal", rule: "I3"}
+   | . as $g
+   | . + {backends: ([$objs[] | select(.kind == "HTTPRoute" and any(.spec.parentRefs[]?; .name == $g.gw))
+                     | (.metadata.namespace // "") as $rns
+                     | .spec.rules[]?.backendRefs[]?
+                     | select((.kind // "Service") == "Service" and (.group // "") == "")
+                     | {ns: (.namespace // $rns), name}] | unique)}] as $routes
+| $routes[0].backends as $backends
+| [$members[] | select(.labels["ingress.home.arpa/from-gateway-external"] == "true")] as $pods
+| [
+    ($pods[] | . as $w | [nodegrants[] as $k | select($w.labels[$k] == "true") | $k | sub("^egress.home.arpa/"; "")] as $held
+     | select(($held | length) > 0)
+     | {rule: "I1", key: ($w | mkey), where: ($w | mwhere),
+        msg: "from-gateway-external with \($held | join(", ")) gives an internet-exposed pod in-cluster or node egress"}),
+    ($routes[] | . as $r | [$svcs[] | . as $s | select(any($r.backends[]; .ns == $s.ns and .name == $s.name))] as $routed
+     | $members[] | select(.labels[$r.label] == "true") | . as $w
+     | select(any($routed[]; selects(.; $w)) | not)
+     | {rule: $r.rule, key: ($w | mkey), where: ($w | mwhere),
+        msg: "\($r.label | sub("^ingress.home.arpa/"; "")) but no Service selecting it backs an \($r.gw) HTTPRoute"}),
+    ($routes[] | . as $r | $r.backends[] | . as $b | "\($b.ns)/\($b.name)" as $key
+     | {rule: "I4", key: $key, where: "Service \($key)"} as $v
+     | [$svcs[] | select(.ns == $b.ns and .name == $b.name)][0] as $s
+     | if $s == null then $v + {msg: "backs an \($r.gw) HTTPRoute but is not in the render"}
+       else [$members[] | select(selects($s; .))] as $hits
+         | if ($hits | length) == 0 then $v + {msg: "backs an \($r.gw) HTTPRoute but selects no rendered pod"}
+           else ($hits[] | select(.labels[$r.label] != "true")
+                 | $v + {msg: "backs an \($r.gw) HTTPRoute but \(.kind) \(.ns)/\(.name) lacks \($r.label)"}) end
+       end)
+  ] as $viol
 | [
     # L2.1 sanity: an empty or partial render must never pass.
     (select(($workloads | length) == 0) | err("L2.1"; "rendered stream has no workload")),
@@ -158,16 +185,18 @@ def cidrs($k): ((.[$k] // []) | map(if type == "object" then .cidr else . end));
      | select(($hit | length) > 0)
      | err("N1"; "CiliumNetworkPolicy \($w): egress toEntities \($hit | join(", ")) reaches the node; grant it with a to-apiserver, to-kubelet, to-talos-api, to-node-dns or to-hubble label")),
 
-    ($pods[] | (select((.held | length) > 0) | . + {rule: "I1", msg: "from-gateway-external with \(.held | join(", ")) gives an internet-exposed pod in-cluster or node egress"}),
-               (select(.i2 | not) | . + {rule: "I2", msg: "from-gateway-external but no Service selecting it backs an envoy-external HTTPRoute"})
-     | . as $v | $ex[$v.key] as $e
+    ($viol[] | . as $v | $ex[$v.key] as $e
      | if $e != null and (($e.rules // []) | index($v.rule)) != null
        then warn("EXEMPT"; "\($v.where): \($v.rule) exempted by \($v.key): \($e.reason)")
-       else err($v.rule; "\($v.where): \($v.msg)") end)
+       else err($v.rule; "\($v.where): \($v.msg)") end),
+    ($ex | to_entries[] | .key as $k | (.value.rules // [])[] | select(IN("I3", "I4")) | . as $rule
+     | select(any($viol[]; .key == $k and .rule == $rule) | not)
+     | err("STALE"; "exempt.\($k): nothing in the render violates \($rule), remove the exemption"))
   ] | unique_by(.text) as $out
 | ($out[] | if .level == "error" then "  \u001b[31m✗\u001b[0m \(.text)" else "  \u001b[33m!\u001b[0m \(.text)" end),
   (if any($out[]; .level == "error") then "FAIL"
    else "  \u001b[32m✓\u001b[0m \($pods | length) rendered exposed pod(s) lack to-cluster/to-kubelet/to-talos-api and have an envoy-external route",
+        "  \u001b[32m✓\u001b[0m \([$routes[].backends[]] | length) gateway route backend(s) select only pods with their gateway label",
         "  \u001b[32m✓\u001b[0m \($svc | length) service label CCNP(s) match their consumers and callees",
         "  \u001b[32m✓\u001b[0m \([$listed[] | select(.v == "listed" and (.by | length) > 0)] | length) listed grant(s) match their labels" end)
 ' | {
