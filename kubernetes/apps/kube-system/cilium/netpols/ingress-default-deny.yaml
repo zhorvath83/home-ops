@@ -1,6 +1,6 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
-# Ingress default-deny (AD-029 D1/D2): a pod in a listed namespace gets only the ingress its labels grant.
+# Ingress default-deny (AD-029 D1/D2): a pod gets only the ingress its labels grant, so a new namespace starts closed.
 # kube-system, flux-system and networking stay outside: a break there blocks the recovery path.
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
@@ -9,20 +9,14 @@ metadata:
 spec:
   endpointSelector:
     matchExpressions:
+      # NotIn alone also matches label-less reserved identities (health, host); Exists keeps them out.
       - key: k8s:io.kubernetes.pod.namespace
-        operator: In
+        operator: Exists
+      - key: k8s:io.kubernetes.pod.namespace
+        operator: NotIn
         values:
-          - ai
-          - cert-manager
-          - crowdsec
-          - database
-          - downloads
-          - external-secrets
-          - media
-          - observability
-          - security
-          - selfhosted
-          - system-upgrade
-          - volsync-system
+          - flux-system
+          - kube-system
+          - networking
   ingress:
     - {}
