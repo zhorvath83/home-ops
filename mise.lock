@@ -907,7 +907,7 @@ checksum = "sha256:f167b827e2592ab050128d6d73c6d369fad6e6092b89c27ef1c48b923688a
 url = "https://dl.k8s.io/v1.37.4/bin/windows/amd64/kubectl.exe"
 
 [[tools."npm:markdownlint-cli2"]]
-version = "0.24.2"
+version = "0.25.0"
 backend = "npm:markdownlint-cli2"
 
 [[tools."pipx:ansible"]]
