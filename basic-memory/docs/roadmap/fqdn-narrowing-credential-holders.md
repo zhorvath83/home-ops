@@ -7,7 +7,7 @@ status: proposed
 priority: low
 scope: Move the credential and data holders from egress.home.arpa/to-internet open
   to listed, with an FQDN list in their own CNP - the backup plane (kopia UI, KopiaMaintenance,
-  VolSync movers) through a shared to-s3 label, alertmanager, recyclarr and crosswatch.
+  VolSync movers) through a shared to-s3 label, alertmanager, recyclarr, crosswatch and sure.
   Apps whose destination list is owned by their UI stay open.
 rationale: AD-029 closed in-cluster lateral reach; internet exfiltration is the residual
   half of the AD-023 threat model. A compromised or supply-chain-poisoned pod with
@@ -42,6 +42,7 @@ Split out of [[network-policy-label-model]] (its optional Phase 8) on 2026-12-29
 - [scope] alertmanager: api.pushover.net, hc-ping.com.
 - [scope] recyclarr: github.com, raw.githubusercontent.com (radarr/sonarr already via service labels).
 - [scope] crosswatch: only the providers actually enabled.
+- [scope] sure-server and sure-worker (moved here from [[netpol-residual-hardening]] Phase 4 on 2026-12-30, its finding F5): financial data, app-native auth, internet-exposed on envoy-external without gateway OIDC, and both carry to-internet: open. Capture their internet destinations over a full cycle, the scheduled Sidekiq jobs included, then classify by the method above: image-owned destinations -> listed; UI-owned ones (user-configured providers) -> stay open with a one-line reason next to the label.
 - [exception] Stay open, with a one-line reason next to the label: qbittorrent (DNS-blind peers), isponsorblocktv (DoH sidecar), prowlarr (UI-owned indexer concentrator - keeping it open is what lets sonarr/radarr reach trackers only through it), jellyfin (UI-owned plugins), mealie (scraping arbitrary URLs is the feature), speedtest-exporter (dynamic server pool), bazarr and wallos (UI-owned).
 
 ## Open decisions
@@ -63,3 +64,4 @@ Split out of [[network-policy-label-model]] (its optional Phase 8) on 2026-12-29
 - split_from [[network-policy-label-model]]
 - builds_on [[AD-029-network-policy-label-model]]
 - relates_to [[networking]]
+- relates_to [[netpol-residual-hardening]]

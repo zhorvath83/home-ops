@@ -10,7 +10,7 @@ scope: Four findings of the 2026-12-29 CNP security review. Make ingress-default
   fail closed (every namespace except kube-system, flux-system and networking); drop
   the stale alertmanager from-gateway-internal label and make netpol-guard check the
   gateway labels in both directions; replace to-cluster on the two Envoy proxies with
-  grants in the existing AD-029 carriers; decide the internet egress of sure-server.
+  grants in the existing AD-029 carriers. The sure-server internet egress (F5) moved to fqdn-narrowing-credential-holders.
 rationale: AD-029 holds and its structure is sound, but the most exposed pod in the
   cluster (envoy-external parses internet HTTP) carries the widest in-cluster grant,
   and netpol-guard I1 never looks at it because it is not labelled from-gateway-external.
@@ -42,11 +42,11 @@ The plan was reviewed on 2026-12-30 (repo + live); the owner accepted every prop
 ## Metadata (observation-form, schema validation)
 
 - [topic] Residual network policy hardening after AD-029
-- [status] in-progress (2026-12-30, Phases 1, 2, 3a and 3b live; the Phase 1 and 3b 24h watches open, Phase 4 next; was: proposed 2026-12-29)
+- [status] in-progress (2026-12-30, Phases 1, 2, 3a and 3b live; the Phase 1 and 3b 24h watches open; Phase 4 moved to [[fqdn-narrowing-credential-holders]] (D4); was: proposed 2026-12-29)
 - [decision] 2026-12-30 (owner) Do not wait for the Phase 1 24h watch before Phase 2; the watch keeps running alongside.
 - [priority] medium
 - [created] 2026-12-29
-- [effort] M - Phases 1, 2 and 4 are one commit each, Phase 3 is two (3a, 3b) with a capture between them
+- [effort] M - Phases 1 and 2 are one commit each, Phase 3 is two (3a, 3b) with a capture between them; Phase 4 moved out (D4)
 - [decision] 2026-12-30 (owner) Accept the plan review below; no new roadmap item for any follow-up.
 
 ## Review baseline (2026-12-29, repo + live)
@@ -108,18 +108,19 @@ The plan was reviewed on 2026-12-30 (repo + live); the owner accepted every prop
 - [progress] 3b routes: all 31 envoy-internal routes through the VIP answer as in 3a; all 13 envoy-external routes through the public edge answer, the open ones from their backend. netpol-guard I1 now covers the Gateway proxies and L2.1 fails a render without a Gateway; on the real render it failed exactly both Gateways before the label removal, rc 0 after; tests 86/86, the four new cases seen failing first.
 - [progress] 3b OIDC: the LAN login through envoy-internal succeeded (oauth.logged_in, 19:26:48Z); the login through envoy-external succeeded at 19:29:38Z (oauth.logged_in), its token call a FORWARDED envoy-external to envoy-internal 10443 verdict with egress_allowed_by to-gateways. A first phone attempt (19:17Z) stopped at the HU-only geo gate (403 rbac_access_denied on idm from two client addresses outside the HU GeoIP ranges, likely iCloud Private Relay), unrelated to 3b.
 - [decision] 2026-12-30 (owner) The CrowdSec ban test and the 10250 probe are replaced by equivalent evidence: ext_authz is fail-closed (failOpen: false), so every route answering from its backend proves the proxy-to-bouncer path, and the BPF policy map shows no egress entry for the node identities.
-- [open] 3b: the 24h HubblePolicyDeny watch on both proxies until 2026-12-31 19:12Z; the first github-webhook delivery through the new envoy-external.
+- [progress] 3b webhook: the GitHub push delivery of the 3b docs commit (19:31:24Z) reached notification-controller 9292 through the new envoy-external (200; Hubble verdict FORWARDED by the envoy-external CNP), and Flux applied that revision.
+- [open] 3b: the 24h HubblePolicyDeny watch on both proxies until 2026-12-31 19:12Z.
 
 ## Phase 4 - sure-server internet egress (F5)
 
-- [step] Capture sure-server and sure-worker internet destinations over a full cycle (incl. the scheduled Sidekiq jobs) and classify them by the fqdn-narrowing method (image-owned -> listed, UI-owned -> stay open with a reason).
-- [criterion] Either to-internet: listed with its FQDN list (G1 passes, no legitimate drop over a full cycle) or to-internet: open with a one-line reason next to the label.
+- [moved] 2026-12-30 (owner, D4) to [[fqdn-narrowing-credential-holders]], whose scope now holds sure-server and sure-worker with the capture-and-classify step and the listed-or-open criterion that stood here.
 
 ## Decisions
 
 - [decision] D1 2026-12-30 (owner) The proxies' backend egress grants any port: the from-gateway-* ingress side has no port list either, so an egress-only port list would contain nothing, and the HTTPRoutes already name the ports.
 - [decision] D2 2026-12-30 (owner) Phase 4 stays in this item.
 - [decision] D3 2026-12-30 (owner) Phase 3 uses option D, the existing AD-029 carriers; option A is rejected.
+- [decision] D4 2026-12-30 (owner) Phase 4 (sure-server and sure-worker internet egress) moves to [[fqdn-narrowing-credential-holders]]; supersedes D2. This item closes once the Phase 1 and 3b watches are done.
 
 ## Rules
 
