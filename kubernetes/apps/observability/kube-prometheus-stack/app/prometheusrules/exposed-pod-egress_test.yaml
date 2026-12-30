@@ -41,10 +41,10 @@ tests:
       - eval_time: 10m
         alertname: ExposedPodClusterEgress
         exp_alerts: []
-  # Silent: to-cluster on a pod that is not exposed (envoy, prometheus) is legitimate.
+  # Silent: to-cluster on a pod that is not exposed (prometheus) is legitimate.
   - interval: 1m
     input_series:
-      - series: 'kube_pod_labels{namespace="networking",pod="envoy-abc",uid="u2",label_egress_home_arpa_to_cluster="true"}'
+      - series: 'kube_pod_labels{namespace="observability",pod="prometheus-abc",uid="u2",label_egress_home_arpa_to_cluster="true"}'
         values: '1x10'
     alert_rule_test:
       - eval_time: 10m

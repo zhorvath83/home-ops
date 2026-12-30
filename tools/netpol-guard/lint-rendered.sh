@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exposed-app egress guard, layer 2 (rendered): checks a full render (flate build all -o json) for
-# every carrier of ingress.home.arpa/from-gateway-external, whatever the chart or operator. I1: the pod
-# template carries none of to-cluster, to-kubelet, to-talos-api. I2 (I3): a Service selecting the pod is the
+# every carrier of ingress.home.arpa/from-gateway-external, whatever the chart or operator. I1: neither such a pod
+# nor a Gateway proxy carries to-cluster, to-kubelet, to-talos-api. I2 (I3): a Service selecting the pod is the
 # backend of an envoy-external (envoy-internal) HTTPRoute. I4: every pod behind a gateway's route backend carries
 # that gateway's label, which is the proxy's egress grant. Exemptions: exemptions.yaml (layer 1 owns their checks,
 # this layer the staleness of I3/I4).
@@ -111,11 +111,14 @@ def cidrs($k): ((.[$k] // []) | map(if type == "object" then .cidr else . end));
                      | {ns: (.namespace // $rns), name}] | unique)}] as $routes
 | $routes[0].backends as $backends
 | [$members[] | select(.labels["ingress.home.arpa/from-gateway-external"] == "true")] as $pods
+| [$members[] | select(.kind == "Gateway")] as $proxies
 | [
-    ($pods[] | . as $w | [nodegrants[] as $k | select($w.labels[$k] == "true") | $k | sub("^egress.home.arpa/"; "")] as $held
+    ($pods[], $proxies[] | . as $w | [nodegrants[] as $k | select($w.labels[$k] == "true") | $k | sub("^egress.home.arpa/"; "")] as $held
      | select(($held | length) > 0)
      | {rule: "I1", key: ($w | mkey), where: ($w | mwhere),
-        msg: "from-gateway-external with \($held | join(", ")) gives an internet-exposed pod in-cluster or node egress"}),
+        msg: (if $w.kind == "Gateway"
+              then "gateway proxy with \($held | join(", ")) gets in-cluster or node egress; backends come from from-gateway-*, plumbing from the proxy CNP"
+              else "from-gateway-external with \($held | join(", ")) gives an internet-exposed pod in-cluster or node egress" end)}),
     ($routes[] | . as $r | [$svcs[] | . as $s | select(any($r.backends[]; .ns == $s.ns and .name == $s.name))] as $routed
      | $members[] | select(.labels[$r.label] == "true") | . as $w
      | select(any($routed[]; selects(.; $w)) | not)
@@ -136,6 +139,7 @@ def cidrs($k): ((.[$k] // []) | map(if type == "object" then .cidr else . end));
     (select(($workloads | length) == 0) | err("L2.1"; "rendered stream has no workload")),
     (select(($backends | length) == 0) | err("L2.1"; "rendered stream has no envoy-external HTTPRoute backend")),
     (select(($pods | length) == 0) | err("L2.1"; "no rendered pod carries ingress.home.arpa/from-gateway-external")),
+    (select(($proxies | length) == 0) | err("L2.1"; "rendered stream has no Gateway, so no proxy is checked")),
     (select(($ccnps | length) == 0) | err("L2.1"; "rendered stream has no CiliumClusterwideNetworkPolicy")),
 
     ($members[] | . as $m | .labels | keys[] | select(startswith("egress.home.arpa/to-"))
@@ -196,6 +200,7 @@ def cidrs($k): ((.[$k] // []) | map(if type == "object" then .cidr else . end));
 | ($out[] | if .level == "error" then "  \u001b[31m✗\u001b[0m \(.text)" else "  \u001b[33m!\u001b[0m \(.text)" end),
   (if any($out[]; .level == "error") then "FAIL"
    else "  \u001b[32m✓\u001b[0m \($pods | length) rendered exposed pod(s) lack to-cluster/to-kubelet/to-talos-api and have an envoy-external route",
+        "  \u001b[32m✓\u001b[0m \($proxies | length) gateway proxy pod(s) lack to-cluster/to-kubelet/to-talos-api",
         "  \u001b[32m✓\u001b[0m \([$routes[].backends[]] | length) gateway route backend(s) select only pods with their gateway label",
         "  \u001b[32m✓\u001b[0m \($svc | length) service label CCNP(s) match their consumers and callees",
         "  \u001b[32m✓\u001b[0m \([$listed[] | select(.v == "listed" and (.by | length) > 0)] | length) listed grant(s) match their labels" end)

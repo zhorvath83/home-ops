@@ -6,4 +6,4 @@ exempt:
     rules:
       - I4
     reason: flux-operator creates the Service and the notification-controller pods, so the render holds neither and they cannot carry a gateway label
-    control: envoy-external reaches it through to-cluster today; Phase 3 of docs/roadmap/netpol-residual-hardening replaces that with an explicit egress rule in CiliumNetworkPolicy networking/envoy-external
+    control: envoy-external reaches it only through the explicit app=notification-controller 9292 egress rule in CiliumNetworkPolicy networking/envoy-external

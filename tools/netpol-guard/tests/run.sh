@@ -158,5 +158,11 @@ check gw-i4-exempted l2 0 '\[EXEMPT\].*I4 exempted by web/ghost' "${ghost_route}
 check gw-i4-stale l2 1 '\[STALE\].*web/ghost' "${exempt_i4}"
 check gw-i4-exemption-l1 l1 0 '2 exposed pod' "${exempt_i4}"
 
+echo "L2 - gateway proxies"
+check proxy-clean l2 0 '1 gateway proxy pod' ':'
+check proxy-i1-cluster l2 1 '\[I1\].*Gateway networking/envoy-internal.*with to-cluster' "mut '${envoy_pod_labels}[\"${cluster_label}\"] = \"true\"'"
+check proxy-i1-node l2 1 '\[I1\].*Gateway networking/envoy-internal.*with to-kubelet, to-talos-api' "mut '${envoy_pod_labels} += {\"egress.home.arpa/to-kubelet\": \"true\", \"egress.home.arpa/to-talos-api\": \"true\"}'"
+check proxy-none l2 1 '\[L2\.1\].*no Gateway' "mut 'map(select(.kind != \"Gateway\"))'"
+
 printf '\n%s passed, %s failed\n' "${passed}" "${failed}"
 [ "${failed}" -eq 0 ]
