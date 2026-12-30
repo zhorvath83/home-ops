@@ -1,16 +1,17 @@
 ---
 title: netpol-residual-hardening
 type: roadmap
-permalink: docs/roadmap/netpol-residual-hardening
+permalink: docs/progress/netpol-residual-hardening
 topic: Residual network policy hardening after AD-029 - gateway proxy egress, fail-closed
   ingress default-deny, truthful labels, internet egress of exposed apps
-status: in-progress
+status: done
 priority: medium
 scope: Four findings of the 2026-12-29 CNP security review. Make ingress-default-deny
   fail closed (every namespace except kube-system, flux-system and networking); drop
   the stale alertmanager from-gateway-internal label and make netpol-guard check the
   gateway labels in both directions; replace to-cluster on the two Envoy proxies with
-  grants in the existing AD-029 carriers. The sure-server internet egress (F5) moved to fqdn-narrowing-credential-holders.
+  grants in the existing AD-029 carriers. The sure-server internet egress (F5) moved
+  to fqdn-narrowing-credential-holders.
 rationale: AD-029 holds and its structure is sound, but the most exposed pod in the
   cluster (envoy-external parses internet HTTP) carries the widest in-cluster grant,
   and netpol-guard I1 never looks at it because it is not labelled from-gateway-external.
@@ -33,6 +34,8 @@ related_areas:
 - observability
 ---
 
+> Originally at `docs/roadmap/netpol-residual-hardening`. Moved to `docs/progress/` upon completion (2026-12-30) per the project's "Fully implemented roadmap items -> progress/" convention.
+
 # netpol-residual-hardening
 
 Findings 1, 2, 5 and 6 of the CNP security review of 2026-12-29, run on the day [[network-policy-label-model]] closed and [[AD-029-network-policy-label-model]] became active. Finding 3 (shared Dragonfly) is [[dragonfly-tenant-isolation]]; finding 4 (router WAN address) was assessed in the same session: a to-internet pod reaches the router WAN address, uhttpd rfc1918_filter answers 403 and dropbear listens on the LAN address only; the rebinding controls are now declared in provision/openwrt/uci/dns-rebind.uci.j2.
@@ -42,7 +45,7 @@ The plan was reviewed on 2026-12-30 (repo + live); the owner accepted every prop
 ## Metadata (observation-form, schema validation)
 
 - [topic] Residual network policy hardening after AD-029
-- [status] in-progress (2026-12-30, Phases 1, 2, 3a and 3b live; the Phase 1 and 3b 24h watches open; Phase 4 moved to [[fqdn-narrowing-credential-holders]] (D4); was: proposed 2026-12-29)
+- [status] done (2026-12-30, Phases 1, 2, 3a and 3b live; Phase 4 moved to [[fqdn-narrowing-credential-holders]] (D4); the 24h watches dropped (D5); was: proposed 2026-12-29)
 - [decision] 2026-12-30 (owner) Do not wait for the Phase 1 24h watch before Phase 2; the watch keeps running alongside.
 - [priority] medium
 - [created] 2026-12-29
@@ -65,16 +68,16 @@ The plan was reviewed on 2026-12-30 (repo + live); the owner accepted every prop
 - [fact] Live: the EG controller pod carries control-plane=envoy-gateway and app.kubernetes.io/name=gateway-helm; xDS is 18000 (18001 ratelimit and 18002 wasm are unused, rate limiting is local); webhook-receiver selects app=notification-controller with targetPort http-webhook = 9292.
 - [fact] Live 45 s capture: both proxies reached only coredns 53, pocket-id 1411 (a route backend with both gateway labels), crowdsec-bouncer 8080 and the EG controller 18000. No OIDC login ran in the window, so the idm hairpin to envoy-internal 10443 was not seen.
 - [fact] Hubble policy-verdict events (event_type 5) carry egress_allowed_by with every policy that allowed the flow (e.g. notification-controller to the GitHub API: flux-system-egress, to-internet). Verdicts fire on new connections only, and the proxies' xDS, bouncer and backend connections are long-lived.
-- [gap] lint-rendered I1 and I2 iterate the rendered workloads only; operator-made pods (Alertmanager, Prometheus, Grafana, CNPG, Dragonfly) and the Gateway proxies exist only in the modelled members, so a literal I2 mirror would miss the alertmanager case.
-- [gap] After Phase 3 a backend's from-gateway-* label is the proxy's egress grant, but in the three ingress-open namespaces nothing requires it today: a new route there without the label would 503.
-- [gap] A NotIn selector also matches identities without the namespace label (reserved:health, reserved:host). Harmless on one node (host to local endpoint passes); with a second node the remote health probe would break.
+- [gap] lint-rendered I1 and I2 iterate the rendered workloads only; operator-made pods (Alertmanager, Prometheus, Grafana, CNPG, Dragonfly) and the Gateway proxies exist only in the modelled members, so a literal I2 mirror would miss the alertmanager case. Closed in Phase 2: I1-I3 run over the modelled members.
+- [gap] After Phase 3 a backend's from-gateway-* label is the proxy's egress grant, but in the three ingress-open namespaces nothing requires it today: a new route there without the label would 503. Closed in Phase 2: I4.
+- [gap] A NotIn selector also matches identities without the namespace label (reserved:health, reserved:host). Harmless on one node (host to local endpoint passes); with a second node the remote health probe would break. Closed in Phase 1: the Exists guard.
 
 ## Phase 1 - fail-closed ingress default-deny (F2)
 
 - [step] ingress-default-deny.yaml: endpointSelector matchExpressions k8s:io.kubernetes.pod.namespace Exists AND NotIn [flux-system, kube-system, networking]; Exists keeps the label-less reserved identities out; the header comment says a new namespace starts closed.
 - [step] Networking legend fact: ingress default-deny covers every namespace except the three recovery-path ones. AD-029 gets a dated D2 revision line, not a rewrite of D1/D2.
 - [criterion] Live: the CCNP is valid; cilium-dbg endpoint list shows the health endpoint's ingress enforcement unchanged and ingress enforcement enabled on a throwaway pod in the existing default namespace (out-of-band kubectl run, deleted after); no new HubblePolicyDeny for 24h.
-- [progress] 2026-12-30 live: commit d7bf7814d applied by the cilium-netpols Kustomization; the CCNP is Valid; cilium-dbg endpoint list is identical to the pre-deploy baseline (84 endpoints, reserved:health egress-only, reserved:host none); a netpol-probe pod in default got enforcement both (egress-only before) and was deleted; no POLICY_DENIED drop in the first 25 minutes. Open: the 24h HubblePolicyDeny watch, until 2026-12-31 15:40.
+- [progress] 2026-12-30 live: commit d7bf7814d applied by the cilium-netpols Kustomization; the CCNP is Valid; cilium-dbg endpoint list is identical to the pre-deploy baseline (84 endpoints, reserved:health egress-only, reserved:host none); a netpol-probe pod in default got enforcement both (egress-only before) and was deleted; no POLICY_DENIED drop in the first 25 minutes. The 24h HubblePolicyDeny watch was dropped (D5).
 - [fact] dns-egress (endpointSelector {}) already selects reserved:health, so that endpoint is egress-enforced today; harmless on one node, and the live evidence for the Exists guard.
 
 ## Phase 2 - truthful gateway labels, guard I3 and I4 (F6)
@@ -109,7 +112,7 @@ The plan was reviewed on 2026-12-30 (repo + live); the owner accepted every prop
 - [progress] 3b OIDC: the LAN login through envoy-internal succeeded (oauth.logged_in, 19:26:48Z); the login through envoy-external succeeded at 19:29:38Z (oauth.logged_in), its token call a FORWARDED envoy-external to envoy-internal 10443 verdict with egress_allowed_by to-gateways. A first phone attempt (19:17Z) stopped at the HU-only geo gate (403 rbac_access_denied on idm from two client addresses outside the HU GeoIP ranges, likely iCloud Private Relay), unrelated to 3b.
 - [decision] 2026-12-30 (owner) The CrowdSec ban test and the 10250 probe are replaced by equivalent evidence: ext_authz is fail-closed (failOpen: false), so every route answering from its backend proves the proxy-to-bouncer path, and the BPF policy map shows no egress entry for the node identities.
 - [progress] 3b webhook: the GitHub push delivery of the 3b docs commit (19:31:24Z) reached notification-controller 9292 through the new envoy-external (200; Hubble verdict FORWARDED by the envoy-external CNP), and Flux applied that revision.
-- [open] 3b: the 24h HubblePolicyDeny watch on both proxies until 2026-12-31 19:12Z.
+- [progress] Close (2026-12-30 19:45Z, D5): Prometheus over the last 6h shows no policy-denied drop from either proxy or in the Phase 1 scope. The window held only drops unrelated to this item: towonel-agent UDP to its peers' private candidate addresses (a constant 6480/h, already before Phase 1), ICMP to qbittorrent (already before Phase 1), and one HubblePolicyDeny for open-webui egress to a public address (16:23-16:26Z), which is open-webui's own internet grant.
 
 ## Phase 4 - sure-server internet egress (F5)
 
@@ -120,7 +123,8 @@ The plan was reviewed on 2026-12-30 (repo + live); the owner accepted every prop
 - [decision] D1 2026-12-30 (owner) The proxies' backend egress grants any port: the from-gateway-* ingress side has no port list either, so an egress-only port list would contain nothing, and the HTTPRoutes already name the ports.
 - [decision] D2 2026-12-30 (owner) Phase 4 stays in this item.
 - [decision] D3 2026-12-30 (owner) Phase 3 uses option D, the existing AD-029 carriers; option A is rejected.
-- [decision] D4 2026-12-30 (owner) Phase 4 (sure-server and sure-worker internet egress) moves to [[fqdn-narrowing-credential-holders]]; supersedes D2. This item closes once the Phase 1 and 3b watches are done.
+- [decision] D4 2026-12-30 (owner) Phase 4 (sure-server and sure-worker internet egress) moves to [[fqdn-narrowing-credential-holders]]; supersedes D2.
+- [decision] D5 2026-12-30 (owner) The Phase 1 and 3b 24h HubblePolicyDeny watches are dropped; the item closes on the live verification recorded above. HubblePolicyDeny remains the standing signal for a missed grant, and the Phase 3b rollback stays valid.
 
 ## Rules
 
