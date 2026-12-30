@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumclusterwidenetworkpolicy_v2.json
 # Ingress default-deny (AD-029 D1/D2): a pod gets only the ingress its labels grant, so a new namespace starts closed.
-# kube-system, flux-system and networking stay outside: a break there blocks the recovery path.
+# kube-system and flux-system stay outside: a break there blocks the recovery path.
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:
@@ -17,6 +17,5 @@ spec:
         values:
           - flux-system
           - kube-system
-          - networking
   ingress:
     - {}
