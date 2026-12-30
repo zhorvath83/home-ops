@@ -45,7 +45,7 @@ spec:
             image:
               # renovate: datasource=docker depName=ghcr.io/wolffcatskyy/crowdsec-blocklist-import
               repository: ghcr.io/wolffcatskyy/crowdsec-blocklist-import
-              tag: 3.9.0@sha256:71e36b47858f8f91f6dd92b5e6dbbc583775c7568b0459761127ce81f1944a08
+              tag: 3.10.0@sha256:474dcf5faffb4b6a26d81dfad5ce6d59a4ebb268682058b04b8b3d99cf349063
             env:
               CROWDSEC_LAPI_URL: http://crowdsec-service.crowdsec.svc.cluster.local:8080
               CROWDSEC_MACHINE_ID: blocklist-import
