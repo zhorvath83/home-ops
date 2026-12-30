@@ -70,11 +70,19 @@ spec:
               # Two slots so a batch consumer does not block interactive chat.
               # No MTP: measured slower on this CPU, and it caps slots at one.
               LLAMA_ARG_N_PARALLEL: "2"
-              # All 8 physical cores; decode is memory-bound, SMT siblings add nothing.
-              LLAMA_ARG_THREADS: "8"
+              # llama-bench 2026-12-30: 12 beats 8 (decode +14%, prefill +25%); 16 regresses.
+              LLAMA_ARG_THREADS: "12"
               LLAMA_ARG_FLASH_ATTN: "on"
+              # Read weights into anonymous memory: mmap-backed experts get evicted while idle.
+              LLAMA_ARG_LOAD_MODE: none
+              LLAMA_ARG_CACHE_RAM: "4096"
               # Thinking costs minutes per answer on CPU.
               LLAMA_ARG_REASONING: "off"
+              # Qwen3.6 non-thinking defaults for clients that send none; presence penalty left off for JSON output.
+              LLAMA_ARG_TEMPERATURE: "0.7"
+              LLAMA_ARG_TOP_P: "0.8"
+              LLAMA_ARG_TOP_K: "20"
+              LLAMA_ARG_MIN_P: "0"
               LLAMA_ARG_ENDPOINT_METRICS: "1"
               LLAMA_ARG_UI: "0"
               LLAMA_API_KEY:
@@ -108,8 +116,8 @@ spec:
             resources:
               requests:
                 cpu: "6"
-                # mmap-resident weights (~22.4 GB) + KV cache + runtime overhead
-                memory: 26Gi
+                # weights in anonymous memory (~21.3 GiB) + KV cache + 4 GiB prompt cache
+                memory: 28Gi
               limits:
                 memory: 32Gi
     service:
