@@ -36,7 +36,7 @@ Opened 2026-12-30 on the owner's question after [[netpol-residual-hardening]] cl
 ## Metadata (observation-form, schema validation)
 
 - [topic] Ingress enforcement in the platform namespaces that ingress-default-deny leaves out
-- [status] done (2026-12-30, Phase 1 live and verified; D1 = option A, so Phase 2 is not done; the 24h HubblePolicyDeny watch of the Phase 1 criterion runs until 2026-12-31 20:06Z; was: proposed 2026-12-30)
+- [status] done (2026-12-30, Phase 1 live and verified; D1 = option A, so Phase 2 is not done; the 24h HubblePolicyDeny watch dropped (D5); was: proposed 2026-12-30)
 - [priority] low
 - [created] 2026-12-30
 - [effort] S for networking (a few grants and one selector change), M for flux-system
@@ -61,7 +61,7 @@ Opened 2026-12-30 on the owner's question after [[netpol-residual-hardening]] cl
 - [observation] One UDP query from the hotspot timed out right after the apply; the capture shows no drop and every query that reached the pod FORWARDED, so it was lost on the tailnet path; five retries answered.
 - [progress] Routes after b6bf5b83d: envoy-internal idm /healthz 204 through the VIP; through the public edge (from a HU hotspot) echo answers 302 oauth.missing_credentials (geo HU, OIDC gate) and idm /.well-known/openid-configuration 200 via_upstream; idm /healthz is a 403 direct_response of the pocket-id-external route rule that blocks it, by design.
 - [deviation] Against the plan: the capture ran 60 minutes, not a day (the Hubble ring buffer holds about 13 s and the flow metrics carry no pod context, so there is no history to read); no proxy was restarted - the controller restart of 4ba935301 made both proxies open new xDS connections to the new pod under enforcement, which is the same check from the other side.
-- [open] The 24h HubblePolicyDeny watch of the criterion started 20:06Z and is not complete at close; the rollback stays valid.
+- [progress] Close (2026-12-30 20:32Z, D5): Prometheus over the 25 minutes since the change shows no policy-denied drop into or out of networking other than the known towonel-agent UDP candidate probes, no HubblePolicyDeny series, and the capture through 20:32Z holds no other policy drop in networking.
 
 ## Phase 2 - flux-system (only with option B)
 
@@ -77,6 +77,7 @@ Opened 2026-12-30 on the owner's question after [[netpol-residual-hardening]] cl
 - [decision] D1 2026-12-30 (owner): option A - networking only; flux-system and kube-system stay outside ingress-default-deny.
 - [decision] D2 moot with option A (was: With B: once every Flux pod has its ingress CNP, also drop flux-system from the NotIn list (a new flux-operator pod starts closed) or keep the exclusion as the recovery guarantee.)
 - [decision] D3 2026-12-30 (owner, with D1): kube-system stays outside, as recommended. Reason: coredns must accept 53 from every pod, metrics-server and k8tz are called by the node, the control plane and Cilium are hostNetwork, hubble-relay and hubble-ui are already enforced. What would remain (coredns 9153, the reloader and snapshot-controller metrics) is reachable only from prometheus, Flux and the node, while a coredns mistake takes cluster DNS and Flux down.
+- [decision] D5 2026-12-30 (owner) The 24h HubblePolicyDeny watch of the Phase 1 criterion is dropped, as in [[netpol-residual-hardening]]; the item closes on the live verification recorded above. HubblePolicyDeny remains the standing signal for a missed grant, and the Phase 1 rollback stays valid.
 
 ## Rules
 
