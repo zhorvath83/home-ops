@@ -40,9 +40,10 @@
       minimumGroupSize: 1,
     },
     {
-      description: "Talos group (installer + talosctl + factory-verified versions)",
+      // The talosctl mise tool (github-tags) stays out: Renovate passes every .mise.toml dep of the branch to `mise lock`, which rejects TALOS_VERSION's depName.
+      description: "Talos group (installer + factory-verified versions)",
       groupName: "Talos",
-      matchDatasources: ["custom.talos-factory", "docker", "github-releases", "github-tags"],
+      matchDatasources: ["custom.talos-factory", "docker"],
       matchPackageNames: ["siderolabs/talos", "/siderolabs\\/installer/", "/siderolabs\\/talosctl/"],
       group: { commitMessageTopic: "{{{groupName}}} group" },
       minimumGroupSize: 1,
