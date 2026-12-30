@@ -70,9 +70,47 @@ Caveat: the bench ran beside the idle server, the pod hit its 32Gi limit and ref
 - [measured] Server: Hungarian 256-token answer at 8.25 tok/s decode (October server baseline 7.2-7.8); 5912-token prompt prefill 38.6 tok/s (October ~36 on a ~9k prompt - not like-for-like)
 - [measured] apiserver p99 max 24 ms over the 10 min load window (October 4-14 ms) - control plane unaffected in practice
 
+## Consumer review: sure and paperless-gpt (2026-12-30)
+
+Follow-on review of the two API consumers after the tuning; nothing was changed - every proposal below was measured and withdrawn.
+
+### Prompt-cache mechanics on the hybrid model (server-context.cpp, b13258)
+
+- [fact] Reuse needs a byte-identical prefix plus a context checkpoint at or before the divergence point; checkpoints are made at the start of the last user message, at prompt_end - min(n_batch, 4 + n_ubatch) and at prompt_end - 4; up to 32 per slot, kept across requests while they lie inside the matched prefix
+- [measured] Synthetic probe, ~4.5k-token document, second request: instructions before the document 4547 tokens re-processed; document first 506; document in its own message 32
+- [measured] sure-shaped multi-turn (~6k-token system prompt + tools): same turn again 43 tokens, next turn in sure's replay format 226 tokens - the server reuses fine; sure's remaining cost is client-side (live balances and unordered lists in the system prompt, upstream sure #6767 / PR #6768, replay mismatch #4121 / PR #6201)
+- [fact] sure preview features (14 extra tools) are a per-user opt-in and already off
+
+### paperless-gpt A/B on real documents
+
+- [fact] paperless-gpt v0.31.0 sends one call per field (title, tags, correspondent, type, date), each a single user message with the whole document after the field's instructions; TOKEN_LIMIT truncates per call, so the document prefix differs per field
+- [method] 10 documents processed Jul-Oct 2026, stratified 0.7-16.6 kB; reference = the current (owner-reviewed) metadata - the audit log shows owner corrections on 93 of 124 candidates; live templates vs content-first copies (document first, trunc 12000 bytes, TOKEN_LIMIT 0, title Today filled); exact paperless-gpt inputs replayed (tiktoken o200k truncation, list handling, real correspondent blacklist)
+
+| field (matches of 10) | live templates | content first | value written at the time |
+|---|---|---|---|
+| title (exact) | 1 | 1 | 4 |
+| tags (exact set; Jaccard) | 2; 0.61 | 1; 0.55 | - |
+| correspondent | 6 | 5 | 5 |
+| document type | 9 | 10 | 9 |
+| created date | 10 | 10 | 3 |
+
+- [measured] Where the variants differed, titles and tags were better with the live layout on 4 documents and never better with content first (content first dropped the sole-proprietor distinction and a second person); document type was better once with content first
+- [measured] Prefill time for the 10 documents: live 3933 s, content first 3879 s at ubatch 512; estimated 1862 s (-53%) at ubatch 1024
+- [decision] Keep the live templates, TOKEN_LIMIT 5000 and ubatch 512 - on this 3B-active model reading the rules before the document is worth more than halving a low-volume batch job (~35 documents a month)
+- [finding] Filling Today in the title template is harmful: its rule "date: issue date, fallback Today" made the model put the processing date into a title; today it renders "<no value>", which behaves correctly - leave it, or drop the fallback text
+- [measured] llama-cpp memory peaked at 28.0 GB during 6-8k-token prompts (limit 34.4 GB) - no change needed
+
+### Template-quality observations (not changed)
+
+- [observation] Both layouts add the owner's person tag to ordinary invoices (6 of 10) where the reviewed tags omit it
+- [observation] Tax-authority documents got the employer or payroll provider as correspondent (2 of 10)
+- [observation] Generated titles rarely match the owner's style (1 of 10 exact) - mostly the subject of the document is missing
+- [observation] 12 documents added Nov-Dec carry only the Inbox tag and wait for the manual AI trigger; 43 documents from 2026-10-15 have empty content and no correspondent
+
 ## Follow-ups
 
-- [follow-up] sure multi-turn chat re-processes ~8k tokens per turn - hybrid (Gated DeltaNet) prefix reuse needs checkpoints; open upstream bugs #24055 (Qwen3.6 checkpoints invalidated) and #32568 (parallel slots miss the shared-system-prompt checkpoint, fix PR #34490 open). Next step: one diagnostic session with -lv 4 and timings.cache_n per turn before any flag change; --cache-reuse is not usable for hybrid models
+- [follow-up] sure: server-side reuse verified on b13258 (see Consumer review); the remaining per-turn cost is in sure itself - watch upstream sure PR #6768 (stable system prompt) and PR #6201 (replay format) and re-measure after a sure upgrade that contains them
+- [follow-up] Optional, only if paperless speed matters: a shared-rules layout (all field rules + sorted lists, then the document, then a one-line field task) keeps rules before the document and still allows reuse - needs its own A/B
 - [follow-up] Optional: threads-batch 14 (+5% prefill) - marginal, only if prefill becomes the bottleneck
 - [follow-up] Optional experiment: a quant with Q4_K-only experts would make ~85-90% of weights repackable on AVX2 (UD-Q4_K_XL ~53%, MXFP4_MOE ~51%) - speed gain unmeasured, would be a bake-off
 - [follow-up] Optional: re-run tools/llm-bakeoff/bakeoff.py to confirm quality under the new sampling defaults (consumers sending their own temperature are unaffected)
