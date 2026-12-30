@@ -258,4 +258,3 @@ Route:         fin.${PUBLIC_DOMAIN} → envoy-internal (k8s-gateway LAN DNS), na
 - relates_to [[home-ops/docs/areas/networking]]
 - relates_to [[home-ops/docs/areas/ovh-storage]]
 - relates_to [[home-ops/docs/decisions/ad-011-democratic-csi-storage]]
-- relates_to [[home-ops/docs/roadmap/egress-fqdn-allowlisting]]

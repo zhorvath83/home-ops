@@ -55,7 +55,7 @@ options:
 
 - [problem] wallos keeps `ingress.home.arpa/allow-gateway-external` (kubernetes/apps/selfhosted/wallos/app/helmrelease.yaml:18) although commit 6aaf7bab2 removed its envoy-external parentRef. A stale grant: harmless today, wrong the day someone reads the labels as truth.
 - [problem] actual has the same stale grant: `ingress.home.arpa/allow-gateway-external` at kubernetes/apps/selfhosted/actual/app/helmrelease.yaml:20, but its only route has been envoy-internal since 47bb69321 (2026-08-05). Found 2026-12-20 by the static guard prototype (Phase 4). actual already carries custom-egress, so only the label goes.
-- [resolves] The "adjacent finding" in [[egress-fqdn-allowlisting]] (mealie and wallos OIDC discovery without allow-gateways): today their server-side discovery to idm reaches envoy through the cluster baseline (split DNS -> envoy-internal VIP, translated to the envoy pod). After custom-egress they need `allow-gateways`, exactly as actual and paperless carry it (kubernetes/apps/security/CLAUDE.md, trust chain section).
+- [resolves] The "adjacent finding" in `egress-fqdn-allowlisting` (dropped, superseded by [[network-policy-label-model]]; note deleted 2026-12-30, kept in git history) (mealie and wallos OIDC discovery without allow-gateways): today their server-side discovery to idm reaches envoy through the cluster baseline (split DNS -> envoy-internal VIP, translated to the envoy pod). After custom-egress they need `allow-gateways`, exactly as actual and paperless carry it (kubernetes/apps/security/CLAUDE.md, trust chain section).
 
 ## Target state
 
@@ -68,7 +68,7 @@ options:
 | actual | - allow-gateway-external | unchanged (already custom-egress + allow-gateways) |
 
 - [rule] No new label, no new CCNP, no AD-023 revision: every grant above exists today.
-- [rule] mealie and wallos keep `allow-world`: mealie scrapes user-supplied URLs, wallos' providers are UI-owned. Narrowing world egress stays with [[egress-fqdn-allowlisting]].
+- [rule] mealie and wallos keep `allow-world`: mealie scrapes user-supplied URLs, wallos' providers are UI-owned. Narrowing world egress stays with `egress-fqdn-allowlisting`.
 - [rule] Ingress is unchanged except the wallos and actual label removals.
 
 ## Phases
@@ -89,7 +89,7 @@ options:
 ### Phase 3 - Docs
 1. BM docs/areas/networking and docs/areas/k8s-workloads: record that every allow-gateway-external pod is on custom-egress.
 2. `network-policy-label-vocabulary` (dropped, superseded by [[network-policy-label-model]]) Phase 2 table: these four get no `to-cluster`.
-3. [[egress-fqdn-allowlisting]]: mark its adjacent finding resolved.
+3. `egress-fqdn-allowlisting`: mark its adjacent finding resolved.
 
 ### Phase 4 - Drift guard
 
@@ -129,7 +129,7 @@ Two invariants, checked in three layers:
 - [verified] OIDC discovery from the mealie and wallos pods through the envoy hairpin answers after the flip.
 - [open] AC3: owner's OIDC login on mealie and wallos after the flip, a mealie URL import and AI parse, a wallos subscription add.
 - [open] AC4: no legitimate HubblePolicyDeny for the four apps by 2026-12-22. The deliberate negative probes (9 SYN each from mealie and wallos, 2026-12-21 ~10:30Z) may have fired one.
-- [docs] Phase 3: [[networking]] and [[k8s-workloads]] updates 2026-12-21; `network-policy-label-vocabulary` Phase 2 note; [[egress-fqdn-allowlisting]] adjacent finding marked resolved.
+- [docs] Phase 3: [[networking]] and [[k8s-workloads]] updates 2026-12-21; `network-policy-label-vocabulary` Phase 2 note; `egress-fqdn-allowlisting` adjacent finding marked resolved.
 - [followup] fin-mcp: a CrowdSec self-ban on 2026-12-21 (see the [[networking]] update) came from the workstation MCP gateway reaching sure's LAN-only /mcp over the public edge. Owner decision: LAN-only host `fin-mcp.${PUBLIC_DOMAIN}` on envoy-internal only, sure's MCP + OAuth surface moved there, the client URL changed in its source. Separate change after this item.
 - [resolved] 2026-12-21 fin-mcp delivered (b2731d503): route sure-mcp on envoy-internal, only /mcp; client URL switched in ~/.code-executor/mcp.json (machine-local entry); verified 401 without bearer, no public record; see the [[networking]] update.
 
@@ -169,12 +169,11 @@ Two invariants, checked in three layers:
 ## Out of scope - follow-ups
 
 - [followup] wallos runs as root (runAsUser 0), with capabilities not dropped and a writable rootfs (helmrelease.yaml:21-79). A separate hardening item.
-- [followup] Narrowing world egress for mealie and wallos stays in [[egress-fqdn-allowlisting]] (mealie: documented exception; wallos: deferred).
+- [followup] Narrowing world egress for mealie and wallos stays in `egress-fqdn-allowlisting` (mealie: documented exception; wallos: deferred).
 
 ## Related
 
 - relates_to [[network-policy-label-model]] - independent of it; delivered the high-value slice of the dropped `network-policy-label-vocabulary` Phase 3 without waiting for the rename
-- relates_to [[egress-fqdn-allowlisting]]
 - relates_to [[AD-023-cnp-threat-model-audit]]
 - relates_to [[networking]]
 - relates_to [[iam]]

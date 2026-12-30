@@ -35,7 +35,7 @@ options:
 
 # network-policy-label-model
 
-Supersedes `network-policy-label-vocabulary` (note deleted 2026-12-27, kept in git history) and [[egress-fqdn-allowlisting]] (both dropped 2026-12-23). Their reusable parts - the to-*/from-* vocabulary, the evidence method, the break-glass procedure, the canary wave, the FQDN classification axis and Wave 1 - are folded in below.
+Supersedes `network-policy-label-vocabulary` (note deleted 2026-12-27, kept in git history) and `egress-fqdn-allowlisting` (note deleted 2026-12-30, kept in git history; both dropped 2026-12-23). Their reusable parts - the to-*/from-* vocabulary, the evidence method, the break-glass procedure, the canary wave, the FQDN classification axis and Wave 1 - are folded in below.
 
 ## Metadata (observation-form, schema validation)
 
@@ -566,7 +566,6 @@ spec:
 
 ## Relations
 
-- supersedes [[egress-fqdn-allowlisting]]
 - refines [[AD-023-cnp-threat-model-audit]]
 - implements [[AD-029-network-policy-label-model]]
 - relates_to [[AD-025-app-template-chart-generated-cnps]]
