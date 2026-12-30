@@ -42,6 +42,14 @@ The decision record behind the automerge and release-age policy is BM `docs/deci
   Talos gets `renovate/talos` from talosFactory.json5; undated-registry updates get
   `renovate/release-age-gate` from autoMerge.json5. Every label must also exist in
   `.github/labels.yaml`, because Label Sync runs with `delete-other-labels: true`
+- `renovate/manual-merge` marks every update Renovate will not merge itself (majors, platform
+  minors, towonel, pins), whatever its registry. The last rule of autoMerge.json5 sets it with
+  `matchJsonata` on the `automerge` value the earlier rules settled on, so it must stay after
+  every automerge rule; its `$exists(updateType)` guard keeps the pre-lookup pass, where
+  `automerge` is still the default false, from labelling every update
+- Renovate stops updating a PR's labels once the Labeler workflow has added an `area/*` label
+  (it treats that as a user edit), so a label rule change reaches only new PRs; the same is why
+  a PR rewritten from patch to minor can keep `type/patch`
 - Kubernetes YAML and Talos Jinja templates under `kubernetes/` are scanned by the Flux, Helm values, Kubernetes, and custom managers (`.yaml` and `.yaml.j2`)
 - `kubernetes/bootstrap/helmfile.d/*.yaml` is scanned by the helmfile manager
 - Flux controller images are explicitly disabled in `disabledDatasources.json5` (managed by FluxInstance)

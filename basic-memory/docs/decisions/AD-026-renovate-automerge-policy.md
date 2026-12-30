@@ -10,7 +10,7 @@ decision: Renovate auto-merges patch and digest updates for every package and mi
   updates outside a platform list, 3 days after release, at any time of day, merging
   itself (platformAutomerge false) once every CI check and the release-age gate are
   green, without rebasing a PR that is only behind main (rebaseWhen conflicted); majors
-  and platform minors stay manual.
+  and platform minors stay manual and carry the renovate/manual-merge label.
 rationale: Manual merging of 15-20 low-risk Renovate PRs a day was pure toil; the
   3-day soak guards against broken or compromised releases; the platform list keeps
   changes that can take down the single node, its network, GitOps, secrets, ingress,
@@ -56,6 +56,7 @@ verified_against:
 - [decision] Merges run at any time of day: no `automergeSchedule`. The 23:00-07:00 window it replaced (2026-12-03 to 2026-12-13) let through only 2-3 merges a night against 3-4 new gated PRs a day, so the backlog grew.
 - [decision] Renovate merges itself (`platformAutomerge: false`), so every reported status gates the merge, including the path-filtered workflows and the release-age gate. No required status checks are configured on `main`.
 - [decision] `rebaseWhen: conflicted` (amended 2026-12-30): Renovate rebases a branch only when it conflicts and automerges a green PR even when it is behind `main`. The queue drains at one merge per run without a rebase and CI round between merges, and a PR's commit status (the release-age gate included) stays on its SHA.
+- [decision] `renovate/manual-merge` label (added 2026-12-30): every update Renovate will not merge itself carries it, whatever its registry: majors, platform minors, towonel, pins. `is:open label:renovate/manual-merge` lists the PRs that need a human; the release-age-gate label says nothing about that, it only marks the undated registries. The last rule of `autoMerge.json5` sets it with `matchJsonata: ["$exists(updateType) and automerge = false"]`: Renovate applies the packageRules in order on the config the earlier rules already changed, so the rule reads the settled `automerge` value without repeating the platform list. The guard matters: in the pre-lookup pass no update type is known and `automerge` is still the default false (checked with Renovate 45.55.1's `applyPackageRules`: without the guard every update got the label).
 
 ## Rationale
 
@@ -73,6 +74,8 @@ verified_against:
 - [observation] With `rebaseWhen: conflicted` a PR merges on CI that ran against an older `main`, so two updates can land one after the other without being tested together; the Renovate docs call `conflicted` not recommended with automerge for this reason. Accepted: the updates touch independent apps and CI renders the manifests statically. The docs' other objection, branch protection that requires up-to-date PRs, does not apply: `main` has no required checks.
 - [observation] Renovate still merges at most one PR per run, patch and digest first. Grouping the non-platform patch/digest updates is not an upgrade path for the gated registries: a group's commit message lists every version, so a new release of any member resets the release-age gate, and a large group would rarely stay unchanged for 72 hours.
 - [observation] The dashboard permanently shows two `timestamp-optional` warnings under Repository Problems; they are expected.
+- [observation] `renovate/manual-merge` marks only the PRs that are manual by config. A PR that should automerge but is blocked (red CI, a `renovate/artifacts` failure, a gate that never passes) carries no label; `is:pr is:open author:app/renovate status:failure` lists the red ones.
+- [observation] Renovate stops updating a PR's labels once the Labeler workflow has added an `area/*` label: it compares the labels it recorded in the PR body with the current ones and treats any difference as a user edit. A label rule change therefore reaches only new PRs, and a PR rewritten from patch to minor keeps `type/patch` (#4933 recorded `type/minor` but shows `type/patch`, 2026-12-30).
 
 ## Related
 
