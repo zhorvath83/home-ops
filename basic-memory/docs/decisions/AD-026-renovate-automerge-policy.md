@@ -7,18 +7,20 @@ topic: Renovate automerge and release-age policy
 status: active
 decided_at: '2026-12-03'
 decision: Renovate auto-merges patch and digest updates for every package and minor
-  updates outside a platform list, 3 days after release, at any time of
-  day, merging itself (platformAutomerge false) once every CI check and
-  the release-age gate are green; majors and platform minors stay manual.
+  updates outside a platform list, 3 days after release, at any time of day, merging
+  itself (platformAutomerge false) once every CI check and the release-age gate are
+  green, without rebasing a PR that is only behind main (rebaseWhen conflicted); majors
+  and platform minors stay manual.
 rationale: Manual merging of 15-20 low-risk Renovate PRs a day was pure toil; the
   3-day soak guards against broken or compromised releases; the platform list keeps
   changes that can take down the single node, its network, GitOps, secrets, ingress,
   auth or the per-app network policies under review; Renovate-side merging is the
   only way path-filtered workflows can gate a merge.
 tradeoffs: No required status checks on main (enforce_admins would block direct pushes);
-  unattended node reboots at any time of day on Talos/Kubernetes patch bumps; the soak for undated
-  registries is PR age, not release age, via repo-owned workflow; Renovate merges
-  at most one or two PRs per run, so a backlog is possible.
+  unattended node reboots at any time of day on Talos/Kubernetes patch bumps; the
+  soak for undated registries is PR age, not release age, via repo-owned workflow;
+  a PR merges on CI that ran against an older main, so two updates can land without
+  being tested together (rebaseWhen conflicted); Renovate merges one PR per run.
 related_areas:
 - talos-cluster
 - flux-gitops
@@ -44,6 +46,7 @@ verified_against:
 - [observation] Automerge had been switched off for every rule since f4893aac9 (2026-08-19, no recorded reason), so every Renovate PR was merged by hand; on 2026-12-03 that was 17 PRs in one day, all green.
 - [observation] `main` has `required_signatures` + `enforce_admins` and no required status checks. The CI workflows Flate and Route Auth Guard are path-filtered (`kubernetes/**`, `.mise.toml`), so they cannot be required checks without blocking every PR that does not touch those paths.
 - [observation] Renovate 42+ defaults `minimumReleaseAgeBehaviour` to `timestamp-required`: a release without a timestamp is never treated as old enough. Only Docker Hub, GitHub, Helm repos, pre-commit, Actions and the mise tool datasources return timestamps; ghcr.io, quay.io, registry.k8s.io, public.ecr.aws, azurecr and the custom Talos factory datasource do not, and they carry most of this repo's dependencies (122 of the ghcr.io kind on 2026-12-03).
+- [observation] 2026-12-30: green, gated non-platform minor PRs had waited up to 24 days (#4906 since 2026-12-06, 11 such PRs) while Renovate merged 37 PRs between 2026-12-14 and 2026-12-30, almost all patch or digest. Cause, from the Renovate source: `process/sort.ts` orders branches pin → digest → patch → minor, `process/write.ts` stops the run after one automerge, and `rebaseWhen: auto` acts as `behind-base-branch` under automerge, so every merge or push to `main` rebased every open PR and re-ran its CI (#4906 was force-pushed 139 times, about 6 a day). The run after a merge only rebased; the next one merged the first green branch, which was always a patch or digest while one was waiting. The Renovate docs describe the same deferral under `automergeType`.
 
 ## Decision
 
@@ -52,6 +55,7 @@ verified_against:
 - [decision] Every update waits 3 days. Where the datasource has release timestamps, Renovate's global `minimumReleaseAge: 3 days` enforces it. The undated registries use `timestamp-optional` plus the `renovate/release-age-gate` label, and `.github/workflows/release-age-gate.yaml` keeps a pending `release-age-gate` commit status until the versions in the PR are 72 hours old (hourly re-check). Age is measured from PR creation or the last force-push whose commit message differs from the previous one: Renovate rewrites the same PR when a newer version appears, and `commitBodyTable` puts every version (group PRs included) into the message, while a rebase re-pushes the same message. Removing the label lifts the gate manually.
 - [decision] Merges run at any time of day: no `automergeSchedule`. The 23:00-07:00 window it replaced (2026-12-03 to 2026-12-13) let through only 2-3 merges a night against 3-4 new gated PRs a day, so the backlog grew.
 - [decision] Renovate merges itself (`platformAutomerge: false`), so every reported status gates the merge, including the path-filtered workflows and the release-age gate. No required status checks are configured on `main`.
+- [decision] `rebaseWhen: conflicted` (amended 2026-12-30): Renovate rebases a branch only when it conflicts and automerges a green PR even when it is behind `main`. The queue drains at one merge per run without a rebase and CI round between merges, and a PR's commit status (the release-age gate included) stays on its SHA.
 
 ## Rationale
 
@@ -66,7 +70,8 @@ verified_against:
 - [observation] No required status checks on `main`: a manual merge of a red PR is not blocked by GitHub. Required checks were rejected because `enforce_admins` would also block the maintainer's direct signed pushes.
 - [observation] Talos and Kubernetes patch bumps reboot the only node unattended at any time of day, including when the cluster is in use (see `kubernetes/apps/system-upgrade/CLAUDE.md`).
 - [observation] For undated registries the soak is measured from PR creation, by repo-owned machinery (one workflow, an hourly scheduled run). A new undated registry must be added to the list in `autoMerge.json5`, otherwise its updates wait in the dashboard's Pending Status Checks. A gated package that releases more often than every 72 hours (e.g. llama.cpp server builds) never passes the gate on its own; its PR is merged by hand or by removing the label.
-- [observation] Renovate automerges at most one PR per run and only up-to-date branches; with ~15 updates a day a backlog is possible. Upgrade path if it grows: group the non-platform patch/digest updates.
+- [observation] With `rebaseWhen: conflicted` a PR merges on CI that ran against an older `main`, so two updates can land one after the other without being tested together; the Renovate docs call `conflicted` not recommended with automerge for this reason. Accepted: the updates touch independent apps and CI renders the manifests statically. The docs' other objection, branch protection that requires up-to-date PRs, does not apply: `main` has no required checks.
+- [observation] Renovate still merges at most one PR per run, patch and digest first. Grouping the non-platform patch/digest updates is not an upgrade path for the gated registries: a group's commit message lists every version, so a new release of any member resets the release-age gate, and a large group would rarely stay unchanged for 72 hours.
 - [observation] The dashboard permanently shows two `timestamp-optional` warnings under Repository Problems; they are expected.
 
 ## Related
