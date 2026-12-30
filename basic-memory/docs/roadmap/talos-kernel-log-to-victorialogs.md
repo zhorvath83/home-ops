@@ -39,7 +39,7 @@ Follow-up of [[pc801-nvme-controller-hang]]. Plan written and accepted by the ow
 ## Metadata (observation-form, schema validation)
 
 - [topic] Talos kernel.log -> VictoriaLogs via the existing vlagent collector, plus kernel storage-error alerts
-- [status] accepted - plan approved 2026-12-29 (option A), not started
+- [status] in progress - plan approved 2026-12-29 (option A); Phase 1 verified 2026-12-30, D6-D9 decided
 - [priority] medium - closes the "kernel errors are seen only by luck" gap; does not cover an OS-disk death
 - [created] 2026-12-29
 - [effort] S - one HelmRelease flag, one rules file, one configMapGenerator line, live verification
@@ -52,6 +52,11 @@ Follow-up of [[pc801-nvme-controller-hang]]. Plan written and accepted by the ow
 - [decision] D3 - accepted limitation: an OS-disk death is not recorded (the file, the collector and VictoriaLogs' rootfs all depend on the PC801); option C stays rejected unless that changes
 - [decision] D5 - severity: critical for NVMe reset or disable, block I/O errors and XFS shutdown or corruption; warning for a corrected PCIe AER (Q1, 2026-12-29)
 - [decision] D4 - rollout re-read (see gotchas): first try a LogsQL filter on the timestamp embedded in each kernel line; if LogsQL cannot do it, accept a rare re-fire and show the original kernel timestamp in the annotation. A PVC-backed checkpoint is the alternative if re-fires become a problem
+
+- [decision] D6 - an NVMe I/O timeout without a reset alerts as warning (KernelNVMeIOTimeout); during a hang it precedes the critical reset alert (Q2, 2026-12-30)
+- [decision] D7 - an uncorrectable PCIe AER alerts as critical (KernelPCIeUncorrectedError) (Q3, 2026-12-30)
+- [decision] D8 - KernelLogSilent guard as warning: no kernel.log line for 1h (normal maximum gap 15 min) (Q4, 2026-12-30)
+- [decision] D9 - the kubernetes-collector duplicates go to a separate roadmap item, [[vlagent-persistent-checkpoint]]; not touched here (Q5, 2026-12-30)
 
 ## Current state (verified 2026-12-29)
 
@@ -100,6 +105,58 @@ Follow-up of [[pc801-nvme-controller-hang]]. Plan written and accepted by the ow
 - [step] docs/areas/observability: kernel.log as a log source, the new rule group, the OS-disk limitation
 - [step] This note: execution log, then moved to docs/progress
 
+## Phase 1 findings (2026-12-30)
+
+Verification only, nothing committed. Scratch evidence: helm template of chart 0.3.12, a read-only copy of both kernel.log files (talosctl read), LogsQL against the live VictoriaLogs through a temporary port-forward.
+
+### Collector and chart
+
+- [verified] Renovate bumped the collector to chart 0.3.12 / vlagent v1.57.0 (bee2eb8aa, 2026-12-30 07:13Z); the pod was re-created at 07:14:03Z
+- [verified] Chart 0.3.12 has a native `fileCollector` list value (each item renders positional `--fileCollector.*` flags) and an `env` value, so the glob needs no extraArgs
+- [gotcha] An empty-string value in extraArgs (`fileCollector.hostnameField: ""`) renders as the bare positional argument `fileCollector.hostnameField` without `--`, which breaks the whole vlagent command line. The hostname field cannot be disabled through this chart
+- [proposal] Fields: `fileCollector.hostnameField: collector_pod` (the pod name lands there, not a stream field), fileCollector item `extraFields: {"hostname":"%{NODE_NAME}"}` with env NODE_NAME from spec.nodeName (expanded because `--envflag.enable` is on), `fileCollector.streamFields: hostname,file`. Stream: `{hostname="k8s-cp0", file="/var/log/kernel.log"}`, the same shape as the router's `{hostname="openwrt"}`. helm template renders exactly these four flags; the %{NODE_NAME} expansion is checked after deploy
+
+### Rollout re-read (D4)
+
+- [verified] D4 primary path works on the live VictoriaLogs: `extract "[<ktime>]: " | math round((now() - ktime) / 1e9) as age_s | filter age_s:<900`. The math pipe parses the RFC3339 value (8- and 9-digit fractions) into Unix ns; a 2026-12-24 line gives age_s=524136 and is dropped, a fresh line gives 0 and is kept. The same works through /select/logsql/stats_query (the vmalert path) with `by (dev)` labels. No timestamp annotation fallback and no PVC checkpoint are needed for the alert
+- [decision-proposal] row_min/row_max are not used for a timestamp label: they create labels, so every newer line would open a new alert instance and page again
+- [verified] Open check answered: the kubernetes collector loses its checkpoint with the emptyDir too. `_time:[2026-12-30T06:00:00Z, 2026-12-30T07:13:00Z) | stats by (_stream_id, _time, _msg) count() as c | filter c:>1` = 35506 duplicate groups (71083 of 124671 lines) before the 07:14:03Z re-create, 0 in the 08:00-09:13Z control window; duplicates reach back days (2026-12-25 07-08Z: 1364 groups). Every collector pod re-create (Renovate bump, pod label change) re-ingests the container logs still on disk. Out of scope here
+
+### kernel.log content (15 days, 2026-12-15 to 2026-12-30)
+
+- [observation] kernel.log 2.9 MB / 21582 lines (since 2026-12-18), kernel.log.1 5.2 MB / 31442 lines; 37524 `user: warning` lines (Talos [talos] messages, mostly dns-resolve-cache), 13640 kern info, 895 kern warning, 323 kern notice, 131 kern err (memory-cgroup OOM kills and one kvm_amd line), plus kmsg continuation lines (` SUBSYSTEM=`, ` DEVICE=`)
+- [observation] The level is space-padded (`kern:    info:`, `kern:  notice:`); timestamps are not strictly ordered
+- [gotcha] The roadmap patterns are too loose: plain `AER:` matches the boot line `pcieport ...: AER: enabled with IRQ`, and `timeout` matches 31251 Talos `user:` DNS lines. Every pattern is anchored to `^kern: +[a-z]+: \[...\]: ` and to the kernel's own format strings
+- [observation] Longest gap between lines: 901 s (the 15-minute `eth0: renamed from tmp...` CronJob veths); the only longer one is the incident itself (2264 s, 2026-12-29 15:31-16:09Z)
+- [observation] SELinux enabled, permissive; kernel.log carries var_log_t (container logs: pods_log_t / containers_log_t). An enforcing switch could block the read without any error in VictoriaLogs
+- [observation] No PrometheusRule watches the collector itself; vmalert-logs groups jellyfin, openwrt, pocket-id, recyclarr all report health ok
+
+### Pattern calibration
+
+- [verified] 19 synthetic lines in the kernel's format strings (including the 2026-12-29 incident lines) all match their own class; over the 53024 history lines there is no false positive, the only hit is the real corrected AER on 0000:01:00.0 at 2026-12-24T18:18:47Z
+- [verified] The same on the live engine (stats_query, exact YAML escaping): 38/38 - fresh lines fire the right rule with the right dev label, the same lines with the 2026-12-24 timestamp fire nothing
+- [note] The NVMe timeout pattern also matches `timeout, reset controller`; during a hang the warning comes first and the critical about 30 s later
+
+### Proposed rule set (group talos-kernel, type vlogs, interval 1m)
+
+- [design] Every expr: `_time:5m {file=~"/var/log/kernel\\.log.*"} _msg:~"<class>" | extract "[<ktime>]: " | math round((now() - ktime) / 1e9) as age_s | filter age_s:<900 | <dev extract> | stats by (hostname, dev) count() as lines`
+- [design] Window 5m (repo convention); age limit 900 s = window + 10 min ingestion lag. A storage error less than 15 min old at a collector re-create pages again; a line ingested more than 15 min late (collector down longer) is searchable but does not page
+- [design] KernelNVMeControllerFailure (critical): reset controller, Device not ready, Disabling device, controller is down, Removing after
+- [design] KernelBlockIOError (critical): `error, dev X, sector`, `Buffer I/O error on dev`, NVMe `I/O Error (sct`
+- [design] KernelXFSError (critical): XFS error, shut down, shutting down, corrupt (case-insensitive)
+- [design] KernelPCIeCorrectedError (warning): `PCIe Bus Error: severity=Correctable`, dev = PCI address
+- [design] Pending owner decision: KernelNVMeIOTimeout (warning), KernelPCIeUncorrectedError (critical), KernelLogSilent (`_time:1h ... | stats count() as lines | filter lines:=0`)
+- [design] Annotations: device names swap between boots, so they point to the model check; the controller rule reminds to capture `talosctl dmesg` before any reboot
+
+## Execution log
+
+### Phase 2 - collector (2026-12-30)
+
+- [deviation] NODE_NAME is expanded by the kubelet (`$(NODE_NAME)` in the container args), not by vlagent's `%{NODE_NAME}`: it is the repo's existing pattern (isponsorblocktv) and does not depend on vlagent's envflag handling of array flags
+- [step] collector/helmrelease.yaml: `env` NODE_NAME (fieldRef spec.nodeName), `fileCollector` item glob /var/log/kernel.log + extraFields `{"hostname":"$(NODE_NAME)"}`, extraArgs `fileCollector.hostnameField: collector_pod` and `fileCollector.streamFields: hostname,file`
+- [verified] Local: kustomize build OK; helm template (chart 0.3.12) renders the four --fileCollector flags, no bare argument, the kubernetes collector flags unchanged, /var/log still read-only; pre-commit all hooks passed (flate-test outside the sandbox: the Go TLS verifier fails inside it)
+- [commit] 69b876e (code), pushed to main 2026-12-30; live verification pending
+
 ## Acceptance criteria
 
 - [criterion] Kernel lines of k8s-cp0 are searchable in VictoriaLogs within ~1 min of being written
@@ -115,6 +172,10 @@ Follow-up of [[pc801-nvme-controller-hang]]. Plan written and accepted by the ow
 ## Open questions
 
 - [resolved] Q1 - a corrected PCIe AER alerts as warning (owner, 2026-12-29) - recorded as D5
+- [resolved] Q2 - NVMe I/O timeout without reset: own warning rule (owner, 2026-12-30) - D6
+- [resolved] Q3 - uncorrectable PCIe AER: critical (owner, 2026-12-30) - D7
+- [resolved] Q4 - KernelLogSilent guard, warning, 1h (owner, 2026-12-30) - D8
+- [resolved] Q5 - kubernetes-collector duplicates: separate roadmap item (owner, 2026-12-30) - D9
 
 ## Related
 
