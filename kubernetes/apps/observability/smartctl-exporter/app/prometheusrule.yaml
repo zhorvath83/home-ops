@@ -2,6 +2,8 @@
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/monitoring.coreos.com/prometheusrule_v1.json
 # Picked up by the kube-prometheus-stack Prometheus once ruleSelector is match-all
 # (ruleSelectorNilUsesHelmValues: false). severity=critical routes to Pushover.
+# Drive identity is model + serial joined from smartctl_device: kernel device names swap between boots. The newest
+# info series wins, so overlapping exporter pods or a fast reboot (no stale markers) cannot duplicate the join.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -11,126 +13,215 @@ spec:
     - name: smartctl-exporter
       rules:
         - alert: SmartctlMediaErrors
-          expr: smartctl_device_media_errors != 0
+          expr: |
+            max without (device, pod) (
+              (smartctl_device_media_errors != 0)
+              * on (job, instance, device) group_left (model_name, serial_number)
+              group by (job, instance, device, model_name, serial_number) (topk by (job, instance, device) (1, timestamp(smartctl_device)))
+            )
           for: 15m
           labels:
             severity: critical
           annotations:
-            summary: "SMART media errors on {{ $labels.device }} ({{ $labels.instance }})"
-            description: "Drive {{ $labels.device }} on {{ $labels.instance }} reports non-zero media errors (uncorrectable ECC/CRC/LBA)."
+            summary: "SMART media errors on {{ $labels.model_name }} ({{ $labels.instance }})"
+            description: "Drive {{ $labels.model_name }} (SN {{ $labels.serial_number }}) on {{ $labels.instance }} reports non-zero media errors (uncorrectable ECC/CRC/LBA)."
         - alert: SmartctlCriticalWarning
-          expr: smartctl_device_critical_warning != 0
+          expr: |
+            max without (device, pod) (
+              (smartctl_device_critical_warning != 0)
+              * on (job, instance, device) group_left (model_name, serial_number)
+              group by (job, instance, device, model_name, serial_number) (topk by (job, instance, device) (1, timestamp(smartctl_device)))
+            )
           for: 15m
           labels:
             severity: critical
           annotations:
-            summary: "SMART critical warning on {{ $labels.device }} ({{ $labels.instance }})"
-            description: "Drive {{ $labels.device }} on {{ $labels.instance }} has a non-zero critical_warning field."
+            summary: "SMART critical warning on {{ $labels.model_name }} ({{ $labels.instance }})"
+            description: "Drive {{ $labels.model_name }} (SN {{ $labels.serial_number }}) on {{ $labels.instance }} has a non-zero critical_warning field."
         - alert: SmartctlSmartStatusFailed
-          expr: smartctl_device_smart_status != 1
+          expr: |
+            max without (device, pod) (
+              (smartctl_device_smart_status != 1)
+              * on (job, instance, device) group_left (model_name, serial_number)
+              group by (job, instance, device, model_name, serial_number) (topk by (job, instance, device) (1, timestamp(smartctl_device)))
+            )
           for: 15m
           labels:
             severity: critical
           annotations:
-            summary: "SMART self-test failed on {{ $labels.device }} ({{ $labels.instance }})"
-            description: "Drive {{ $labels.device }} on {{ $labels.instance }} reports a failed SMART status (smart_status != 1)."
+            summary: "SMART self-test failed on {{ $labels.model_name }} ({{ $labels.instance }})"
+            description: "Drive {{ $labels.model_name }} (SN {{ $labels.serial_number }}) on {{ $labels.instance }} reports a failed SMART status (smart_status != 1)."
         - alert: SmartctlAvailableSpareLow
-          expr: smartctl_device_available_spare_threshold > smartctl_device_available_spare
+          expr: |
+            max without (device, pod) (
+              (smartctl_device_available_spare_threshold > smartctl_device_available_spare)
+              * on (job, instance, device) group_left (model_name, serial_number)
+              group by (job, instance, device, model_name, serial_number) (topk by (job, instance, device) (1, timestamp(smartctl_device)))
+            )
           for: 15m
           labels:
             severity: critical
           annotations:
-            summary: "Available spare below threshold on {{ $labels.device }} ({{ $labels.instance }})"
-            description: "Drive {{ $labels.device }} on {{ $labels.instance }} available_spare fell below its available_spare_threshold."
+            summary: "Available spare below threshold on {{ $labels.model_name }} ({{ $labels.instance }})"
+            description: "Drive {{ $labels.model_name }} (SN {{ $labels.serial_number }}) on {{ $labels.instance }} available_spare fell below its available_spare_threshold."
         - alert: SmartctlWearHigh
-          expr: smartctl_device_percentage_used > 80
+          expr: |
+            max without (device, pod) (
+              (smartctl_device_percentage_used > 80)
+              * on (job, instance, device) group_left (model_name, serial_number)
+              group by (job, instance, device, model_name, serial_number) (topk by (job, instance, device) (1, timestamp(smartctl_device)))
+            )
           for: 1h
           labels:
             severity: warning
           annotations:
-            summary: "NVMe wear high on {{ $labels.device }} ({{ $labels.instance }})"
-            description: "Drive {{ $labels.device }} on {{ $labels.instance }} percentage_used is above 80 (plan replacement)."
+            summary: "NVMe wear high on {{ $labels.model_name }} ({{ $labels.instance }})"
+            description: "Drive {{ $labels.model_name }} (SN {{ $labels.serial_number }}) on {{ $labels.instance }} percentage_used is above 80 (plan replacement)."
         - alert: SmartctlWearCritical
-          expr: smartctl_device_percentage_used > 90
+          expr: |
+            max without (device, pod) (
+              (smartctl_device_percentage_used > 90)
+              * on (job, instance, device) group_left (model_name, serial_number)
+              group by (job, instance, device, model_name, serial_number) (topk by (job, instance, device) (1, timestamp(smartctl_device)))
+            )
           for: 1h
           labels:
             severity: critical
           annotations:
-            summary: "NVMe wear critical on {{ $labels.device }} ({{ $labels.instance }})"
-            description: "Drive {{ $labels.device }} on {{ $labels.instance }} percentage_used is above 90 (replace soon)."
+            summary: "NVMe wear critical on {{ $labels.model_name }} ({{ $labels.instance }})"
+            description: "Drive {{ $labels.model_name }} (SN {{ $labels.serial_number }}) on {{ $labels.instance }} percentage_used is above 90 (replace soon)."
         - alert: SmartctlTempHigh
-          expr: smartctl_device_temperature{job!="nas-smartctl", temperature_type="current"} > 70
+          expr: |
+            max without (device, pod) (
+              (smartctl_device_temperature{job!="nas-smartctl", temperature_type="current"} > 70)
+              * on (job, instance, device) group_left (model_name, serial_number)
+              group by (job, instance, device, model_name, serial_number) (topk by (job, instance, device) (1, timestamp(smartctl_device)))
+            )
           for: 15m
           labels:
             severity: warning
           annotations:
-            summary: "Drive temperature high on {{ $labels.device }} ({{ $labels.instance }})"
-            description: "Drive {{ $labels.device }} on {{ $labels.instance }} is above 70°C."
+            summary: "Drive temperature high on {{ $labels.model_name }} ({{ $labels.instance }})"
+            description: "Drive {{ $labels.model_name }} (SN {{ $labels.serial_number }}) on {{ $labels.instance }} is above 70°C."
         - alert: SmartctlTempCritical
-          expr: smartctl_device_temperature{job!="nas-smartctl", temperature_type="current"} > 80
+          expr: |
+            max without (device, pod) (
+              (smartctl_device_temperature{job!="nas-smartctl", temperature_type="current"} > 80)
+              * on (job, instance, device) group_left (model_name, serial_number)
+              group by (job, instance, device, model_name, serial_number) (topk by (job, instance, device) (1, timestamp(smartctl_device)))
+            )
           for: 15m
           labels:
             severity: critical
           annotations:
-            summary: "Drive temperature critical on {{ $labels.device }} ({{ $labels.instance }})"
-            description: "Drive {{ $labels.device }} on {{ $labels.instance }} is above 80°C."
+            summary: "Drive temperature critical on {{ $labels.model_name }} ({{ $labels.instance }})"
+            description: "Drive {{ $labels.model_name }} (SN {{ $labels.serial_number }}) on {{ $labels.instance }} is above 80°C."
+        - alert: SmartctlDeviceInfoMissing
+          # Guards the identity join above: a device without an info series would drop out of every Smartctl alert.
+          expr: |
+            group by (job, instance, device) ({__name__=~"smartctl_device_.+", device!=""})
+            unless on (job, instance, device)
+            smartctl_device
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "SMART drive identity missing for {{ $labels.device }} ({{ $labels.instance }})"
+            description: "Device {{ $labels.device }} on {{ $labels.instance }} exports SMART metrics without a smartctl_device info series, so the model/serial-keyed Smartctl alerts cannot see it."
     - name: smartctl-exporter-ata
       rules:
+        # Per-drive raw counters for the growth alerts: their 7d baseline must not mix two disks behind one device name.
+        - record: smartctl_ata_attribute_raw_by_serial
+          expr: |
+            max without (device, pod) (
+              smartctl_device_attribute{job="nas-smartctl", attribute_name=~"Reallocated_Sector_Ct|UDMA_CRC_Error_Count", attribute_value_type="raw"}
+              * on (job, instance, device) group_left (model_name, serial_number)
+              group by (job, instance, device, model_name, serial_number) (topk by (job, instance, device) (1, timestamp(smartctl_device)))
+            )
         - alert: SmartctlAtaPrefailBelowThreshold
           # Normalized value <= its own threshold; thresh > 0 self-filters to prefail attributes.
-          expr: smartctl_device_attribute{job="nas-smartctl", attribute_value_type="value"} <= on(job, instance, device, attribute_id, attribute_name) (smartctl_device_attribute{job="nas-smartctl", attribute_value_type="thresh"} > 0)
+          expr: |
+            max without (device, pod) (
+              (
+                smartctl_device_attribute{job="nas-smartctl", attribute_value_type="value"}
+                <= on (job, instance, device, attribute_id, attribute_name)
+                (smartctl_device_attribute{job="nas-smartctl", attribute_value_type="thresh"} > 0)
+              )
+              * on (job, instance, device) group_left (model_name, serial_number)
+              group by (job, instance, device, model_name, serial_number) (topk by (job, instance, device) (1, timestamp(smartctl_device)))
+            )
           for: 15m
           labels:
             severity: critical
           annotations:
-            summary: "{{ $labels.attribute_name }} below threshold on {{ $labels.device }} ({{ $labels.instance }})"
-            description: "Drive {{ $labels.device }} on {{ $labels.instance }} has prefail SMART attribute {{ $labels.attribute_name }} whose normalized value reached or fell below its threshold — failure is imminent or underway."
+            summary: "{{ $labels.attribute_name }} below threshold on {{ $labels.model_name }} ({{ $labels.instance }})"
+            description: "Drive {{ $labels.model_name }} (SN {{ $labels.serial_number }}) on {{ $labels.instance }} has prefail SMART attribute {{ $labels.attribute_name }} whose normalized value reached or fell below its threshold — failure is imminent or underway."
         - alert: SmartctlAtaReallocatedSectorsGrowing
-          expr: smartctl_device_attribute{job="nas-smartctl", attribute_name="Reallocated_Sector_Ct", attribute_value_type="raw"} > min_over_time(smartctl_device_attribute{job="nas-smartctl", attribute_name="Reallocated_Sector_Ct", attribute_value_type="raw"}[7d])
+          expr: smartctl_ata_attribute_raw_by_serial{attribute_name="Reallocated_Sector_Ct"} > min_over_time(smartctl_ata_attribute_raw_by_serial{attribute_name="Reallocated_Sector_Ct"}[7d])
           for: 30m
           labels:
             severity: warning
           annotations:
-            summary: "Reallocated sectors growing on {{ $labels.device }} ({{ $labels.instance }})"
-            description: "Drive {{ $labels.device }} on {{ $labels.instance }} Reallocated_Sector_Ct is rising above its 7d minimum — the disk is reallocating failing sectors."
+            summary: "Reallocated sectors growing on {{ $labels.model_name }} ({{ $labels.instance }})"
+            description: "Drive {{ $labels.model_name }} (SN {{ $labels.serial_number }}) on {{ $labels.instance }} Reallocated_Sector_Ct is rising above its 7d minimum — the disk is reallocating failing sectors."
         - alert: SmartctlAtaPendingSectors
-          expr: smartctl_device_attribute{job="nas-smartctl", attribute_name="Current_Pending_Sector", attribute_value_type="raw"} > 0
+          expr: |
+            max without (device, pod) (
+              (smartctl_device_attribute{job="nas-smartctl", attribute_name="Current_Pending_Sector", attribute_value_type="raw"} > 0)
+              * on (job, instance, device) group_left (model_name, serial_number)
+              group by (job, instance, device, model_name, serial_number) (topk by (job, instance, device) (1, timestamp(smartctl_device)))
+            )
           for: 15m
           labels:
             severity: critical
           annotations:
-            summary: "Pending sectors on {{ $labels.device }} ({{ $labels.instance }})"
-            description: "Drive {{ $labels.device }} on {{ $labels.instance }} has Current_Pending_Sector > 0 — unstable sectors awaiting reallocation."
+            summary: "Pending sectors on {{ $labels.model_name }} ({{ $labels.instance }})"
+            description: "Drive {{ $labels.model_name }} (SN {{ $labels.serial_number }}) on {{ $labels.instance }} has Current_Pending_Sector > 0 — unstable sectors awaiting reallocation."
         - alert: SmartctlAtaOfflineUncorrectable
-          expr: smartctl_device_attribute{job="nas-smartctl", attribute_name="Offline_Uncorrectable", attribute_value_type="raw"} > 0
+          expr: |
+            max without (device, pod) (
+              (smartctl_device_attribute{job="nas-smartctl", attribute_name="Offline_Uncorrectable", attribute_value_type="raw"} > 0)
+              * on (job, instance, device) group_left (model_name, serial_number)
+              group by (job, instance, device, model_name, serial_number) (topk by (job, instance, device) (1, timestamp(smartctl_device)))
+            )
           for: 15m
           labels:
             severity: critical
           annotations:
-            summary: "Offline uncorrectable sectors on {{ $labels.device }} ({{ $labels.instance }})"
-            description: "Drive {{ $labels.device }} on {{ $labels.instance }} has Offline_Uncorrectable > 0 — sectors that cannot be read or written, replace the disk."
+            summary: "Offline uncorrectable sectors on {{ $labels.model_name }} ({{ $labels.instance }})"
+            description: "Drive {{ $labels.model_name }} (SN {{ $labels.serial_number }}) on {{ $labels.instance }} has Offline_Uncorrectable > 0 — sectors that cannot be read or written, replace the disk."
         - alert: SmartctlAtaCrcErrorsGrowing
-          expr: smartctl_device_attribute{job="nas-smartctl", attribute_name="UDMA_CRC_Error_Count", attribute_value_type="raw"} > min_over_time(smartctl_device_attribute{job="nas-smartctl", attribute_name="UDMA_CRC_Error_Count", attribute_value_type="raw"}[7d])
+          expr: smartctl_ata_attribute_raw_by_serial{attribute_name="UDMA_CRC_Error_Count"} > min_over_time(smartctl_ata_attribute_raw_by_serial{attribute_name="UDMA_CRC_Error_Count"}[7d])
           for: 30m
           labels:
             severity: warning
           annotations:
-            summary: "UDMA CRC errors growing on {{ $labels.device }} ({{ $labels.instance }})"
-            description: "Drive {{ $labels.device }} on {{ $labels.instance }} UDMA_CRC_Error_Count is rising above its 7d minimum — likely a bad SATA/USB cable or bridge."
+            summary: "UDMA CRC errors growing on {{ $labels.model_name }} ({{ $labels.instance }})"
+            description: "Drive {{ $labels.model_name }} (SN {{ $labels.serial_number }}) on {{ $labels.instance }} UDMA_CRC_Error_Count is rising above its 7d minimum — likely a bad SATA/USB cable or bridge."
         - alert: SmartctlAtaTempHigh
           # temperature_type="current" guard keeps this silent if a future exporter adds op_limit_max/etc.
-          expr: smartctl_device_temperature{job="nas-smartctl", temperature_type="current"} >= 50
+          expr: |
+            max without (device, pod) (
+              (smartctl_device_temperature{job="nas-smartctl", temperature_type="current"} >= 50)
+              * on (job, instance, device) group_left (model_name, serial_number)
+              group by (job, instance, device, model_name, serial_number) (topk by (job, instance, device) (1, timestamp(smartctl_device)))
+            )
           for: 15m
           labels:
             severity: warning
           annotations:
-            summary: "ATA drive temperature high on {{ $labels.device }} ({{ $labels.instance }})"
-            description: "Drive {{ $labels.device }} on {{ $labels.instance }} is at or above 50°C."
+            summary: "ATA drive temperature high on {{ $labels.model_name }} ({{ $labels.instance }})"
+            description: "Drive {{ $labels.model_name }} (SN {{ $labels.serial_number }}) on {{ $labels.instance }} is at or above 50°C."
         - alert: SmartctlAtaTempCritical
-          expr: smartctl_device_temperature{job="nas-smartctl", temperature_type="current"} > 55
+          expr: |
+            max without (device, pod) (
+              (smartctl_device_temperature{job="nas-smartctl", temperature_type="current"} > 55)
+              * on (job, instance, device) group_left (model_name, serial_number)
+              group by (job, instance, device, model_name, serial_number) (topk by (job, instance, device) (1, timestamp(smartctl_device)))
+            )
           for: 15m
           labels:
             severity: critical
           annotations:
-            summary: "ATA drive temperature critical on {{ $labels.device }} ({{ $labels.instance }})"
-            description: "Drive {{ $labels.device }} on {{ $labels.instance }} is above 55°C."
+            summary: "ATA drive temperature critical on {{ $labels.model_name }} ({{ $labels.instance }})"
+            description: "Drive {{ $labels.model_name }} (SN {{ $labels.serial_number }}) on {{ $labels.instance }} is above 55°C."

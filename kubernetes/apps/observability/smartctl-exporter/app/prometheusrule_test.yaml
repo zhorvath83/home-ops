@@ -1,19 +1,22 @@
 ---
 # yaml-language-server: $schema=https://json.schemastore.org/prometheus.rules.test.json
-# promtool unit tests for app/prometheusrule.yaml. The rule group has been live with 0 eval
-# failures but NO alert ever fired, so the annotation templates were never exercised — these
-# tests assert exp_annotations so a broken {{ $labels.* }} reference fails the suite.
+# promtool unit tests for app/prometheusrule.yaml. Every alert is keyed by model + serial, joined from the
+# smartctl_device info series, so each case carries that info series; serial numbers are made up (TESTSN-*).
 # Run via `just k8s test-prom-rules` (recipe copies this test + .extracted_prometheus_rules.yaml into a temp dir).
 rule_files:
   - ./.extracted_prometheus_rules.yaml
 evaluation_interval: 1m
 tests:
-  # SmartctlMediaErrors: media_errors != 0 (for 15m). nvme0=0 no fire / nvme1=1 fires.
+  # SmartctlMediaErrors: media_errors != 0 (for 15m). PC801=0 no fire / PC711=1 fires.
   - interval: 1m
     input_series:
-      - series: 'smartctl_device_media_errors{device="nvme0",instance="k8s-cp0"}'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",model_name="PC801 NVMe SK hynix 1TB",serial_number="TESTSN-PC801"}'
+        values: '1x21'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",model_name="PC711 NVMe SK hynix 1TB",serial_number="TESTSN-PC711"}'
+        values: '1x21'
+      - series: 'smartctl_device_media_errors{job="smartctl-exporter",instance="k8s-cp0",device="nvme0"}'
         values: '0x21'
-      - series: 'smartctl_device_media_errors{device="nvme1",instance="k8s-cp0"}'
+      - series: 'smartctl_device_media_errors{job="smartctl-exporter",instance="k8s-cp0",device="nvme1"}'
         values: '1x21'
     alert_rule_test:
       - eval_time: 20m
@@ -22,17 +25,23 @@ tests:
           - exp_labels:
               alertname: SmartctlMediaErrors
               severity: critical
-              device: nvme1
+              job: smartctl-exporter
               instance: k8s-cp0
+              model_name: PC711 NVMe SK hynix 1TB
+              serial_number: TESTSN-PC711
             exp_annotations:
-              summary: "SMART media errors on nvme1 (k8s-cp0)"
-              description: "Drive nvme1 on k8s-cp0 reports non-zero media errors (uncorrectable ECC/CRC/LBA)."
-  # SmartctlCriticalWarning: critical_warning != 0 (for 15m). nvme0=0 no fire / nvme1=1 fires.
+              summary: "SMART media errors on PC711 NVMe SK hynix 1TB (k8s-cp0)"
+              description: "Drive PC711 NVMe SK hynix 1TB (SN TESTSN-PC711) on k8s-cp0 reports non-zero media errors (uncorrectable ECC/CRC/LBA)."
+  # SmartctlCriticalWarning: critical_warning != 0 (for 15m). PC801=0 no fire / PC711=1 fires.
   - interval: 1m
     input_series:
-      - series: 'smartctl_device_critical_warning{device="nvme0",instance="k8s-cp0"}'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",model_name="PC801 NVMe SK hynix 1TB",serial_number="TESTSN-PC801"}'
+        values: '1x21'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",model_name="PC711 NVMe SK hynix 1TB",serial_number="TESTSN-PC711"}'
+        values: '1x21'
+      - series: 'smartctl_device_critical_warning{job="smartctl-exporter",instance="k8s-cp0",device="nvme0"}'
         values: '0x21'
-      - series: 'smartctl_device_critical_warning{device="nvme1",instance="k8s-cp0"}'
+      - series: 'smartctl_device_critical_warning{job="smartctl-exporter",instance="k8s-cp0",device="nvme1"}'
         values: '1x21'
     alert_rule_test:
       - eval_time: 20m
@@ -41,17 +50,23 @@ tests:
           - exp_labels:
               alertname: SmartctlCriticalWarning
               severity: critical
-              device: nvme1
+              job: smartctl-exporter
               instance: k8s-cp0
+              model_name: PC711 NVMe SK hynix 1TB
+              serial_number: TESTSN-PC711
             exp_annotations:
-              summary: "SMART critical warning on nvme1 (k8s-cp0)"
-              description: "Drive nvme1 on k8s-cp0 has a non-zero critical_warning field."
-  # SmartctlSmartStatusFailed: smart_status != 1 (for 15m). nvme0=1 healthy no fire / nvme1=0 fires.
+              summary: "SMART critical warning on PC711 NVMe SK hynix 1TB (k8s-cp0)"
+              description: "Drive PC711 NVMe SK hynix 1TB (SN TESTSN-PC711) on k8s-cp0 has a non-zero critical_warning field."
+  # SmartctlSmartStatusFailed: smart_status != 1 (for 15m). PC801=1 healthy no fire / PC711=0 fires.
   - interval: 1m
     input_series:
-      - series: 'smartctl_device_smart_status{device="nvme0",instance="k8s-cp0"}'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",model_name="PC801 NVMe SK hynix 1TB",serial_number="TESTSN-PC801"}'
         values: '1x21'
-      - series: 'smartctl_device_smart_status{device="nvme1",instance="k8s-cp0"}'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",model_name="PC711 NVMe SK hynix 1TB",serial_number="TESTSN-PC711"}'
+        values: '1x21'
+      - series: 'smartctl_device_smart_status{job="smartctl-exporter",instance="k8s-cp0",device="nvme0"}'
+        values: '1x21'
+      - series: 'smartctl_device_smart_status{job="smartctl-exporter",instance="k8s-cp0",device="nvme1"}'
         values: '0x21'
     alert_rule_test:
       - eval_time: 20m
@@ -60,21 +75,27 @@ tests:
           - exp_labels:
               alertname: SmartctlSmartStatusFailed
               severity: critical
-              device: nvme1
+              job: smartctl-exporter
               instance: k8s-cp0
+              model_name: PC711 NVMe SK hynix 1TB
+              serial_number: TESTSN-PC711
             exp_annotations:
-              summary: "SMART self-test failed on nvme1 (k8s-cp0)"
-              description: "Drive nvme1 on k8s-cp0 reports a failed SMART status (smart_status != 1)."
-  # SmartctlAvailableSpareLow: threshold > spare (for 15m). nvme0 50>100 no fire / nvme1 50>40 fires.
+              summary: "SMART self-test failed on PC711 NVMe SK hynix 1TB (k8s-cp0)"
+              description: "Drive PC711 NVMe SK hynix 1TB (SN TESTSN-PC711) on k8s-cp0 reports a failed SMART status (smart_status != 1)."
+  # SmartctlAvailableSpareLow: threshold > spare (for 15m). PC801 50>100 no fire / PC711 50>40 fires.
   - interval: 1m
     input_series:
-      - series: 'smartctl_device_available_spare_threshold{device="nvme0",instance="k8s-cp0"}'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",model_name="PC801 NVMe SK hynix 1TB",serial_number="TESTSN-PC801"}'
+        values: '1x21'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",model_name="PC711 NVMe SK hynix 1TB",serial_number="TESTSN-PC711"}'
+        values: '1x21'
+      - series: 'smartctl_device_available_spare_threshold{job="smartctl-exporter",instance="k8s-cp0",device="nvme0"}'
         values: '50x21'
-      - series: 'smartctl_device_available_spare{device="nvme0",instance="k8s-cp0"}'
+      - series: 'smartctl_device_available_spare{job="smartctl-exporter",instance="k8s-cp0",device="nvme0"}'
         values: '100x21'
-      - series: 'smartctl_device_available_spare_threshold{device="nvme1",instance="k8s-cp0"}'
+      - series: 'smartctl_device_available_spare_threshold{job="smartctl-exporter",instance="k8s-cp0",device="nvme1"}'
         values: '50x21'
-      - series: 'smartctl_device_available_spare{device="nvme1",instance="k8s-cp0"}'
+      - series: 'smartctl_device_available_spare{job="smartctl-exporter",instance="k8s-cp0",device="nvme1"}'
         values: '40x21'
     alert_rule_test:
       - eval_time: 20m
@@ -83,17 +104,23 @@ tests:
           - exp_labels:
               alertname: SmartctlAvailableSpareLow
               severity: critical
-              device: nvme1
+              job: smartctl-exporter
               instance: k8s-cp0
+              model_name: PC711 NVMe SK hynix 1TB
+              serial_number: TESTSN-PC711
             exp_annotations:
-              summary: "Available spare below threshold on nvme1 (k8s-cp0)"
-              description: "Drive nvme1 on k8s-cp0 available_spare fell below its available_spare_threshold."
-  # SmartctlWearHigh: percentage_used > 80 (for 1h). nvme0=80 no fire / nvme1=81 fires.
+              summary: "Available spare below threshold on PC711 NVMe SK hynix 1TB (k8s-cp0)"
+              description: "Drive PC711 NVMe SK hynix 1TB (SN TESTSN-PC711) on k8s-cp0 available_spare fell below its available_spare_threshold."
+  # SmartctlWearHigh: percentage_used > 80 (for 1h). PC801=80 no fire / PC711=81 fires.
   - interval: 1m
     input_series:
-      - series: 'smartctl_device_percentage_used{device="nvme0",instance="k8s-cp0"}'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",model_name="PC801 NVMe SK hynix 1TB",serial_number="TESTSN-PC801"}'
+        values: '1x62'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",model_name="PC711 NVMe SK hynix 1TB",serial_number="TESTSN-PC711"}'
+        values: '1x62'
+      - series: 'smartctl_device_percentage_used{job="smartctl-exporter",instance="k8s-cp0",device="nvme0"}'
         values: '80x62'
-      - series: 'smartctl_device_percentage_used{device="nvme1",instance="k8s-cp0"}'
+      - series: 'smartctl_device_percentage_used{job="smartctl-exporter",instance="k8s-cp0",device="nvme1"}'
         values: '81x62'
     alert_rule_test:
       - eval_time: 61m
@@ -102,17 +129,23 @@ tests:
           - exp_labels:
               alertname: SmartctlWearHigh
               severity: warning
-              device: nvme1
+              job: smartctl-exporter
               instance: k8s-cp0
+              model_name: PC711 NVMe SK hynix 1TB
+              serial_number: TESTSN-PC711
             exp_annotations:
-              summary: "NVMe wear high on nvme1 (k8s-cp0)"
-              description: "Drive nvme1 on k8s-cp0 percentage_used is above 80 (plan replacement)."
-  # SmartctlWearCritical: percentage_used > 90 (for 1h). nvme0=90 no fire / nvme1=91 fires.
+              summary: "NVMe wear high on PC711 NVMe SK hynix 1TB (k8s-cp0)"
+              description: "Drive PC711 NVMe SK hynix 1TB (SN TESTSN-PC711) on k8s-cp0 percentage_used is above 80 (plan replacement)."
+  # SmartctlWearCritical: percentage_used > 90 (for 1h). PC801=90 no fire / PC711=91 fires.
   - interval: 1m
     input_series:
-      - series: 'smartctl_device_percentage_used{device="nvme0",instance="k8s-cp0"}'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",model_name="PC801 NVMe SK hynix 1TB",serial_number="TESTSN-PC801"}'
+        values: '1x62'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",model_name="PC711 NVMe SK hynix 1TB",serial_number="TESTSN-PC711"}'
+        values: '1x62'
+      - series: 'smartctl_device_percentage_used{job="smartctl-exporter",instance="k8s-cp0",device="nvme0"}'
         values: '90x62'
-      - series: 'smartctl_device_percentage_used{device="nvme1",instance="k8s-cp0"}'
+      - series: 'smartctl_device_percentage_used{job="smartctl-exporter",instance="k8s-cp0",device="nvme1"}'
         values: '91x62'
     alert_rule_test:
       - eval_time: 61m
@@ -121,17 +154,23 @@ tests:
           - exp_labels:
               alertname: SmartctlWearCritical
               severity: critical
-              device: nvme1
+              job: smartctl-exporter
               instance: k8s-cp0
+              model_name: PC711 NVMe SK hynix 1TB
+              serial_number: TESTSN-PC711
             exp_annotations:
-              summary: "NVMe wear critical on nvme1 (k8s-cp0)"
-              description: "Drive nvme1 on k8s-cp0 percentage_used is above 90 (replace soon)."
-  # SmartctlTempHigh: temperature{current} > 70 (for 15m). nvme0=70 no fire / nvme1=71 fires.
+              summary: "NVMe wear critical on PC711 NVMe SK hynix 1TB (k8s-cp0)"
+              description: "Drive PC711 NVMe SK hynix 1TB (SN TESTSN-PC711) on k8s-cp0 percentage_used is above 90 (replace soon)."
+  # SmartctlTempHigh: temperature{current} > 70 (for 15m). PC801=70 no fire / PC711=71 fires.
   - interval: 1m
     input_series:
-      - series: 'smartctl_device_temperature{device="nvme0",instance="k8s-cp0",temperature_type="current"}'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",model_name="PC801 NVMe SK hynix 1TB",serial_number="TESTSN-PC801"}'
+        values: '1x21'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",model_name="PC711 NVMe SK hynix 1TB",serial_number="TESTSN-PC711"}'
+        values: '1x21'
+      - series: 'smartctl_device_temperature{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",temperature_type="current"}'
         values: '70x21'
-      - series: 'smartctl_device_temperature{device="nvme1",instance="k8s-cp0",temperature_type="current"}'
+      - series: 'smartctl_device_temperature{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",temperature_type="current"}'
         values: '71x21'
     alert_rule_test:
       - eval_time: 20m
@@ -140,18 +179,24 @@ tests:
           - exp_labels:
               alertname: SmartctlTempHigh
               severity: warning
-              device: nvme1
+              job: smartctl-exporter
               instance: k8s-cp0
+              model_name: PC711 NVMe SK hynix 1TB
+              serial_number: TESTSN-PC711
               temperature_type: current
             exp_annotations:
-              summary: "Drive temperature high on nvme1 (k8s-cp0)"
-              description: "Drive nvme1 on k8s-cp0 is above 70°C."
-  # SmartctlTempCritical: temperature{current} > 80 (for 15m). nvme0=80 no fire / nvme1=81 fires.
+              summary: "Drive temperature high on PC711 NVMe SK hynix 1TB (k8s-cp0)"
+              description: "Drive PC711 NVMe SK hynix 1TB (SN TESTSN-PC711) on k8s-cp0 is above 70°C."
+  # SmartctlTempCritical: temperature{current} > 80 (for 15m). PC801=80 no fire / PC711=81 fires.
   - interval: 1m
     input_series:
-      - series: 'smartctl_device_temperature{device="nvme0",instance="k8s-cp0",temperature_type="current"}'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",model_name="PC801 NVMe SK hynix 1TB",serial_number="TESTSN-PC801"}'
+        values: '1x21'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",model_name="PC711 NVMe SK hynix 1TB",serial_number="TESTSN-PC711"}'
+        values: '1x21'
+      - series: 'smartctl_device_temperature{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",temperature_type="current"}'
         values: '80x21'
-      - series: 'smartctl_device_temperature{device="nvme1",instance="k8s-cp0",temperature_type="current"}'
+      - series: 'smartctl_device_temperature{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",temperature_type="current"}'
         values: '81x21'
     alert_rule_test:
       - eval_time: 20m
@@ -160,15 +205,135 @@ tests:
           - exp_labels:
               alertname: SmartctlTempCritical
               severity: critical
-              device: nvme1
+              job: smartctl-exporter
               instance: k8s-cp0
+              model_name: PC711 NVMe SK hynix 1TB
+              serial_number: TESTSN-PC711
               temperature_type: current
             exp_annotations:
-              summary: "Drive temperature critical on nvme1 (k8s-cp0)"
-              description: "Drive nvme1 on k8s-cp0 is above 80°C."
-  # SmartctlAtaPrefailBelowThreshold: value <= thresh (thresh>0), for 15m. sdb 100<=10 no fire / sdc 5<=10 fires.
+              summary: "Drive temperature critical on PC711 NVMe SK hynix 1TB (k8s-cp0)"
+              description: "Drive PC711 NVMe SK hynix 1TB (SN TESTSN-PC711) on k8s-cp0 is above 80°C."
+  # SmartctlDeviceInfoMissing: metrics without an info series (for 15m). sdb has info, no fire / sdc has none, fires.
+  # sdc at 60°C would fire SmartctlAtaTempCritical, but without identity the join drops it - the guard is what pages.
   - interval: 1m
     input_series:
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdb",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-A"}'
+        values: '1x21'
+      - series: 'smartctl_device_temperature{job="nas-smartctl",instance="nas",device="sdb",temperature_type="current"}'
+        values: '38x21'
+      - series: 'smartctl_device_temperature{job="nas-smartctl",instance="nas",device="sdc",temperature_type="current"}'
+        values: '60x21'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SmartctlDeviceInfoMissing
+        exp_alerts:
+          - exp_labels:
+              alertname: SmartctlDeviceInfoMissing
+              severity: warning
+              job: nas-smartctl
+              instance: nas
+              device: sdc
+            exp_annotations:
+              summary: "SMART drive identity missing for sdc (nas)"
+              description: "Device sdc on nas exports SMART metrics without a smartctl_device info series, so the model/serial-keyed Smartctl alerts cannot see it."
+      - eval_time: 20m
+        alertname: SmartctlAtaTempCritical
+        exp_alerts: []
+  # Swap (a): the PC801 moves from nvme0 to nvme1 across a reboot at 11m and keeps failing. One identity throughout,
+  # so the for-timer started at 0m fires by 20m; a device-keyed alert would restart at 11m and stay pending until 26m.
+  - interval: 1m
+    input_series:
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",model_name="PC801 NVMe SK hynix 1TB",serial_number="TESTSN-PC801"}'
+        values: '1x10 stale'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",model_name="PC711 NVMe SK hynix 1TB",serial_number="TESTSN-PC711"}'
+        values: '1x10 stale'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",model_name="PC711 NVMe SK hynix 1TB",serial_number="TESTSN-PC711"}'
+        values: '_x11 1x10'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",model_name="PC801 NVMe SK hynix 1TB",serial_number="TESTSN-PC801"}'
+        values: '_x11 1x10'
+      - series: 'smartctl_device_media_errors{job="smartctl-exporter",instance="k8s-cp0",device="nvme0"}'
+        values: '1x10 0x10'
+      - series: 'smartctl_device_media_errors{job="smartctl-exporter",instance="k8s-cp0",device="nvme1"}'
+        values: '0x10 1x10'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SmartctlMediaErrors
+        exp_alerts:
+          - exp_labels:
+              alertname: SmartctlMediaErrors
+              severity: critical
+              job: smartctl-exporter
+              instance: k8s-cp0
+              model_name: PC801 NVMe SK hynix 1TB
+              serial_number: TESTSN-PC801
+            exp_annotations:
+              summary: "SMART media errors on PC801 NVMe SK hynix 1TB (k8s-cp0)"
+              description: "Drive PC801 NVMe SK hynix 1TB (SN TESTSN-PC801) on k8s-cp0 reports non-zero media errors (uncorrectable ECC/CRC/LBA)."
+  # Pod overlap (d): two exporter pods scraped at once (live 2026-12-29) duplicate every series by pod. The rule
+  # still evaluates and fires once per drive.
+  - interval: 1m
+    input_series:
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",pod="smartctl-exporter-0-aaaaa",model_name="PC711 NVMe SK hynix 1TB",serial_number="TESTSN-PC711"}'
+        values: '1x21'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",pod="smartctl-exporter-0-bbbbb",model_name="PC711 NVMe SK hynix 1TB",serial_number="TESTSN-PC711"}'
+        values: '1x21'
+      - series: 'smartctl_device_media_errors{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",pod="smartctl-exporter-0-aaaaa"}'
+        values: '1x21'
+      - series: 'smartctl_device_media_errors{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",pod="smartctl-exporter-0-bbbbb"}'
+        values: '1x21'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: SmartctlMediaErrors
+        exp_alerts:
+          - exp_labels:
+              alertname: SmartctlMediaErrors
+              severity: critical
+              job: smartctl-exporter
+              instance: k8s-cp0
+              model_name: PC711 NVMe SK hynix 1TB
+              serial_number: TESTSN-PC711
+            exp_annotations:
+              summary: "SMART media errors on PC711 NVMe SK hynix 1TB (k8s-cp0)"
+              description: "Drive PC711 NVMe SK hynix 1TB (SN TESTSN-PC711) on k8s-cp0 reports non-zero media errors (uncorrectable ECC/CRC/LBA)."
+  # Fast reboot (e): Prometheus restarted with the node, so the pre-reboot info series get no stale marker and stay
+  # visible until 14m next to the swapped ones. The newest info series wins: the PC801 (now nvme1) is pending from
+  # 12m and fires by 28m; a join that errors on the duplicates would start pending at 15m and not fire before 30m.
+  - interval: 1m
+    input_series:
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",model_name="PC801 NVMe SK hynix 1TB",serial_number="TESTSN-PC801"}'
+        values: '1x10'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",model_name="PC711 NVMe SK hynix 1TB",serial_number="TESTSN-PC711"}'
+        values: '1x10'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",model_name="PC711 NVMe SK hynix 1TB",serial_number="TESTSN-PC711"}'
+        values: '_x12 1x20'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme1",model_name="PC801 NVMe SK hynix 1TB",serial_number="TESTSN-PC801"}'
+        values: '_x12 1x20'
+      - series: 'smartctl_device_media_errors{job="smartctl-exporter",instance="k8s-cp0",device="nvme0"}'
+        values: '0x10 _ 0x20'
+      - series: 'smartctl_device_media_errors{job="smartctl-exporter",instance="k8s-cp0",device="nvme1"}'
+        values: '0x10 _ 1x20'
+    alert_rule_test:
+      - eval_time: 28m
+        alertname: SmartctlMediaErrors
+        exp_alerts:
+          - exp_labels:
+              alertname: SmartctlMediaErrors
+              severity: critical
+              job: smartctl-exporter
+              instance: k8s-cp0
+              model_name: PC801 NVMe SK hynix 1TB
+              serial_number: TESTSN-PC801
+            exp_annotations:
+              summary: "SMART media errors on PC801 NVMe SK hynix 1TB (k8s-cp0)"
+              description: "Drive PC801 NVMe SK hynix 1TB (SN TESTSN-PC801) on k8s-cp0 reports non-zero media errors (uncorrectable ECC/CRC/LBA)."
+  # SmartctlAtaPrefailBelowThreshold: value <= thresh (thresh>0), for 15m. Two disks of one model: A 100<=10 no fire /
+  # B 5<=10 fires, told apart by serial.
+  - interval: 1m
+    input_series:
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdb",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-A"}'
+        values: '1x21'
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdc",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-B"}'
+        values: '1x21'
       - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdb",attribute_id="5",attribute_name="Reallocated_Sector_Ct",attribute_value_type="value"}'
         values: '100x21'
       - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdb",attribute_id="5",attribute_name="Reallocated_Sector_Ct",attribute_value_type="thresh"}'
@@ -186,15 +351,20 @@ tests:
               severity: critical
               job: nas-smartctl
               instance: nas
-              device: sdc
+              model_name: TOSHIBA MG08ACA16TE
+              serial_number: TESTSN-MG08-B
               attribute_id: "5"
               attribute_name: Reallocated_Sector_Ct
             exp_annotations:
-              summary: "Reallocated_Sector_Ct below threshold on sdc (nas)"
-              description: "Drive sdc on nas has prefail SMART attribute Reallocated_Sector_Ct whose normalized value reached or fell below its threshold — failure is imminent or underway."
-  # SmartctlAtaReallocatedSectorsGrowing: raw > min_over_time[7d], for 30m. sdb flat 7 no fire / sdc 7->8 fires.
+              summary: "Reallocated_Sector_Ct below threshold on TOSHIBA MG08ACA16TE (nas)"
+              description: "Drive TOSHIBA MG08ACA16TE (SN TESTSN-MG08-B) on nas has prefail SMART attribute Reallocated_Sector_Ct whose normalized value reached or fell below its threshold — failure is imminent or underway."
+  # SmartctlAtaReallocatedSectorsGrowing: per-serial raw > its min_over_time[7d], for 30m. A flat 7 no fire / B 7->8 fires.
   - interval: 1m
     input_series:
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdb",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-A"}'
+        values: '1x50'
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdc",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-B"}'
+        values: '1x50'
       - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdb",attribute_id="5",attribute_name="Reallocated_Sector_Ct",attribute_value_type="raw"}'
         values: '7x50'
       - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdc",attribute_id="5",attribute_name="Reallocated_Sector_Ct",attribute_value_type="raw"}'
@@ -208,16 +378,21 @@ tests:
               severity: warning
               job: nas-smartctl
               instance: nas
-              device: sdc
+              model_name: TOSHIBA MG08ACA16TE
+              serial_number: TESTSN-MG08-B
               attribute_id: "5"
               attribute_name: Reallocated_Sector_Ct
               attribute_value_type: raw
             exp_annotations:
-              summary: "Reallocated sectors growing on sdc (nas)"
-              description: "Drive sdc on nas Reallocated_Sector_Ct is rising above its 7d minimum — the disk is reallocating failing sectors."
-  # SmartctlAtaPendingSectors: Current_Pending_Sector raw > 0, for 15m. sdb 0 no fire / sdc 1 fires.
+              summary: "Reallocated sectors growing on TOSHIBA MG08ACA16TE (nas)"
+              description: "Drive TOSHIBA MG08ACA16TE (SN TESTSN-MG08-B) on nas Reallocated_Sector_Ct is rising above its 7d minimum — the disk is reallocating failing sectors."
+  # SmartctlAtaPendingSectors: Current_Pending_Sector raw > 0, for 15m. A 0 no fire / B 1 fires.
   - interval: 1m
     input_series:
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdb",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-A"}'
+        values: '1x21'
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdc",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-B"}'
+        values: '1x21'
       - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdb",attribute_id="197",attribute_name="Current_Pending_Sector",attribute_value_type="raw"}'
         values: '0x21'
       - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdc",attribute_id="197",attribute_name="Current_Pending_Sector",attribute_value_type="raw"}'
@@ -231,16 +406,21 @@ tests:
               severity: critical
               job: nas-smartctl
               instance: nas
-              device: sdc
+              model_name: TOSHIBA MG08ACA16TE
+              serial_number: TESTSN-MG08-B
               attribute_id: "197"
               attribute_name: Current_Pending_Sector
               attribute_value_type: raw
             exp_annotations:
-              summary: "Pending sectors on sdc (nas)"
-              description: "Drive sdc on nas has Current_Pending_Sector > 0 — unstable sectors awaiting reallocation."
-  # SmartctlAtaOfflineUncorrectable: Offline_Uncorrectable raw > 0, for 15m. sdb 0 no fire / sdc 1 fires.
+              summary: "Pending sectors on TOSHIBA MG08ACA16TE (nas)"
+              description: "Drive TOSHIBA MG08ACA16TE (SN TESTSN-MG08-B) on nas has Current_Pending_Sector > 0 — unstable sectors awaiting reallocation."
+  # SmartctlAtaOfflineUncorrectable: Offline_Uncorrectable raw > 0, for 15m. A 0 no fire / B 1 fires.
   - interval: 1m
     input_series:
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdb",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-A"}'
+        values: '1x21'
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdc",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-B"}'
+        values: '1x21'
       - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdb",attribute_id="198",attribute_name="Offline_Uncorrectable",attribute_value_type="raw"}'
         values: '0x21'
       - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdc",attribute_id="198",attribute_name="Offline_Uncorrectable",attribute_value_type="raw"}'
@@ -254,16 +434,21 @@ tests:
               severity: critical
               job: nas-smartctl
               instance: nas
-              device: sdc
+              model_name: TOSHIBA MG08ACA16TE
+              serial_number: TESTSN-MG08-B
               attribute_id: "198"
               attribute_name: Offline_Uncorrectable
               attribute_value_type: raw
             exp_annotations:
-              summary: "Offline uncorrectable sectors on sdc (nas)"
-              description: "Drive sdc on nas has Offline_Uncorrectable > 0 — sectors that cannot be read or written, replace the disk."
-  # SmartctlAtaCrcErrorsGrowing: UDMA_CRC_Error_Count raw > min_over_time[7d], for 30m. sdb flat 0 no fire / sdc 0->1 fires.
+              summary: "Offline uncorrectable sectors on TOSHIBA MG08ACA16TE (nas)"
+              description: "Drive TOSHIBA MG08ACA16TE (SN TESTSN-MG08-B) on nas has Offline_Uncorrectable > 0 — sectors that cannot be read or written, replace the disk."
+  # SmartctlAtaCrcErrorsGrowing: per-serial raw > its min_over_time[7d], for 30m. A flat 0 no fire / B 0->1 fires.
   - interval: 1m
     input_series:
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdb",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-A"}'
+        values: '1x50'
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdc",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-B"}'
+        values: '1x50'
       - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdb",attribute_id="199",attribute_name="UDMA_CRC_Error_Count",attribute_value_type="raw"}'
         values: '0x50'
       - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdc",attribute_id="199",attribute_name="UDMA_CRC_Error_Count",attribute_value_type="raw"}'
@@ -277,16 +462,100 @@ tests:
               severity: warning
               job: nas-smartctl
               instance: nas
-              device: sdc
+              model_name: TOSHIBA MG08ACA16TE
+              serial_number: TESTSN-MG08-B
               attribute_id: "199"
               attribute_name: UDMA_CRC_Error_Count
               attribute_value_type: raw
             exp_annotations:
-              summary: "UDMA CRC errors growing on sdc (nas)"
-              description: "Drive sdc on nas UDMA_CRC_Error_Count is rising above its 7d minimum — likely a bad SATA/USB cable or bridge."
-  # SmartctlAtaTempHigh: temperature{current} >= 50, for 15m. sdb 38 baseline / sdc 49 no fire / sdd 50 fires (boundary).
+              summary: "UDMA CRC errors growing on TOSHIBA MG08ACA16TE (nas)"
+              description: "Drive TOSHIBA MG08ACA16TE (SN TESTSN-MG08-B) on nas UDMA_CRC_Error_Count is rising above its 7d minimum — likely a bad SATA/USB cable or bridge."
+  # Disk takeover (b): at 11m disk B replaces disk A under sdb, with higher raw counters than A ever had. The baselines
+  # are per serial, so nothing grows: the recording rule holds only B and neither growth alert fires (a device-keyed
+  # baseline would compare B with A's minimum and fire).
   - interval: 1m
     input_series:
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdb",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-A"}'
+        values: '1x10 stale'
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdb",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-B"}'
+        values: '_x11 1x40'
+      - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdb",attribute_id="5",attribute_name="Reallocated_Sector_Ct",attribute_value_type="raw"}'
+        values: '0x10 50x40'
+      - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdb",attribute_id="199",attribute_name="UDMA_CRC_Error_Count",attribute_value_type="raw"}'
+        values: '0x10 3x40'
+    promql_expr_test:
+      - eval_time: 45m
+        expr: smartctl_ata_attribute_raw_by_serial
+        exp_samples:
+          - labels: 'smartctl_ata_attribute_raw_by_serial{job="nas-smartctl",instance="nas",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-B",attribute_id="5",attribute_name="Reallocated_Sector_Ct",attribute_value_type="raw"}'
+            value: 50
+          - labels: 'smartctl_ata_attribute_raw_by_serial{job="nas-smartctl",instance="nas",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-B",attribute_id="199",attribute_name="UDMA_CRC_Error_Count",attribute_value_type="raw"}'
+            value: 3
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: SmartctlAtaReallocatedSectorsGrowing
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: SmartctlAtaCrcErrorsGrowing
+        exp_alerts: []
+  # Rename (c): at 11m disk A re-enumerates from sdb to sdc and its counters then grow (7->8, 0->1). The per-serial
+  # baseline spans the rename, so both growth alerts fire (a device-keyed baseline would start over on sdc and stay quiet).
+  - interval: 1m
+    input_series:
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdb",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-A"}'
+        values: '1x10 stale'
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdc",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-A"}'
+        values: '_x11 1x40'
+      - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdb",attribute_id="5",attribute_name="Reallocated_Sector_Ct",attribute_value_type="raw"}'
+        values: '7x10 stale'
+      - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdc",attribute_id="5",attribute_name="Reallocated_Sector_Ct",attribute_value_type="raw"}'
+        values: '_x11 8x40'
+      - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdb",attribute_id="199",attribute_name="UDMA_CRC_Error_Count",attribute_value_type="raw"}'
+        values: '0x10 stale'
+      - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdc",attribute_id="199",attribute_name="UDMA_CRC_Error_Count",attribute_value_type="raw"}'
+        values: '_x11 1x40'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: SmartctlAtaReallocatedSectorsGrowing
+        exp_alerts:
+          - exp_labels:
+              alertname: SmartctlAtaReallocatedSectorsGrowing
+              severity: warning
+              job: nas-smartctl
+              instance: nas
+              model_name: TOSHIBA MG08ACA16TE
+              serial_number: TESTSN-MG08-A
+              attribute_id: "5"
+              attribute_name: Reallocated_Sector_Ct
+              attribute_value_type: raw
+            exp_annotations:
+              summary: "Reallocated sectors growing on TOSHIBA MG08ACA16TE (nas)"
+              description: "Drive TOSHIBA MG08ACA16TE (SN TESTSN-MG08-A) on nas Reallocated_Sector_Ct is rising above its 7d minimum — the disk is reallocating failing sectors."
+      - eval_time: 45m
+        alertname: SmartctlAtaCrcErrorsGrowing
+        exp_alerts:
+          - exp_labels:
+              alertname: SmartctlAtaCrcErrorsGrowing
+              severity: warning
+              job: nas-smartctl
+              instance: nas
+              model_name: TOSHIBA MG08ACA16TE
+              serial_number: TESTSN-MG08-A
+              attribute_id: "199"
+              attribute_name: UDMA_CRC_Error_Count
+              attribute_value_type: raw
+            exp_annotations:
+              summary: "UDMA CRC errors growing on TOSHIBA MG08ACA16TE (nas)"
+              description: "Drive TOSHIBA MG08ACA16TE (SN TESTSN-MG08-A) on nas UDMA_CRC_Error_Count is rising above its 7d minimum — likely a bad SATA/USB cable or bridge."
+  # SmartctlAtaTempHigh: temperature{current} >= 50, for 15m. A 38 baseline / B 49 no fire / C 50 fires (boundary).
+  - interval: 1m
+    input_series:
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdb",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-A"}'
+        values: '1x21'
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdc",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-B"}'
+        values: '1x21'
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdd",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-C"}'
+        values: '1x21'
       - series: 'smartctl_device_temperature{job="nas-smartctl",instance="nas",device="sdb",temperature_type="current"}'
         values: '38x21'
       - series: 'smartctl_device_temperature{job="nas-smartctl",instance="nas",device="sdc",temperature_type="current"}'
@@ -302,15 +571,20 @@ tests:
               severity: warning
               job: nas-smartctl
               instance: nas
-              device: sdd
+              model_name: TOSHIBA MG08ACA16TE
+              serial_number: TESTSN-MG08-C
               temperature_type: current
             exp_annotations:
-              summary: "ATA drive temperature high on sdd (nas)"
-              description: "Drive sdd on nas is at or above 50°C."
-  # SmartctlAtaTempCritical: temperature{current} > 55, for 15m. sdb 55 no fire / sdc 56 fires
+              summary: "ATA drive temperature high on TOSHIBA MG08ACA16TE (nas)"
+              description: "Drive TOSHIBA MG08ACA16TE (SN TESTSN-MG08-C) on nas is at or above 50°C."
+  # SmartctlAtaTempCritical: temperature{current} > 55, for 15m. A 55 no fire / B 56 fires
   # (operator-adjacent boundary pair, matching SmartctlAtaTempHigh's 49/50 pair below a `>= 50`).
   - interval: 1m
     input_series:
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdb",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-A"}'
+        values: '1x21'
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdc",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-B"}'
+        values: '1x21'
       - series: 'smartctl_device_temperature{job="nas-smartctl",instance="nas",device="sdb",temperature_type="current"}'
         values: '55x21'
       - series: 'smartctl_device_temperature{job="nas-smartctl",instance="nas",device="sdc",temperature_type="current"}'
@@ -324,14 +598,19 @@ tests:
               severity: critical
               job: nas-smartctl
               instance: nas
-              device: sdc
+              model_name: TOSHIBA MG08ACA16TE
+              serial_number: TESTSN-MG08-B
               temperature_type: current
             exp_annotations:
-              summary: "ATA drive temperature critical on sdc (nas)"
-              description: "Drive sdc on nas is above 55°C."
-  # Cross-firing High: NAS sdb 71 (ATA only, excluded from NVMe) + nvme0 71 (NVMe only, excluded from ATA).
+              summary: "ATA drive temperature critical on TOSHIBA MG08ACA16TE (nas)"
+              description: "Drive TOSHIBA MG08ACA16TE (SN TESTSN-MG08-B) on nas is above 55°C."
+  # Cross-firing High: NAS 71 (ATA only, excluded from NVMe) + PC801 71 (NVMe only, excluded from ATA).
   - interval: 1m
     input_series:
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdb",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-A"}'
+        values: '1x21'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",model_name="PC801 NVMe SK hynix 1TB",serial_number="TESTSN-PC801"}'
+        values: '1x21'
       - series: 'smartctl_device_temperature{job="nas-smartctl",instance="nas",device="sdb",temperature_type="current"}'
         values: '71x21'
       - series: 'smartctl_device_temperature{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",temperature_type="current"}'
@@ -345,11 +624,12 @@ tests:
               severity: warning
               job: smartctl-exporter
               instance: k8s-cp0
-              device: nvme0
+              model_name: PC801 NVMe SK hynix 1TB
+              serial_number: TESTSN-PC801
               temperature_type: current
             exp_annotations:
-              summary: "Drive temperature high on nvme0 (k8s-cp0)"
-              description: "Drive nvme0 on k8s-cp0 is above 70°C."
+              summary: "Drive temperature high on PC801 NVMe SK hynix 1TB (k8s-cp0)"
+              description: "Drive PC801 NVMe SK hynix 1TB (SN TESTSN-PC801) on k8s-cp0 is above 70°C."
       - eval_time: 20m
         alertname: SmartctlAtaTempHigh
         exp_alerts:
@@ -358,14 +638,19 @@ tests:
               severity: warning
               job: nas-smartctl
               instance: nas
-              device: sdb
+              model_name: TOSHIBA MG08ACA16TE
+              serial_number: TESTSN-MG08-A
               temperature_type: current
             exp_annotations:
-              summary: "ATA drive temperature high on sdb (nas)"
-              description: "Drive sdb on nas is at or above 50°C."
-  # Cross-firing Critical: NAS sdb 81 (ATA only) + nvme0 81 (NVMe only).
+              summary: "ATA drive temperature high on TOSHIBA MG08ACA16TE (nas)"
+              description: "Drive TOSHIBA MG08ACA16TE (SN TESTSN-MG08-A) on nas is at or above 50°C."
+  # Cross-firing Critical: NAS 81 (ATA only) + PC801 81 (NVMe only).
   - interval: 1m
     input_series:
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdb",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-A"}'
+        values: '1x21'
+      - series: 'smartctl_device{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",model_name="PC801 NVMe SK hynix 1TB",serial_number="TESTSN-PC801"}'
+        values: '1x21'
       - series: 'smartctl_device_temperature{job="nas-smartctl",instance="nas",device="sdb",temperature_type="current"}'
         values: '81x21'
       - series: 'smartctl_device_temperature{job="smartctl-exporter",instance="k8s-cp0",device="nvme0",temperature_type="current"}'
@@ -379,11 +664,12 @@ tests:
               severity: critical
               job: smartctl-exporter
               instance: k8s-cp0
-              device: nvme0
+              model_name: PC801 NVMe SK hynix 1TB
+              serial_number: TESTSN-PC801
               temperature_type: current
             exp_annotations:
-              summary: "Drive temperature critical on nvme0 (k8s-cp0)"
-              description: "Drive nvme0 on k8s-cp0 is above 80°C."
+              summary: "Drive temperature critical on PC801 NVMe SK hynix 1TB (k8s-cp0)"
+              description: "Drive PC801 NVMe SK hynix 1TB (SN TESTSN-PC801) on k8s-cp0 is above 80°C."
       - eval_time: 20m
         alertname: SmartctlAtaTempCritical
         exp_alerts:
@@ -392,14 +678,18 @@ tests:
               severity: critical
               job: nas-smartctl
               instance: nas
-              device: sdb
+              model_name: TOSHIBA MG08ACA16TE
+              serial_number: TESTSN-MG08-A
               temperature_type: current
             exp_annotations:
-              summary: "ATA drive temperature critical on sdb (nas)"
-              description: "Drive sdb on nas is above 55°C."
-  # Baseline-quiet: literal measured sdb baseline, flat. All seven ATA alerts must stay silent (goes live quiet).
+              summary: "ATA drive temperature critical on TOSHIBA MG08ACA16TE (nas)"
+              description: "Drive TOSHIBA MG08ACA16TE (SN TESTSN-MG08-A) on nas is above 55°C."
+  # Baseline-quiet: literal measured sdb baseline, flat. All seven ATA alerts and the identity guard must stay silent
+  # (goes live quiet).
   - interval: 1m
     input_series:
+      - series: 'smartctl_device{job="nas-smartctl",instance="nas",device="sdb",model_name="TOSHIBA MG08ACA16TE",serial_number="TESTSN-MG08-A"}'
+        values: '1x41'
       - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdb",attribute_id="5",attribute_name="Reallocated_Sector_Ct",attribute_value_type="value"}'
         values: '100x41'
       - series: 'smartctl_device_attribute{job="nas-smartctl",instance="nas",device="sdb",attribute_id="5",attribute_name="Reallocated_Sector_Ct",attribute_value_type="worst"}'
@@ -449,4 +739,7 @@ tests:
         exp_alerts: []
       - eval_time: 40m
         alertname: SmartctlAtaTempCritical
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: SmartctlDeviceInfoMissing
         exp_alerts: []
