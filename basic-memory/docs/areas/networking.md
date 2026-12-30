@@ -120,7 +120,7 @@ Every label is a grant: inside the default-deny scope a pod's labels are its who
 | to-internet: listed | marker: the pod's own CNP holds an FQDN/public-CIDR list | custom-egress + list |
 | to-lan: listed | marker: the pod's own CNP holds a LAN destination list | - |
 | to-gateways | Envoy :10443, the OIDC hairpin by public hostname | allow-gateways |
-| to-cluster | every pod, the node (all ports) and the apiserver; envoy-external/-internal and prometheus only | the allow-cluster-egress baseline |
+| to-cluster | every pod, the node (all ports) and the apiserver; prometheus only | the allow-cluster-egress baseline |
 | to-apiserver | node TCP 6443 | per-app kube-apiserver rules |
 | to-kubelet | node TCP 10250 (metrics-server) | to-apiserver (all node ports) |
 | to-talos-api | node TCP 50000 (tuppr controller and upgrade Jobs) | tuppr CNP |
@@ -130,8 +130,9 @@ Every label is a grant: inside the default-deny scope a pod's labels are its who
 - [fact] Ingress default-deny (CCNP ingress-default-deny) covers every namespace except kube-system, flux-system and networking (Exists + NotIn on the namespace label, since 2026-12-30), so a new namespace starts closed. Those three stay outside: a break there blocks the recovery path; there a pod's ingress is open unless a CNP selects it.
 - [fact] Egress is enforced for every non-hostNetwork pod (dns-egress selects all), so a pod reaches nothing beyond DNS that a label or its own CNP does not grant.
 - [fact] Host-to-pod traffic (kubelet probes, webhook calls, the apiserver service proxy) passes without a rule: the node is Cilium identity 1 (reserved:host + reserved:kube-apiserver) and AllowLocalhost is always.
+- [fact] The Envoy proxies egress through three carriers and hold no to-cluster (since 2026-12-30): the second spec of from-gateway-external/-internal to every pod carrying the label (any port), to-gateways for the OIDC token hairpin, and the proxy's own CNP for xDS 18000, CrowdSec ext_authz 8080 and, on envoy-external, notification-controller 9292. A route backend without its gateway label answers 503.
 - [exception] flux-system-egress (namespace-wide, Flux pods cannot carry labels) and unlabelable-to-apiserver (one spec per pod that cannot carry a label, with its reason); explicit per-app rules listed in Update 2026-12-29 Phase 3.
-- [rule] Node access comes only from the node labels: netpol-guard N1 rejects a CiliumNetworkPolicy egress rule to host, kube-apiserver, remote-node, cluster or all. I1 keeps to-cluster, to-kubelet and to-talos-api off internet-exposed pods; I2/I3 back every from-gateway-external/-internal label (operator-made pods included) with a route of that gateway; I4 requires every pod behind a gateway route backend to carry that gateway's label; S1-S5 and G0-G3 as described in tools/netpol-guard.
+- [rule] Node access comes only from the node labels: netpol-guard N1 rejects a CiliumNetworkPolicy egress rule to host, kube-apiserver, remote-node, cluster or all. I1 keeps to-cluster, to-kubelet and to-talos-api off internet-exposed pods and the Gateway proxies; I2/I3 back every from-gateway-external/-internal label (operator-made pods included) with a route of that gateway; I4 requires every pod behind a gateway route backend to carry that gateway's label; S1-S5 and G0-G3 as described in tools/netpol-guard.
 - [method] HubblePolicyDeny triage: under grant-only labels a legitimate drop is a missing grant. An egress drop means the source lacks a label (or its CNP a list entry), an ingress drop that the destination lacks one; `just k8s show-cnp-matrix <app>` shows the pod's grants. Fix it with the label, never with a broad rule; the flow log query in the alert description shows the ports.
 
 ## Claims (verified against repo)
@@ -674,3 +675,9 @@ Service-label legend (repo, 2026-12-29):
 - [change] from-gateway-external/-internal are two-spec CCNPs: spec 2 lets the owning proxy reach every pod carrying the label, with no port list. Both proxies carry egress.home.arpa/to-gateways for the OIDC token hairpin. Their CNPs add xDS 18000 (control-plane=envoy-gateway), CrowdSec ext_authz 8080 and, on envoy-external, notification-controller 9292. to-cluster is still on both proxies until [[netpol-residual-hardening]] Phase 3b (commit e29ef34fa).
 - [fact] Hubble egress_allowed_by names one policy per policy-map key. When two policies allow the same identity on any port (to-cluster beside a label grant), only one is named, so a coarse grant hides the narrower one in the verdicts. Prove a narrowing by replaying the verdicts against the endpoint's realized policy (cilium-dbg endpoint get, policy selectors) with the coarse selectors removed.
 - [observation] [verify-status] Verified live 2026-12-30 (realized endpoint policy, selector cache, Hubble capture). verified_at not bumped: only these claims were verified.
+
+## Update - 2026-12-30: gateway proxies leave to-cluster
+
+- [change] Both EnvoyProxy pod labels drop egress.home.arpa/to-cluster; the proxies reach only their route backends (from-gateway-* spec 2), the idm hairpin (to-gateways), DNS and the plumbing in their own CNP. netpol-guard I1 covers the Gateway proxies ([[netpol-residual-hardening]] Phase 3b, commit 0f7670be8).
+- [fact] A proxy that calls its own Service (envoy-internal resolving idm.*) is translated by socket-LB to its own pod IP: the call stays in the pod network namespace and Hubble shows only a SOCK trace event, no policy verdict.
+- [observation] [verify-status] Verified live 2026-12-30 (realized endpoint policy, BPF policy map, Hubble capture, route requests on both gateways, a LAN OIDC login). verified_at not bumped: only these claims were verified.
