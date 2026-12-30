@@ -1,0 +1,15 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/_/persistentvolumeclaim_v1.json
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: victoria-logs-collector-data
+# Not in VolSync: vlagent checkpoints and send buffer are node-local state.
+# debt: one RWO claim for the whole DaemonSet, single node only; move to a per-node volume if a second node joins
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: democratic-csi-local-hostpath

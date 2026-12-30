@@ -55,15 +55,15 @@ spec:
       capabilities:
         drop:
           - ALL
-    # tmpDataPath moved off /var/lib/vl-collector (chart default): that path sits under
-    # the read-only /var/lib hostPath mount, so non-root vlagent inherits the old root
-    # pod's root-owned persistent-queue and EACCES-purges. An emptyDir at a clean path
-    # is writable and free of that stale data.
+    # Not the chart's /var/lib/vl-collector hostPath: it sits under the read-only /var/lib
+    # mount and held the former root pod's root-owned data.
     extraArgs:
       tmpDataPath: /vlagent-data
       # The default hostname field holds the pod name; an empty value renders a broken bare arg.
       fileCollector.hostnameField: collector_pod
       fileCollector.streamFields: hostname,file
+    # Checkpoints and send buffer survive a pod re-create; an emptyDir re-read every log on disk.
     persistence:
       volume:
-        emptyDir: {}
+        persistentVolumeClaim:
+          claimName: victoria-logs-collector-data

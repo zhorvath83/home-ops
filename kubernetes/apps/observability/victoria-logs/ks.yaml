@@ -44,6 +44,8 @@ spec:
       app.kubernetes.io/name: victoria-logs-collector
   dependsOn:
     - name: victoria-logs
+    - name: democratic-csi
+      namespace: kube-system
   interval: 1h
   path: ./kubernetes/apps/observability/victoria-logs/collector
   prune: true
