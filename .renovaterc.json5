@@ -32,7 +32,8 @@
     'prIgnoreNotification',
     'prEditedNotification',
   ],
-  rebaseWhen: 'auto',
+  // AD-026: 'auto' rebased every automerge PR on each main change, so the queue never drained.
+  rebaseWhen: 'conflicted',
   assignees: [
     '@zhorvath83',
   ],
