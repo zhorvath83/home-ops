@@ -1,0 +1,75 @@
+---
+# vmalert (vlogs) rules over the Talos kernel log (vlagent file collector). Plain-text lines get the read
+# time as _time, so every rule keeps only lines whose embedded kernel timestamp is under 15m old: a collector
+# re-reading the whole file (first start, pod re-create) does not page again for old errors.
+groups:
+  - name: talos-kernel
+    type: vlogs
+    interval: 1m
+    rules:
+      - alert: KernelNVMeControllerFailure
+        expr: '_time:5m {file=~"/var/log/kernel\\.log.*"} _msg:~"^kern: +[a-z]+: \\[[^]]+\\]: nvme nvme[0-9]+: .*(reset controller|Device not ready|Disabling device|controller is down|Removing after)" | extract "[<ktime>]: " | math round((now() - ktime) / 1e9) as age_s | filter age_s:<900 | extract_regexp "nvme (?P<dev>nvme[0-9]+): " | stats by (hostname, dev) count() as lines'
+        labels:
+          severity: critical
+        annotations:
+          summary: "NVMe controller {{ $labels.dev }} reset or lost on {{ $labels.hostname }}"
+          description: |-
+            {{ $value }} controller reset or disable line(s) for {{ $labels.dev }} in the last 5m. If the node still
+            answers, run `talosctl dmesg` now: the ring buffer holds what kernel.log misses and a reboot loses it.
+            nvme0/nvme1 swap between boots, so map {{ $labels.dev }} to a model with `talosctl get disks` first.
+      # Recovered by abort or polling; on 2026-12-29 such timeouts preceded the controller loss by ~30s.
+      - alert: KernelNVMeIOTimeout
+        expr: '_time:5m {file=~"/var/log/kernel\\.log.*"} _msg:~"^kern: +[a-z]+: \\[[^]]+\\]: nvme nvme[0-9]+: I/O .*QID [0-9]+ timeout" | extract "[<ktime>]: " | math round((now() - ktime) / 1e9) as age_s | filter age_s:<900 | extract_regexp "nvme (?P<dev>nvme[0-9]+): " | stats by (hostname, dev) count() as lines'
+        labels:
+          severity: warning
+        annotations:
+          summary: "NVMe I/O timeout on {{ $labels.dev }} ({{ $labels.hostname }})"
+          description: |-
+            {{ $value }} I/O timeout line(s) for {{ $labels.dev }} in the last 5m. A timeout the controller recovers
+            from is an early sign of a firmware or power-state hang; a failed reset follows as KernelNVMeControllerFailure.
+      - alert: KernelBlockIOError
+        expr: '_time:5m {file=~"/var/log/kernel\\.log.*"} _msg:~"^kern: +[a-z]+: \\[[^]]+\\]: (.* error, dev [^,]+, sector |Buffer I/O error on dev |.*I/O Error \\(sct )" | extract "[<ktime>]: " | math round((now() - ktime) / 1e9) as age_s | filter age_s:<900 | extract_regexp "(dev |\\]: )(?P<dev>[a-z][a-z0-9-]*)[:,]" | stats by (hostname, dev) count() as lines'
+        labels:
+          severity: critical
+        annotations:
+          summary: "Block I/O error on {{ $labels.dev }} ({{ $labels.hostname }})"
+          description: |-
+            {{ $value }} failed block request line(s) for {{ $labels.dev }} in the last 5m (block layer, page cache
+            or NVMe status error). Writes may be lost: check the kernel log in VictoriaLogs and the SMART media errors.
+      - alert: KernelXFSError
+        expr: '_time:5m {file=~"/var/log/kernel\\.log.*"} _msg:~"^kern: +[a-z]+: \\[[^]]+\\]: XFS \\([^)]+\\): .*(?i:error|shut ?down|shutting down|corrupt)" | extract "[<ktime>]: " | math round((now() - ktime) / 1e9) as age_s | filter age_s:<900 | extract "XFS (<dev>): " | stats by (hostname, dev) count() as lines'
+        labels:
+          severity: critical
+        annotations:
+          summary: "XFS error on {{ $labels.dev }} ({{ $labels.hostname }})"
+          description: |-
+            {{ $value }} XFS error, shutdown or corruption line(s) for {{ $labels.dev }} in the last 5m. A shut-down
+            XFS refuses all I/O until it is unmounted; corruption needs xfs_repair. Read the kernel log in VictoriaLogs.
+      - alert: KernelPCIeUncorrectedError
+        expr: '_time:5m {file=~"/var/log/kernel\\.log.*"} _msg:~"^kern: +[a-z]+: \\[[^]]+\\]: .*PCIe Bus Error: severity=Uncorrect" | extract "[<ktime>]: " | math round((now() - ktime) / 1e9) as age_s | filter age_s:<900 | extract_regexp "(?P<dev>[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\\.[0-7]): PCIe Bus Error" | stats by (hostname, dev) count() as lines'
+        labels:
+          severity: critical
+        annotations:
+          summary: "Uncorrectable PCIe error on {{ $labels.dev }} ({{ $labels.hostname }})"
+          description: |-
+            {{ $value }} uncorrectable PCIe AER line(s) from {{ $labels.dev }} in the last 5m. The device may have lost
+            data or dropped off the bus; check the kernel log for a following driver reset.
+      - alert: KernelPCIeCorrectedError
+        expr: '_time:5m {file=~"/var/log/kernel\\.log.*"} _msg:~"^kern: +[a-z]+: \\[[^]]+\\]: .*PCIe Bus Error: severity=Correctable" | extract "[<ktime>]: " | math round((now() - ktime) / 1e9) as age_s | filter age_s:<900 | extract_regexp "(?P<dev>[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\\.[0-7]): PCIe Bus Error" | stats by (hostname, dev) count() as lines'
+        labels:
+          severity: warning
+        annotations:
+          summary: "Corrected PCIe error on {{ $labels.dev }} ({{ $labels.hostname }})"
+          description: |-
+            {{ $value }} corrected PCIe AER line(s) from {{ $labels.dev }} in the last 5m. The link recovered by itself;
+            repeats point to a marginal link or device.
+      # The node logs a kernel line at least every 15m (pod sandbox veths), so a silent hour means the path broke.
+      - alert: KernelLogSilent
+        expr: '_time:1h {file=~"/var/log/kernel\\.log.*"} | stats count() as lines | filter lines:=0'
+        labels:
+          severity: warning
+        annotations:
+          summary: Talos kernel log is silent
+          description: |-
+            VictoriaLogs holds no kernel.log line for 1h. Every kernel storage alert is blind until this is fixed:
+            check the victoria-logs-collector pod log (file collector, permissions) and the stream filter in these rules.

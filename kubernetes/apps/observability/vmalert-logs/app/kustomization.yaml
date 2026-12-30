@@ -13,6 +13,7 @@ configMapGenerator:
       - recyclarr.yaml=./rules/recyclarr.yaml
       - jellyfin.yaml=./rules/jellyfin.yaml
       - openwrt.yaml=./rules/openwrt.yaml
+      - talos-kernel.yaml=./rules/talos-kernel.yaml
 generatorOptions:
   disableNameSuffixHash: true
   annotations:
