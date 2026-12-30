@@ -1,10 +1,10 @@
 ---
 title: vlagent-persistent-checkpoint
-type: roadmap
-permalink: docs/roadmap/vlagent-persistent-checkpoint
+type: progress-note
+permalink: docs/progress/vlagent-persistent-checkpoint
 topic: Keep the victoria-logs-collector checkpoints across pod re-creates so a rollout
   stops re-ingesting the container logs still on disk
-status: accepted
+status: done
 priority: low
 scope: Persist /vlagent-data (kubernetes and file checkpoints, remoteWrite buffer)
   of the victoria-logs-collector DaemonSet across pod re-creates, keeping the rootless
@@ -30,12 +30,12 @@ option_chosen: A
 
 # vlagent-persistent-checkpoint
 
-Split out of [[talos-kernel-log-to-victorialogs]] (decision D9, 2026-12-30). Researched and implemented 2026-12-30 (option A).
+Split out of [[talos-kernel-log-to-victorialogs]] (decision D9, 2026-12-30). Researched, implemented and live-verified 2026-12-30 (option A); moved from docs/roadmap on completion.
 
 ## Metadata (observation-form, schema validation)
 
 - [topic] victoria-logs-collector checkpoints survive pod re-creates
-- [status] in progress - researched and implemented 2026-12-30 (option A), code commit b1358c9c0 local; push and live verification pending
+- [status] done 2026-12-30 - commit b1358c9c0 live, AC1-AC3 verified on the cluster
 - [priority] low - duplicates cost storage and search clarity; the kernel-log alerts are already immune (age filter on the embedded kernel timestamp)
 - [created] 2026-12-30
 - [effort] S - one PVC, one HelmRelease value, one dependsOn entry, live verification
@@ -79,7 +79,14 @@ Split out of [[talos-kernel-log-to-victorialogs]] (decision D9, 2026-12-30). Res
 ## Execution log
 
 - [step] Local validation: kustomize build lists the PVC; helm template (chart 0.3.12, values from the HelmRelease) renders the claim as the volume of the /vlagent-data mount, fsGroup 10001 / OnRootMismatch unchanged; pre-commit all hooks passed (flate-test outside the sandbox: the Go TLS verifier fails inside it)
-- [commit] b1358c9c0 (code), local; push and live verification pending
+- [commit] b1358c9c0 (code) + e97d702f2 (docs), pushed to main 2026-12-30 21:03Z; flux reconcile applied, HelmRelease upgrade v24 succeeded
+- [verified] AC1 - PVC victoria-logs-collector-data Bound (pvc-bf25dab7, 1Gi, democratic-csi-local-hostpath); pod victoria-logs-collector-zhwhb mounts it as vl-collector-data; the persistent queue opened under /vlagent-data with persistence enabled; no warn/error and no permission line in the log
+- [verified] First pod on the empty claim (21:03:53Z) logged `no checkpoints file found` for both collectors and re-read the backlog once: 373k kubernetes rows and the whole kernel.log (21685 lines) within ~1 min, then ~3-4k rows/min
+- [verified] AC2 - owner-approved pod delete at 21:07:01Z; the new pod victoria-logs-collector-mwdlj (21:07:05Z) logged no `no checkpoints file found` line and ingested 2122 kubernetes rows in its first ~53 s. Duplicate groups (`stats by (_stream_id, _time, _msg) count() as c`): [21:04:30, 21:07:00) 0 of 8433, boundary [21:06:30, 21:07:30) 0 of 1836, [21:07:10, 21:08:30) 0; [20:50, 21:03) max c stays 2 (the one-time empty-claim re-read, not a third copy)
+- [verified] AC3 - kernel.log after the second re-create: 2 lines in [21:07, 21:10) against 21694 at the empty-claim start
+- [observation] The only warn of the new pod: the deleted collector pod's own container log vanished before it was fully read - expected, it loses at most the old collector's last own lines
+- [observation] Alertmanager: only Watchdog active after both re-creates; no counting log rule fired on the one-time re-read
+- [follow-up] [[talos-kernel-log-to-victorialogs]] D4 named a PVC-backed checkpoint as the fallback for rollout re-fires - it is now in place; the age filter stays as the guard for a lost claim or the first start
 
 ## Open questions
 

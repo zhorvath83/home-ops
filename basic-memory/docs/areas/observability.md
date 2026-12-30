@@ -435,3 +435,12 @@ Implements [[grafana-victorialogs-datasource]]; supersedes D13 of [[grafana-oper
 - [convention] Kernel patterns are anchored to `^kern: +[a-z]+: \[...\]: ` and the kernel's own format strings: plain `AER:` matches the boot line "AER: enabled with IRQ" and plain `timeout` matches the Talos dns-resolve-cache warnings in the same file
 - [limit] An OS-disk (PC801) death is not recorded: kernel.log, the collector and VictoriaLogs all depend on that disk; only `talosctl dmesg` before a reboot captures it ([[pc801-nvme-controller-hang]]). A kernel line ingested more than 15 min late is searchable but does not page
 - [gotcha] victoria-logs-collector chart 0.3.12 renders an empty-string extraArgs value as a bare positional argument (no `--`), which breaks the vlagent command line; never set a flag to "" through extraArgs
+
+## Update - 2026-12-30: vlagent checkpoints persist on a PVC
+
+- [observation] victoria-logs-collector tmpDataPath /vlagent-data (kubernetes + file checkpoints, remote-write persistent queue) is the PVC victoria-logs-collector-data (democratic-csi-local-hostpath, RWO, 1Gi, PC711 data disk), set through the chart's `persistence.volume.persistentVolumeClaim`; it was an emptyDir, so every pod re-create re-read every container log still on disk (collector/pvc.yaml, collector/helmrelease.yaml, b1358c9c0)
+- [observation] Rootless baseline unchanged: uid 10001, fsGroup 10001 with OnRootMismatch makes the claim writable (CSIDriver fsGroupPolicy File); no hostPath, no init container
+- [observation] Not backed up (no components/volsync); the collector Kustomization dependsOn democratic-csi
+- [verified] A pod re-create resumes from the checkpoints: 0 duplicate groups around the 2026-12-30 21:07Z re-create, kernel.log not re-read
+- [gotcha] Single-node ceiling: one RWO claim serves the whole DaemonSet (debt comment in pvc.yaml); a pod on a second node would stay Pending
+- relates_to [[vlagent-persistent-checkpoint]]
