@@ -11,7 +11,7 @@ spec:
   podMetadata:
     labels:
       ingress.home.arpa/from-consumers: "true"
-  image: ghcr.io/dragonflydb/dragonfly:v2.2.1
+  image: ghcr.io/dragonflydb/dragonfly:v2.2.3
   args:
     # dragonfly exits unless maxmemory >= 256MB per thread; threads default to all 16 node CPUs
     - --proactor_threads=1
