@@ -40,7 +40,7 @@ spec:
           app:
             image: &image
               repository: ghcr.io/we-promise/sure
-              tag: 0.7.7@sha256:f59b404c5e0c7a3b9af26c5e3c7b01ba897abeacd6194a589ef3683f33fc1c00
+              tag: 0.7.8@sha256:56d66a594b95914a56cda08a7562070260f28652cf4ac4e0ce1a66fa7d8c2934
             # Ruby's Dir.tmpdir rejects the world-writable, non-sticky emptyDir; give it an
             # owner-only dir, then hand off to the image entrypoint (db:prepare + server).
             command:
