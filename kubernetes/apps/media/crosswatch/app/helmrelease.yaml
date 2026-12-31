@@ -37,7 +37,7 @@ spec:
             image:
               # renovate: datasource=docker depName=ghcr.io/cenodude/crosswatch
               repository: ghcr.io/cenodude/crosswatch
-              tag: 0.16.5@sha256:0a14d77e5ddcc3ec9797ed977b77fa8824a011ab8d7f0f43206fdd116914871f
+              tag: 0.17.5@sha256:568485f05554ccb96b9e6899541bf4a02b26fac8db0983e33f31c2161c9ce4a8
             env:
               WEB_PORT: &port 8787
               RUNTIME_DIR: /config
