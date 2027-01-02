@@ -63,11 +63,11 @@ spec:
         alertmanagerConfiguration:
           name: alertmanager
         externalUrl: "https://alertmanager.${PUBLIC_DOMAIN}"
-        # Internet egress is for api.pushover.net only (observability is NOT free-world).
+        # Internet egress: the pushover API and the hc-ping heartbeat, listed in the alertmanager CNP.
         podMetadata:
           labels:
             ingress.home.arpa/from-prometheus: "true"
-            egress.home.arpa/to-internet: open
+            egress.home.arpa/to-internet: listed
             ingress.home.arpa/from-consumers: "true"
         resources:
           requests:
