@@ -18,6 +18,7 @@ spec:
         egress.home.arpa/to-gateways: "true"
         ingress.home.arpa/from-gateway-external: "true"
         ingress.home.arpa/from-gateway-internal: "true"
+        # open, not listed: scraping an arbitrary recipe URL is the feature.
         egress.home.arpa/to-internet: open
       securityContext:
         runAsNonRoot: true

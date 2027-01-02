@@ -13,8 +13,8 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # Internet egress: YouTube/Google + ctrld DoH.
       labels:
+        # open, not listed: the ctrld DoH sidecar resolves outside the L7 DNS proxy, so toFQDNs never learns its IPs.
         egress.home.arpa/to-internet: open
       dnsPolicy: None
       dnsConfig:

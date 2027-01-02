@@ -13,10 +13,11 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # to-gateways for the OIDC hairpin via envoy; internet egress; LAN-only route.
+      # to-gateways for the OIDC hairpin via envoy; LAN-only route.
       labels:
         egress.home.arpa/to-gateways: "true"
         ingress.home.arpa/from-gateway-internal: "true"
+        # open, not listed: notification targets and the exchange-rate provider are UI-owned.
         egress.home.arpa/to-internet: open
       securityContext:
         runAsNonRoot: false

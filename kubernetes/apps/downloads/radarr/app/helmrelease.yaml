@@ -13,9 +13,9 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # Internet egress: TMDB + radarr.video API.
       labels:
         ingress.home.arpa/from-gateway-internal: "true"
+        # open, not listed: import lists, notifications and connections are UI-owned.
         egress.home.arpa/to-internet: open
         ingress.home.arpa/from-consumers: "true"
         egress.home.arpa/to-prowlarr: "true"

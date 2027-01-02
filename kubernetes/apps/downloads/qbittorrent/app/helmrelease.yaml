@@ -17,6 +17,7 @@ spec:
       # Torrent peers feed hostile input, so no in-cluster egress: DNS plus internet (peers, trackers) only.
       labels:
         ingress.home.arpa/from-gateway-internal: "true"
+        # open, not listed: peers are raw IPs from trackers and DHT, beyond any FQDN list.
         egress.home.arpa/to-internet: open
         ingress.home.arpa/from-consumers: "true"
       securityContext:

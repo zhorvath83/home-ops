@@ -13,9 +13,9 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # Internet egress: TMDB metadata + movie APIs.
       labels:
         ingress.home.arpa/from-gateway-internal: "true"
+        # open, not listed: the notification agents are UI-owned.
         egress.home.arpa/to-internet: open
         egress.home.arpa/to-radarr: "true"
         egress.home.arpa/to-sonarr: "true"

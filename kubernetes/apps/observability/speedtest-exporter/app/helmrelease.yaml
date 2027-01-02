@@ -31,9 +31,10 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # Scrape-only (no route); internet egress for the speed test.
+      # Scrape-only (no route).
       labels:
         ingress.home.arpa/from-prometheus: "true"
+        # open, not listed: the speed-test server pool is dynamic.
         egress.home.arpa/to-internet: open
       securityContext:
         runAsNonRoot: true
