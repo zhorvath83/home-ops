@@ -94,6 +94,8 @@ Six short-lived test pods on `k8s-cp0` using `quay.io/prometheuscommunity/smartc
   `/dev/nvme0` = **PC711** (data disk, all PVCs), serial `KDA8N47141100896P`, NVMe 1.3.
   `/dev/nvme1` = **PC801** (Talos OS + etcd), serial `SJBAN46291390A74W`, NVMe 1.4.
   Both also appear as `/dev/nvmeXn1` namespace block devices, which smartctl reads equally well.
+- [correction] (2027-01-02) The mapping above held for that boot only: kernel enumeration swaps nvme0 and nvme1
+  between boots (the PC801 is nvme0 since 2026-12-29). Drive identity is model + serial - [[smartctl-swap-proof-identity]].
 - [conclusion] The only remaining posture choice is: ship the chart as-is, or ship it with a
   postRenderer that drops the automounted ServiceAccount token and sets `rbac.create: false`
   (the exporter needs no Kubernetes API access at all). Full privilege reduction is off the table.

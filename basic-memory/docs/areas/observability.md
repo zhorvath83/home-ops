@@ -444,3 +444,15 @@ Implements [[grafana-victorialogs-datasource]]; supersedes D13 of [[grafana-oper
 - [verified] A pod re-create resumes from the checkpoints: 0 duplicate groups around the 2026-12-30 21:07Z re-create, kernel.log not re-read
 - [gotcha] Single-node ceiling: one RWO claim serves the whole DaemonSet (debt comment in pvc.yaml); a pod on a second node would stay Pending
 - relates_to [[vlagent-persistent-checkpoint]]
+
+## Update - 2027-01-02: SMART drive identity is model + serial; smartctl dashboard vendored
+
+- [convention] Smartctl alerts are keyed by job + instance + model_name + serial_number, joined from the smartctl_device info series; `device` and `pod` are not alert labels. Kernel enumeration swaps nvme0 and nvme1 between boots and the exporter pod name changes, so either one re-opened alerts and named the wrong drive (dbd5c3b16, [[smartctl-swap-proof-identity]])
+- [convention] The join's right-hand side is "newest info series wins": `group by (job, instance, device, model_name, serial_number) (topk by (job, instance, device) (1, timestamp(smartctl_device)))`. Two overlapping exporter pods (2026-12-29) or a fast reboot without stale markers otherwise leave duplicate info series and fail the evaluation
+- [component] Recording rule smartctl_ata_attribute_raw_by_serial (smartctl-exporter-ata): nas-smartctl raw Reallocated_Sector_Ct and UDMA_CRC_Error_Count per serial; the two ATA growth alerts compare it with its own 7d minimum, so a disk taking over a device name cannot fire them
+- [alert] SmartctlDeviceInfoMissing (warning, 15m): a device exports smartctl_device_* metrics without an info series and would drop out of every identity-joined alert
+- [component] GrafanaDashboard smartctl-exporter reads app/dashboards/smartctl-exporter.json through configMapRef (ConfigMap annotated `kustomize.toolkit.fluxcd.io/substitute: disabled`); it is grafana.com 24922 rev 1 rewritten by the jq transform recorded in [[smartctl-swap-proof-identity]]: no $disk variable, trends per drive labelled by model, the device column kept in the two current-state tables, uid unchanged (b83f381c5). Regenerate it with the transform, do not hand-edit; vendoring drops upstream revisions
+- [gotcha] A range query fails as a whole when one step has duplicate series on the "one" side of a join: the upstream dashboard's unaggregated smartctl_device joins broke 11 panels for every range containing the 2026-12-29 06:06 pod overlap (measured 2027-01-02)
+- [gotcha] smartctl_device_temperature also carries critical_limit_max and op_limit_max for NVMe; the upstream temperature panels took max over them and showed 85 C for both drives. Filter temperature_type="current"
+- [fact] The device name of a drive is boot-dependent: the PC801 was nvme1 in August 2026 and before the 2026-12-29 incident, nvme0 since. Name drives by model in notes and queries
+- relates_to [[smartctl-swap-proof-identity]]

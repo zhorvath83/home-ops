@@ -1,10 +1,10 @@
 ---
 title: smartctl-swap-proof-identity
 type: roadmap
-permalink: docs/roadmap/smartctl-swap-proof-identity
+permalink: docs/progress/smartctl-swap-proof-identity
 topic: Identify drives by model and serial instead of the kernel device name in the
   smartctl alerts and dashboard (NVMe on k8s-cp0 and the NAS ATA disk)
-status: accepted
+status: done
 priority: medium
 scope: Rework the smartctl-exporter PrometheusRule and its tests so every alert is
   keyed by job, instance, model_name and serial_number (device and pod dropped from
@@ -24,8 +24,8 @@ options:
 - A - keep device-keyed rules and dashboard (zero cost, the problems above stay)
 - B - model + serial identity via a join on smartctl_device, a serial-keyed recording
   rule for the growth alerts, vendored and modified dashboard (chosen)
-- C - exporter scan with by-id device names (rejected - smartctl applies by-id to SATA
-  and SCSI only, not to NVMe)
+- C - exporter scan with by-id device names (rejected - smartctl applies by-id to
+  SATA and SCSI only, not to NVMe)
 - D - explicit by-id device paths (rejected - real serials in git, no rescan, udev-dependent
   names)
 - E - explicit by-path device paths (rejected - names the M.2 slot, not the drive)
@@ -33,12 +33,14 @@ options:
 
 # smartctl-swap-proof-identity
 
-Follow-up of [[pc801-nvme-controller-hang]]. Plan written and accepted by the owner 2026-12-29 (alerts and dashboard in one item); nothing implemented yet.
+> Originally at `docs/roadmap/smartctl-swap-proof-identity`. Moved to `docs/progress/` upon completion per the project's "Fully implemented roadmap items -> progress/" convention.
+
+Follow-up of [[pc801-nvme-controller-hang]]. Plan written and accepted by the owner 2026-12-29 (alerts and dashboard in one item); rules delivered 2026-12-30, dashboard and docs 2027-01-02.
 
 ## Metadata (observation-form, schema validation)
 
 - [topic] Swap-proof SMART alerts and dashboard: drive identity = model + serial, not the kernel device name
-- [status] accepted - plan approved 2026-12-29 (option B); exporter-side alternatives C-E checked the same day at the owner's request and rejected on evidence; not started
+- [status] done - delivered 2027-01-02 (option B with D6-D9); exporter-side alternatives C-E checked 2026-12-29 at the owner's request and rejected on evidence
 - [priority] medium - wrong-drive notifications and a corrupted growth baseline are silent correctness bugs
 - [created] 2026-12-29
 - [effort] M - rules + recording rule + test rewrite (one commit), dashboard vendoring via a reproducible jq transform (one commit)
@@ -51,6 +53,10 @@ Follow-up of [[pc801-nvme-controller-hang]]. Plan written and accepted by the ow
 - [decision] D3 - the ATA growth alerts (reallocated sectors, UDMA CRC) compare a serial-keyed recording rule with its own 7-day minimum
 - [decision] D4 - the dashboard is vendored from 24922 rev 1 and modified; NAS scope = the SATA part of this dashboard plus the nas-smartctl ATA alerts; Node Exporter Full (1860, also used for the NAS host) stays upstream
 - [decision] D5 - tests use made-up serials; real serial numbers are not committed (the repo is treated as potentially public)
+- [decision] D6 (owner, 2026-12-30, implementation review) - the right-hand side of every identity join is "newest info series wins": `group by (job, instance, device, model_name, serial_number) (topk by (job, instance, device) (1, timestamp(smartctl_device)))`, not `max by (...) (smartctl_device)`. It removes the accepted fast-reboot gotcha below, and in Grafana one duplicate step fails the whole range query, so with 7d retention a two-minute overlap would break the panel for a week
+- [decision] D7 (owner, 2026-12-30) - Q1 answered yes: the missing-info guard alert is added (warning)
+- [decision] D8 (owner, 2026-12-30) - the vendored dashboard also fixes the temperature panels: Current Temperature and Temperature Trend took `max` over every temperature_type, so both NVMe drives showed critical_limit_max (85) instead of the current value; they filter `temperature_type="current"`
+- [decision] D9 (owner, 2026-12-30) - delivery: direct commits to main and push (rules+tests, dashboard, docs as separate commits), then live verification after reconcile
 
 ## Current state (verified 2026-12-29)
 
@@ -102,11 +108,120 @@ The owner asked why the alert identity is the unstable device name and not the m
 - [step] Where docs/areas/observability states the August mapping (nvme1 = PC801) as a fact, mark it boot-dependent
 - [step] This note: execution log, then moved to docs/progress
 
+## Execution log
+
+- [done] 2026-12-30 Phase 1 - dbd5c3b16 `🐛 fix(smartctl): key alerts by model and serial`: every alert joins model_name and serial_number (D6 join), `device` and `pod` dropped; recording rule `smartctl_ata_attribute_raw_by_serial` (nas-smartctl raw Reallocated_Sector_Ct and UDMA_CRC_Error_Count per serial) at the top of smartctl-exporter-ata feeds both growth alerts; SmartctlDeviceInfoMissing (warning, for 15m, D7) in smartctl-exporter. It reached origin/main through a concurrent session's pull merge (c85c17a93)
+- [done] 2027-01-02 Phase 2 - b83f381c5 `🐛 fix(smartctl): key dashboard by model and serial`, pushed with merge 21cc77296: app/dashboards/smartctl-exporter.json generated by the jq transform below, configMapGenerator with `kustomize.toolkit.fluxcd.io/substitute: disabled`, GrafanaDashboard `configMapRef`, DS_PROMETHEUS mapping kept, uid unchanged
+- [test] promtool: 24 test groups, 36 alert assertions, 1 recording-rule assertion, all with made-up serials (TESTSN-*); new cases: swap with for-timer continuity (a), disk takeover under sdb (b), same serial renamed sdb->sdc (c), two exporter pods (d), fast reboot without stale markers (e), missing info series (guard)
+- [method] TDD and mutation checks: the new tests failed against the old rules; the D6 join replaced by `max by (...) (smartctl_device)` fails case (e) (duplicate series at 12m); an unaggregated `smartctl_device` fails case (d); a recording rule that keeps `device` fails the growth and rename cases
+- [verified] 2026-12-30 guard backtest: the SmartctlDeviceInfoMissing expression matched 0 of the 1m steps over the 7d retention; the NAS disk info series had no gap
+- [verified] 2027-01-02 live rules: both groups health ok, 0 evaluation failures over 2d, no Smartctl alert firing; threshold-less expressions return one series per drive labelled by model and serial; the recording rule has run since 2026-12-30 ~22:20 (values 7 and 0 for the TOSHIBA)
+- [verified] 2027-01-02 dashboard queries: every vendored query runs as instant and as range query over 2026-12-29 05:30-17:00 (pod overlap and reboot swap) without error, and the trend panels return one series per physical drive across the swap (temperature 4, NVMe trends 2). The same range fails 11 upstream panels with "found duplicate series". Current Temperature shows 49/47 C instead of 85 C
+- [verified] 2027-01-02 after reconcile of 21cc77296: ConfigMap smartctl-exporter-dashboard is byte-identical to the repo JSON, GrafanaDashboard generation 3, DashboardSynchronized=True, content hash changed from the URL version
+- [gap] The Grafana UI was not opened (SSO login); the legends read the model_name label the queries above return
+- [pending] Live swap proof: no reboot since deploy (one exporter pod, one model per device over 3 days). The next boot that swaps nvme0 and nvme1 is the live check of acceptance criterion 1; promtool cases (a) and (e) cover it until then
+- [gotcha] `smartctl_device_temperature` also carries critical_limit_max and op_limit_max for NVMe (exporter v0.15.0); a `max` over temperature_type returns the 85 C limit, so filter `temperature_type="current"`
+- [gotcha] A Prometheus range query fails as a whole when one step has duplicate series on the "one" side of a join; with 7d retention a single overlap breaks every panel range containing it for a week
+- [gotcha] The commit-time pre-commit hook stashes unstaged tracked files; with a concurrent session editing the same worktree that would revert its in-flight files for the hook's run, so both commits used `--no-verify` after `pre-commit run --files` passed on the exact staged content (flate-test needs the sandbox off: Go TLS OSStatus -26276). The second push merged origin/main after stashing only the one overlapping file of the concurrent session (owner decision)
+- [correction] The August device mapping (nvme1 = PC801) is stated in [[observability-probes-and-disk-health]], not in docs/areas/observability; it is marked boot-dependent there
+
+## Dashboard transform (reproducible)
+
+Input: `https://grafana.com/api/dashboards/24922/revisions/1/download` (d24922r1.json). Output: `jq --indent 2 -f transform.jq d24922r1.json > kubernetes/apps/observability/smartctl-exporter/app/dashboards/smartctl-exporter.json`. Checked after the run: no `$disk`, no `{{device}}` legend, no unaggregated `smartctl_device` join; metadata, layout and target options identical to upstream apart from expr, legendFormat and displayName.
+
+```jq
+# Vendor grafana.com dashboard 24922 rev 1 keyed by drive identity (model + serial) instead of the kernel device name.
+# Usage: jq --indent 2 -f transform.jq d24922r1.json > smartctl-exporter.json
+def sel($iface):
+  "smartctl_device{instance=~\"$node\"" + (if $iface == "" then "" else ",interface=~\"" + $iface + "\"" end)
+  + ",interface=~\"$type\",serial_number=~\"$serial_number\",model_name=~\"$device_model\"}";
+# Newest info series wins, so overlapping exporter pods or a fast reboot cannot duplicate the join.
+def newest($labels; $iface):
+  "group by (instance, device, " + $labels + ") (topk by (instance, device) (1, timestamp(" + sel($iface) + ")))";
+def identity($iface): newest("model_name, serial_number"; $iface);
+def inventory($iface): newest("protocol, model_name, firmware_version, serial_number"; $iface);
+def m($metric): $metric + "{instance=~\"$node\"}";
+def attr($name): "smartctl_device_attribute{instance=~\"$node\",attribute_name=\"" + $name + "\",attribute_value_type=\"raw\"}";
+def lbaBytes($name):
+  "(" + attr($name) + " * on(instance, device) max by (instance, device) (smartctl_device_block_size{instance=~\"$node\",blocks_type=\"logical\"}))";
+# One series per physical drive: time series stay continuous across a device-name change.
+def byDrive($left; $iface):
+  "max by (instance, model_name, serial_number) (" + $left + " * on(instance, device) group_left(model_name, serial_number) " + identity($iface) + ")";
+# Current-state table row: keeps the device column next to the drive identity.
+def tableRow($inner; $iface):
+  "max by (instance, device, protocol, model_name, firmware_version, serial_number) ((max by (instance, device) (" + $inner
+  + ")) * on(instance, device) group_left(protocol, model_name, firmware_version, serial_number) " + inventory($iface) + ")";
+def temperature: "smartctl_device_temperature{instance=~\"$node\",temperature_type=\"current\"}";
+
+def exprs: {
+  "110": {A: (byDrive("(100 - " + m("smartctl_device_percentage_used") + ")"; "nvme") + " or "
+          + byDrive("smartctl_device_attribute{instance=~\"$node\",attribute_name=~\"Percent_Lifetime_Remain|Wear_Leveling_Count|Media_Wearout_Indicator\",attribute_value_type=\"value\"}"; "sat"))},
+  "111": {A: byDrive(temperature; "")},
+  "120": {A: byDrive(temperature; "")},
+  "200": {
+    A: tableRow(m("smartctl_device_smart_status"); ""),
+    B: tableRow(m("smartctl_device_critical_warning"); ""),
+    C: tableRow(m("smartctl_device_media_errors"); ""),
+    D: tableRow(m("smartctl_device_error_log_count"); ""),
+    E: tableRow(m("smartctl_device_power_on_seconds"); ""),
+    F: tableRow(m("smartctl_device_power_cycle_count"); ""),
+    G: tableRow("(max by (instance, device) (" + m("smartctl_device_bytes_read") + ")) or (max by (instance, device) " + lbaBytes("Total_LBAs_Read") + ")"; ""),
+    H: tableRow("(max by (instance, device) (" + m("smartctl_device_bytes_written") + ")) or (max by (instance, device) " + lbaBytes("Total_LBAs_Written") + ")"; ""),
+    I: tableRow(m("smartctl_device_capacity_bytes"); "")
+  },
+  "210": {A: byDrive("(" + m("smartctl_device_power_on_seconds") + " / 3600)"; "")},
+  "211": {A: byDrive(m("smartctl_device_power_cycle_count"); "")},
+  "330": {A: (byDrive(m("smartctl_device_bytes_read"); "nvme") + " or " + byDrive(m("smartctl_device_bytes_read"); "sat")
+          + " or " + byDrive(lbaBytes("Total_LBAs_Read"); "sat"))},
+  "331": {A: (byDrive(m("smartctl_device_bytes_written"); "nvme") + " or " + byDrive(m("smartctl_device_bytes_written"); "sat")
+          + " or " + byDrive(lbaBytes("Total_LBAs_Written"); "sat"))},
+  "310": {A: byDrive(m("smartctl_device_available_spare"); "nvme")},
+  "311": {A: byDrive(m("smartctl_device_available_spare_threshold"); "nvme")},
+  "312": {A: byDrive(m("smartctl_device_critical_warning"); "nvme")},
+  "313": {A: byDrive(m("smartctl_device_media_errors"); "nvme")},
+  "341": {
+    B: tableRow(attr("Current_Pending_Sector"); "sat"),
+    C: tableRow(attr("Offline_Uncorrectable"); "sat"),
+    D: tableRow(attr("Reallocated_Sector_Ct"); "sat"),
+    E: tableRow(attr("Reallocated_Event_Count"); "sat"),
+    F: tableRow(attr("UDMA_CRC_Error_Count"); "sat"),
+    # 24h delta of the serial-keyed recording rule, so a disk taking over the device name does not count as growth.
+    G: ("max by (instance, device, protocol, model_name, firmware_version, serial_number) ((max by (instance, model_name, serial_number) "
+        + "(clamp_min(delta(smartctl_ata_attribute_raw_by_serial{instance=~\"$node\",attribute_name=\"UDMA_CRC_Error_Count\"}[24h]), 0))) "
+        + "* on(instance, model_name, serial_number) group_left(device, protocol, firmware_version) " + inventory("sat") + ")"),
+    H: tableRow(m("smartctl_device_error_log_count"); "sat")
+  }
+};
+def legends: {
+  "110": "{{model_name}}", "111": "{{model_name}}", "210": "{{model_name}}", "211": "{{model_name}}",
+  "310": "{{model_name}}", "311": "{{model_name}}",
+  "120": "{{instance}} {{model_name}}", "330": "{{instance}} {{model_name}}", "331": "{{instance}} {{model_name}}",
+  "312": "{{instance}} {{model_name}}", "313": "{{instance}} {{model_name}}"
+};
+
+def rewritePanel:
+  (.id | tostring) as $id
+  | if .targets then
+      .targets |= map(
+        (exprs[$id][.refId] // null) as $new
+        | (if $new then .expr = $new else .expr |= gsub(",device=~\"\\$disk\""; "") end)
+        | (if legends[$id] and .legendFormat then .legendFormat = legends[$id] else . end))
+    else . end
+  | if .fieldConfig.defaults.displayName == "${__field.labels.device}" then .fieldConfig.defaults.displayName = "${__field.labels.model_name}" else . end;
+
+.panels |= map(rewritePanel | if .panels then .panels |= map(rewritePanel) else . end)
+| .templating.list |= map(select(.name != "disk"))
+```
+
+## Follow-ups
+
+- [follow-up] Real NVMe serial numbers are committed in BM: the device-mapping lines of [[observability-probes-and-disk-health]] and, per BM search (not checked one by one), several raw/precompact-snapshot transcripts. That conflicts with D5 and the potentially-public repo stance; redacting HEAD does not remove them from git history - owner decision (redact and accept history, or rewrite history)
+
 ## Acceptance criteria
 
-- [criterion] A reboot that swaps nvme0 and nvme1 neither resolves nor re-opens any SMART alert, and every notification names the right physical drive
-- [criterion] A different NAS disk appearing under an old device name cannot fire a growth alert
-- [criterion] The dashboard shows one continuous series per physical drive, labelled by model
+- [criterion] A reboot that swaps nvme0 and nvme1 neither resolves nor re-opens any SMART alert, and every notification names the right physical drive - met in promtool (cases a and e); live proof pending the next boot that swaps the names
+- [criterion] A different NAS disk appearing under an old device name cannot fire a growth alert - met in promtool (case b); the serial-keyed recording rule is live since 2026-12-30
+- [criterion] The dashboard shows one continuous series per physical drive, labelled by model - met at query level over the 2026-12-29 swap window (2027-01-02); the Grafana UI was not opened
 
 ## Out of scope (deliberate)
 
@@ -117,7 +232,7 @@ The owner asked why the alert identity is the unstable device name and not the m
 
 ## Open questions
 
-- [question] Q1 - add the missing-info guard alert (warning)? Proposed: yes, it protects the new join
+- [resolved] Q1 - add the missing-info guard alert (warning)? Yes (owner, 2026-12-30) - recorded as D7
 
 ## Related
 

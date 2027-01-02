@@ -74,7 +74,7 @@ The SK hynix PC801 (OS / EPHEMERAL / etcd disk, see [[AD-012-nvme-split-os-vs-da
 - [observation] Kernel enumeration order is not stable across boots: before the incident the PC801 was nvme1, after the reboot nvme0; in the last 90 days of Prometheus data both names carried both models. The August mapping in [[observability-probes-and-disk-health]] (nvme1 = PC801) was a snapshot, not a constant
 - [observation] Talos itself is immune: install, EPHEMERAL and the local-hostpath UserVolume pin the disks by model in `kubernetes/talos/nodes/k8s-cp0.yaml.j2`
 - [observation] Stable identifiers in Prometheus: `model_name` and `serial_number` on `smartctl_device`; the PCI path in the `path` label of `node_disk_info`
-- [gap] SMART alerts and the smartctl dashboard key on `device`, so a swap re-opens alerts and splits or mislabels graphs - planned in [[smartctl-swap-proof-identity]]
+- [resolved] (2027-01-02) SMART alerts and the smartctl dashboard keyed on `device`, so a swap re-opened alerts and split or mislabelled graphs - now keyed by model + serial, [[smartctl-swap-proof-identity]]
 
 ## Persisted kernel logs
 
@@ -101,7 +101,7 @@ The SK hynix PC801 (OS / EPHEMERAL / etcd disk, see [[AD-012-nvme-split-os-vs-da
 - [follow-up] Unsafe-shutdown counter experiment at the next planned clean reboot
 - [follow-up] OMV scheduled long self-test for the NAS HDD
 - [follow-up] [[talos-kernel-log-to-victorialogs]] (done 2026-12-30: 69b876e0b collector, 46f063981 alert rules)
-- [follow-up] [[smartctl-swap-proof-identity]] (accepted 2026-12-29)
+- [follow-up] [[smartctl-swap-proof-identity]] (accepted 2026-12-29, done 2027-01-02)
 - [follow-up] Offered, undecided: check that the external heartbeat side alerts on a missed ping, etcd snapshot backup, smart plug for out-of-band power
 - [follow-up] If the hang recurs with APST off: replace the PC801
 
