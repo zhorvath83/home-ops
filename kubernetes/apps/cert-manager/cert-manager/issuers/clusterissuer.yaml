@@ -11,6 +11,7 @@ spec:
     profile: shortlived
     server: https://acme-v02.api.letsencrypt.org/directory
     # server: https://acme-staging-v02.api.letsencrypt.org/directory
+    # Switching servers also means listing the new ACME host in app/ciliumnetworkpolicy.yaml.
     solvers:
       - dns01:
           cloudflare:

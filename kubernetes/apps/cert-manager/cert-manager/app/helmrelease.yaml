@@ -46,10 +46,11 @@ spec:
       enabled: true
       servicemonitor:
         enabled: true
+    # Internet egress: the ACME, Cloudflare and DoH hosts in the cert-manager CNP.
     podLabels:
       ingress.home.arpa/from-prometheus: "true"
       egress.home.arpa/to-apiserver: "true"
-      egress.home.arpa/to-internet: open
+      egress.home.arpa/to-internet: listed
     startupapicheck:
       podLabels:
         egress.home.arpa/to-apiserver: "true"

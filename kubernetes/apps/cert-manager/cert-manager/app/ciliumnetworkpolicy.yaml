@@ -1,0 +1,28 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/cilium.io/ciliumnetworkpolicy_v2.json
+# The controller's ACME DNS-01 egress: Let's Encrypt, the Cloudflare API, and the DoH resolvers that
+# dns01RecursiveNameservers dials by IP (no lookup, so a CIDR rule).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: cert-manager
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: cert-manager
+      app.kubernetes.io/component: controller
+  egress:
+    - toFQDNs:
+        - matchName: acme-v02.api.letsencrypt.org
+        - matchName: api.cloudflare.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toCIDRSet:
+        - cidr: 1.1.1.1/32
+        - cidr: 1.0.0.1/32
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
