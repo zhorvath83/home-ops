@@ -1,8 +1,8 @@
 ---
 # yaml-language-server: $schema=https://k8s-schemas.home-operations.com/grafana.integreatly.org/grafanadashboard_v1beta1.json
 # Same namespace as the Grafana instance → no cross-namespace import.
-# Dashboard 24922 over 22604: it adds a SATA row driven by smartctl_device_attribute, so the
-# ATA disk on the NAS is covered alongside the NVMe drives. Datasource input is DS_PROMETHEUS.
+# Vendored from grafana.com 24922 rev 1 (adds a SATA row for the NAS disk), keyed by drive model + serial because
+# device names swap between boots. Regenerate the JSON with the jq transform in BM smartctl-swap-proof-identity.
 apiVersion: grafana.integreatly.org/v1beta1
 kind: GrafanaDashboard
 metadata:
@@ -12,7 +12,9 @@ spec:
     matchLabels:
       dashboards: grafana
   folderRef: observability
-  url: https://grafana.com/api/dashboards/24922/revisions/1/download
+  configMapRef:
+    name: smartctl-exporter-dashboard
+    key: smartctl-exporter.json
   datasources:
     - inputName: DS_PROMETHEUS
       datasourceName: Prometheus

@@ -7,3 +7,12 @@ resources:
   - ./helmrelease.yaml
   - ./prometheusrule.yaml
   - ./grafanadashboard.yaml
+configMapGenerator:
+  - name: smartctl-exporter-dashboard
+    files:
+      - ./dashboards/smartctl-exporter.json
+generatorOptions:
+  disableNameSuffixHash: true
+  # Grafana's ${DS_PROMETHEUS} / ${__field.labels.*} must survive Flux postBuild substitution.
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
