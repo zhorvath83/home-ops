@@ -6,7 +6,7 @@ metadata:
 spec:
   # Shared Postgres for apps needing a real SQL server (currently sure only).
   # pg_dumpall for backups authenticates via the operator-managed postgres-superuser secret.
-  imageName: ghcr.io/cloudnative-pg/postgresql:18-standard-trixie@sha256:098d55e73d851849dc7eb0cc4d7f2c93c33c57696bcccccedbde746641e21b54
+  imageName: ghcr.io/cloudnative-pg/postgresql:18-standard-trixie@sha256:2c01920338218c98ca3187ab7a7af35e2398dce8cfda934c37defffbb602843c
   instances: 1
   enableSuperuserAccess: true
   inheritedMetadata:
