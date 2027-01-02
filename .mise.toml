@@ -8,7 +8,7 @@ FLATE_PATH = '{{config_root}}/kubernetes/flux/cluster'
 _.source = '{{config_root}}/claudeAuth.sh'
 # Talos + Kubernetes versions consumed by kubernetes/talos templates and recipes.
 # renovate: datasource=custom.talos-factory depName=siderolabs/talos
-TALOS_VERSION = "v1.14.9"
+TALOS_VERSION = "v1.15.0"
 # renovate: datasource=docker depName=ghcr.io/siderolabs/kubelet
 KUBERNETES_VERSION = "v1.37.4"
 # Path to the NAS-share mount helper used by the openwrt/omv recipes.
