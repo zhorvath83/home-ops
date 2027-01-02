@@ -13,9 +13,10 @@ spec:
     defaultPodOptions:
       automountServiceAccountToken: false
       enableServiceLinks: false
-      # Egress: OVH S3 + hc-ping.com (per-app CNP); no ingress (headless cron workload, no Service/route/probes).
+      # Egress: OVH S3 (to-s3) + hc-ping.com (per-app CNP); no ingress (headless cron workload, no Service/route/probes).
       labels:
         egress.home.arpa/to-internet: listed
+        egress.home.arpa/to-s3: "true"
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -121,19 +122,11 @@ spec:
         globalMounts:
           - path: /backups
             readOnly: true
-    # resticprofile (AD-023): OVH S3 repo writes + hc-ping healthchecks; NFS /backups is node-level, not pod egress.
+    # resticprofile: hc-ping healthchecks (the S3 repository comes from to-s3); NFS /backups is node-level, not pod egress.
     networkpolicies:
       main:
         type: cilium
         egress:
-          # OVH Object Storage S3 endpoint — restic repository writes/checks/prunes.
-          - toFQDNs:
-              - matchName: "s3.de.io.cloud.ovh.net"
-              - matchPattern: "*.s3.de.io.cloud.ovh.net"
-            toPorts:
-              - ports:
-                  - port: "443"
-                    protocol: TCP
           # Healthchecks ping endpoint.
           - toFQDNs:
               - matchName: "hc-ping.com"
