@@ -76,6 +76,9 @@ restore rsrc previous="0" ns="default":
         previous: {{ previous }}
         sourceIdentity:
           sourceName: {{ rsrc }}
+        # without it the mover has no S3 egress under the AD-029 default-deny
+        moverPodLabels:
+          egress.home.arpa/to-s3: "true"
     EOF
     kubectl -n "{{ ns }}" wait "job/volsync-dst-{{ rsrc }}-manual" --for=create --timeout=120s
     kubectl -n "{{ ns }}" wait "job/volsync-dst-{{ rsrc }}-manual" --for=condition=complete --timeout=120m

@@ -29,9 +29,9 @@ spec:
       # non-root gate would reject the backrest mover. RuntimeDefault is root-safe.
       seccompProfile:
         type: RuntimeDefault
-    # AD-023: kopia mover pushes backups to OVH S3 (world egress)
+    # The mover reaches only the OVH S3 repository (AD-029).
     moverPodLabels:
-      egress.home.arpa/to-internet: open
+      egress.home.arpa/to-s3: "true"
     retain:
       hourly: ${VOLSYNC_RETAIN_HOURLY:=24}
       daily: ${VOLSYNC_RETAIN_DAILY:=7}

@@ -31,6 +31,6 @@ spec:
       # non-root gate would reject the backrest mover. RuntimeDefault is root-safe.
       seccompProfile:
         type: RuntimeDefault
-    # AD-023: kopia mover pulls from OVH S3 on restore (world egress)
+    # The mover reaches only the OVH S3 repository (AD-029). IfNotPresent keeps live RDs on their first labels.
     moverPodLabels:
-      egress.home.arpa/to-internet: open
+      egress.home.arpa/to-s3: "true"
