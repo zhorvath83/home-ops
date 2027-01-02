@@ -978,5 +978,90 @@
         }
       ]
     }
+  },
+  {
+    "apiVersion": "cilium.io/v2",
+    "kind": "CiliumClusterwideNetworkPolicy",
+    "metadata": {
+      "name": "to-s3"
+    },
+    "spec": {
+      "endpointSelector": {
+        "matchLabels": {
+          "egress.home.arpa/to-s3": "true"
+        }
+      },
+      "egress": [
+        {
+          "toFQDNs": [
+            {
+              "matchName": "s3.example.com"
+            }
+          ],
+          "toPorts": [
+            {
+              "ports": [
+                {
+                  "port": "443",
+                  "protocol": "TCP"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "apiVersion": "volsync.backube/v1alpha1",
+    "kind": "ReplicationSource",
+    "metadata": {
+      "name": "internal",
+      "namespace": "web"
+    },
+    "spec": {
+      "sourcePVC": "internal",
+      "kopia": {
+        "repository": "internal-volsync-secret",
+        "moverPodLabels": {
+          "egress.home.arpa/to-s3": "true"
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "volsync.backube/v1alpha1",
+    "kind": "ReplicationDestination",
+    "metadata": {
+      "name": "internal-bootstrap",
+      "namespace": "web"
+    },
+    "spec": {
+      "trigger": {
+        "manual": "restore-once"
+      },
+      "kopia": {
+        "repository": "internal-volsync-secret",
+        "moverPodLabels": {
+          "egress.home.arpa/to-s3": "true"
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "volsync.backube/v1alpha1",
+    "kind": "KopiaMaintenance",
+    "metadata": {
+      "name": "kopia-daily-maintenance",
+      "namespace": "volsync-system"
+    },
+    "spec": {
+      "repository": {
+        "repository": "volsync-secret"
+      },
+      "moverPodLabels": {
+        "egress.home.arpa/to-s3": "true"
+      }
+    }
   }
 ]

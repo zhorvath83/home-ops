@@ -164,5 +164,22 @@ check proxy-i1-cluster l2 1 '\[I1\].*Gateway networking/envoy-internal.*with to-
 check proxy-i1-node l2 1 '\[I1\].*Gateway networking/envoy-internal.*with to-kubelet, to-talos-api' "mut '${envoy_pod_labels} += {\"egress.home.arpa/to-kubelet\": \"true\", \"egress.home.arpa/to-talos-api\": \"true\"}'"
 check proxy-none l2 1 '\[L2\.1\].*no Gateway' "mut 'map(select(.kind != \"Gateway\"))'"
 
+echo "L2 - volsync movers"
+mover_labels() { # kind name
+    printf '(.[] | select(.kind == "%s" and .metadata.name == "%s") | .spec%s.moverPodLabels)' "$1" "$2" \
+        "$([ "$1" = KopiaMaintenance ] || printf '.kopia')"
+}
+rs_labels="$(mover_labels ReplicationSource internal)"
+rd_labels="$(mover_labels ReplicationDestination internal-bootstrap)"
+km_labels="$(mover_labels KopiaMaintenance kopia-daily-maintenance)"
+mover_cnp="mut '. + [{kind: \"CiliumNetworkPolicy\", metadata: {name: \"movers\", namespace: \"web\"}, spec: {endpointSelector: {matchLabels: {\"app.kubernetes.io/created-by\": \"volsync\"}}, egress: [{toFQDNs: [{matchName: \"s3.example.com\"}]}]}}]'"
+check mover-clean l2 0 '3 listed grant' ':'
+check mover-rs-unknown-label l2 1 '\[S1\].*ReplicationSource web/internal.*to-nope' "mut '${rs_labels}[\"egress.home.arpa/to-nope\"] = \"true\"'"
+check mover-rd-unknown-label l2 1 '\[S1\].*ReplicationDestination web/internal-bootstrap.*to-nope' "mut '${rd_labels}[\"egress.home.arpa/to-nope\"] = \"true\"'"
+check mover-no-to-s3-ccnp l2 1 '\[S1\].*KopiaMaintenance volsync-system/kopia-daily-maintenance.*to-s3' "mut 'map(select(.metadata.name != \"to-s3\"))'"
+check mover-listed-without-list l2 1 '\[G1\].*KopiaMaintenance volsync-system/kopia-daily-maintenance.*listed but no' "mut '${km_labels}[\"egress.home.arpa/to-internet\"] = \"listed\"'"
+check mover-cnp-list-needs-label l2 1 '\[G1\].*ReplicationSource web/internal.*without egress.home.arpa/to-internet' "${mover_cnp}"
+check mover-cnp-list-with-label l2 0 '5 listed grant' "${mover_cnp} && mut '${rs_labels}[\"egress.home.arpa/to-internet\"] = \"listed\" | ${rd_labels}[\"egress.home.arpa/to-internet\"] = \"listed\"'"
+
 printf '\n%s passed, %s failed\n' "${passed}" "${failed}"
 [ "${failed}" -eq 0 ]

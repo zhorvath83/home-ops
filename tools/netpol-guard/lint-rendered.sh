@@ -48,8 +48,8 @@ def cidrs($k): ((.[$k] // []) | map(if type == "object" then .cidr else . end));
 [$stream[] | if type == "array" then .[] else . end | select(type == "object")] as $objs
 | [$objs[] | select(.kind as $k | ["Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Pod"] | index($k))
    | {ns: (.metadata.namespace // ""), name: .metadata.name, kind, labels: podlabels}] as $workloads
-# Operator-made pods are not in the render: model CNPG, Dragonfly, Alertmanager, Prometheus and Grafana
-# pods from their CRs and the labels each operator sets.
+# Operator-made pods are not in the render: model CNPG, Dragonfly, Alertmanager, Prometheus, Grafana and
+# VolSync mover/maintenance pods from their CRs and the labels each operator sets.
 | ($workloads + [$objs[] | (.apiVersion // "") as $api | {ns: (.metadata.namespace // ""), name: .metadata.name, kind} +
    if .kind == "Cluster" and ($api | startswith("postgresql.cnpg.io/")) then
      {labels: ((.spec.inheritedMetadata.labels // {}) + {"cnpg.io/cluster": .metadata.name})}
@@ -66,6 +66,11 @@ def cidrs($k): ((.[$k] // []) | map(if type == "object" then .cidr else . end));
                   "app.kubernetes.io/managed-by": "prometheus-operator", "operator.prometheus.io/name": .metadata.name})}
    elif .kind == "Grafana" and ($api | startswith("grafana.integreatly.org/")) then
      {labels: ((.spec.deployment.spec.template.metadata.labels // {}) + {"app": .metadata.name})}
+   elif IN(.kind; "ReplicationSource", "ReplicationDestination") and ($api | startswith("volsync.backube/")) then
+     {labels: (([(.spec // {})[] | objects | .moverPodLabels // empty] | add // {}) + {"app.kubernetes.io/created-by": "volsync"})}
+   elif .kind == "KopiaMaintenance" and ($api | startswith("volsync.backube/")) then
+     {labels: ((.spec.moverPodLabels // {})
+               + {"volsync.backube/kopia-maintenance": "true", "volsync.backube/maintenance-name": .metadata.name})}
    else empty end]
    # Envoy Gateway makes one proxy per Gateway, labelled from its EnvoyProxy (Gateway ref, else the GatewayClass ref).
    + [$objs[] | select(.kind == "Gateway") | . as $gw
