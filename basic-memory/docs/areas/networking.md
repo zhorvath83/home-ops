@@ -103,7 +103,7 @@ come from the `cluster-settings` ConfigMap (`kubernetes/components/common/vars/c
 - [component] k8s-gateway 1.7.0 — LAN split-DNS for ${PUBLIC_DOMAIN}, watches HTTPRoutes of GatewayClass envoy-internal, VIP ${K8S_GATEWAY_IP} (k8s-gateway/app/helmrelease.yaml)
 - [component] echo-server — OIDC-gated test target (gateway-oidc) used by the edge and auth checks (echo-server/app/)
 - [component] CiliumLoadBalancerIPPool/default (${LB_IP_POOL_START}–${LB_IP_POOL_STOP}) + CiliumL2AnnouncementPolicy (kube-system/cilium/config/)
-- [component] CiliumClusterwideNetworkPolicy baseline (AD-029) - the cluster-wide policies in kube-system/cilium/netpols/: dns-egress, ingress-default-deny, the from-gateway-external/-internal and from-prometheus ingress grants, the to-internet/to-gateways/to-cluster egress grants, the port-pinned node grants to-apiserver/to-kubelet/to-talos-api/to-node-dns/to-hubble, and the exceptions flux-system-egress and unlabelable-to-apiserver; per-app CNPs hold only app-unique lists. Legend: section "Label legend (AD-029)".
+- [component] CiliumClusterwideNetworkPolicy baseline (AD-029) - the cluster-wide policies in kube-system/cilium/netpols/: dns-egress, ingress-default-deny, the from-gateway-external/-internal and from-prometheus ingress grants, the to-internet/to-s3/to-gateways/to-cluster egress grants, the port-pinned node grants to-apiserver/to-kubelet/to-talos-api/to-node-dns/to-hubble, and the exceptions flux-system-egress and unlabelable-to-apiserver; per-app CNPs hold only app-unique lists. Legend: section "Label legend (AD-029)".
 
 ## Label legend (AD-029)
 
@@ -120,6 +120,7 @@ Every label is a grant: inside the default-deny scope a pod's labels are its who
 | to-<app> | egress to that app's API ports (service label, legend in Update 2026-12-29 Phase 3) | per-app CNP rules |
 | to-internet: open | the public internet, LAN carved out | allow-world |
 | to-internet: listed | marker: the pod's own CNP holds an FQDN/public-CIDR list | custom-egress + list |
+| to-s3 | the OVH Object Storage endpoint on TCP 443 (kopia and restic repositories) | allow-world on the backup plane |
 | to-lan: listed | marker: the pod's own CNP holds a LAN destination list | - |
 | to-gateways | Envoy :10443, the OIDC hairpin by public hostname | allow-gateways |
 | to-cluster | every pod, the node (all ports) and the apiserver; prometheus only | the allow-cluster-egress baseline |
@@ -690,3 +691,10 @@ Service-label legend (repo, 2026-12-29):
 - [fact] Live capture 2026-12-30 (just k8s hubble-live-capture 3600 from 19:53Z, across both rollouts; analyzed 19:53-20:09Z): ingress to the controller was only both proxies on 18000, prometheus on 19001 and the host (probes 8081, webhook 9443); to k8s-gateway only the router address on 1053 UDP/TCP (LAN conditional forward and tailnet clients, SNATed) and coredns on 1053 UDP; geoipupdate had no ingress and has no port.
 - [fact] Each CNP enforced its pod on its own from commit 4ba935301, so dropping the namespace exclusion changed enforcement only for geoipupdate. Two commits were used instead of one because the CCNP (cilium-netpols) and the grants (envoy-gateway, k8s-gateway Kustomizations) apply in no guaranteed order.
 - [observation] [verify-status] Verified live 2026-12-30 20:06-20:09Z: cilium-dbg endpoint list shows ingress and egress enforcement on all eight networking endpoints; both CNPs and the CCNP Valid; both proxies xDS-connected (envoy_control_plane_connected_state 1) after the controller restart; every networking scrape up; tailnet DNS over UDP and TCP answers; a pod lookup of a public hostname was forwarded by coredns with ingress_allowed_by k8s-gateway; a route answers through envoy-internal; no policy-denied flow into or out of networking besides the known towonel-agent UDP candidate probes. verified_at not bumped: only these claims were verified.
+
+## Update - 2027-01-02: to-s3 grant and listed credential holders
+
+- [change] New generic CCNP to-s3 (kube-system/cilium/netpols/to-s3.yaml, commit 4d6e7ea09): pods labelled egress.home.arpa/to-s3: "true" reach s3.de.io.cloud.ovh.net and *.s3.de.io.cloud.ovh.net on TCP 443. Carriers: every VolSync mover (components/volsync RS/RD moverPodLabels and the just volsync restore RD, cb97e40c5), backrest and resticprofile (bcdd0ae8f); the kopia UI and KopiaMaintenance follow ([[fqdn-narrowing-credential-holders]]).
+- [fact] The endpoint is derived in git: local.region in provision/ovh/buckets.tf feeds the tofu output that just ovh apply copies into 1Password; to-s3.yaml and buckets.tf point at each other.
+- [change] alertmanager (b66cc44aa) and the cert-manager controller (cc924f7f4) moved from to-internet: open to listed; each pod that stays open carries a one-line reason above the label (c694e4568).
+- [observation] [verify-status] Verified live 2027-01-02: to-s3 and both new CNP lists Valid; alertmanager probes reach api.pushover.net and hc-ping.com but not example.org. verified_at not bumped: only these claims were verified.

@@ -44,6 +44,7 @@ related_areas:
 
 - [decision] Every label is a grant; no label, no access inside the default-deny scope. DNS stays universal. One key per destination class.
 - [decision] Generic egress: egress.home.arpa/to-internet (open | listed), to-lan (listed), to-gateways, to-apiserver, to-cluster (coarse, rare). Generic ingress: ingress.home.arpa/from-gateway-internal, from-gateway-external, from-prometheus, from-lan (listed).
+- [decision] Generic egress extended 2027-01-02 (owner): egress.home.arpa/to-s3 grants the OVH Object Storage endpoint on TCP 443 to the backup plane (VolSync movers, KopiaMaintenance, the kopia UI, backrest, resticprofile), so repository keys and backed-up data leave only toward the object store; the endpoint follows local.region in provision/ovh/buckets.tf ([[fqdn-narrowing-credential-holders]]).
 - [decision] open is enforced by a CCNP; listed means the list lives in the app's own policy (AD-025 carrier) and netpol-guard checks label <-> list on the rendered output. A listed label without a list fails closed; a list without the label fails the guard.
 - [decision] Service labels: for every in-cluster consumer edge, one CCNP named to-<app> in the callee's app directory. Spec 1 selects consumers by egress.home.arpa/to-<app> and grants the callee's consumer API ports; spec 2 selects the callee by app.kubernetes.io/name=<app> AND ingress.home.arpa/from-consumers and grants ingress from the label. Admin and metrics ports are not included.
 - [decision] Exceptions stay explicit in the callee's policy with a one-line reason: plumbing inside one product, callers whose chart cannot carry labels, a consumer needing a non-API port.
@@ -87,3 +88,4 @@ related_areas:
 - relates_to [[exposed-app-egress-containment]]
 - relates_to [[networking]]
 - relates_to [[k8s-workloads]]
+- relates_to [[fqdn-narrowing-credential-holders]]

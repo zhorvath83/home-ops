@@ -1098,3 +1098,5 @@ durability requirement ever changes. It is documentation of a closed decision, n
 follow-up.
 
 - [drift] 2026-10-13 — plex and plex-trakt-sync were removed from the cluster (commit 573c7eeb5: app trees, ks entries, PLEX_IP var, Plex Renovate rules, the plex-trakt-sync HubblePolicyDeny tier; PVCs pruned, orphaned Helm releases uninstalled). Drop plex and plex-trakt-sync from the inventory and from Waves A/B.
+
+- [drift] 2027-01-02 — AD-023 allow-world is gone (AD-029): the mover grant is the to-s3 CCNP (kube-system/cilium/netpols/to-s3.yaml), so W2 becomes a second endpointSelector spec in to-s3 matching app.kubernetes.io/managed-by: kopiur, not a spec in allow-world-egress.yaml. D3's premise that the OVH endpoint stays out of git does not hold: it is in git (provision/ovh/buckets.tf output s3_endpoint, to-s3.yaml); bucket names and credentials stay in 1Password ([[fqdn-narrowing-credential-holders]]).

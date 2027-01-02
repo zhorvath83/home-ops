@@ -98,7 +98,7 @@ Operational flows are wrapped by `just volsync` recipes: `snapshot` and `snapsho
 - [component] GrafanaFolder `volsync` — title "VolSync", the folder the dashboard binds to (volsync/app/grafanafolder.yaml, wired at volsync/app/kustomization.yaml:7)
 - [component] ServiceAccount `kopia-maintenance` — dedicated tokenless SA (`automountServiceAccountToken: false`) bound to the KopiaMaintenance CR via `serviceAccountName` (volsync/maintenance/serviceaccount.yaml, kopiamaintenance.yaml:12)
 - [component] KopiaMaintenance hardening — `podSecurityContext` runAsNonRoot + runAsUser/fsGroup 1000 + seccomp RuntimeDefault (kopiamaintenance.yaml:16-21). The comment records WHY it is spelled out: the operator REPLACES rather than merges podSecurityContext (verified in kopiamaintenance_controller.go ensureCronJob), so the operator defaults must be re-stated. `serviceAccountName` is honored on the schedule-trigger (CronJob) path only, not the manual-trigger Job path.
-- [component] AD-023 egress labelling across the mover fleet — every Kopia mover carries `egress.home.arpa/allow-world: "true"` (components/volsync/replicationsource.yaml:32-34, replicationdestination.yaml:34-36, maintenance/kopiamaintenance.yaml:22-24) because they talk to OVH S3; the kopia UI additionally carries `ingress.home.arpa/allow-gateway-internal: "true"` (kopia/app/helmrelease.yaml:15-18)
+- [component] Mover egress (AD-029, 2027-01-02): the RS/RD movers carry `egress.home.arpa/to-s3: "true"` through moverPodLabels (components/volsync/replicationsource.yaml, replicationdestination.yaml), and the to-s3 CCNP grants only the OVH S3 endpoint on TCP 443. KopiaMaintenance (maintenance/kopiamaintenance.yaml) and the kopia UI (kopia/app/helmrelease.yaml, plus `ingress.home.arpa/from-gateway-internal`) still carry `to-internet: open` until their own units ([[fqdn-narrowing-credential-holders]]).
 - [component] Pinned versions — VolSync chart `OCIRepository` tag `0.18.5` (volsync/app/ocirepository.yaml:13), operator/mover image tag `v0.17.11` on the perfectra1n fork (volsync/app/helmrelease.yaml:16). The `*image` anchor covers SIX mover variants: kopia, rclone, restic, rsync, rsync-tls, syncthing (:17-22).
 
 ## Claims (verified against repo)
@@ -204,3 +204,10 @@ Scope: the alerting section only; the rest of the note was not re-verified in th
 - [test] `prometheusrule_test.yaml` covers the 7h boundary (pending at 419m, firing at 421m), the
   0 / 2 no-fire values, and a reset case (45m late sync, completion, new run shorter than 7h).
   `just k8s test-prom-rules` passes; mutation check with `for: 15m` fails it.
+
+## Update 2027-01-02 — movers on to-s3, restore RD labelled
+
+- [change] The RS/RD movers moved from to-internet: open to to-s3 (commit cb97e40c5); the 2026-12-30 capture saw them reach only s3.de.io.cloud.ovh.net:443 in five namespaces. Kopia is path-style, so the grant cannot narrow to a bucket ([[fqdn-narrowing-credential-holders]]).
+- [fix] just volsync restore (kubernetes/volsync/mod.just) built its ad-hoc ReplicationDestination without moverPodLabels, so under the AD-029 default-deny the restore mover had no S3 egress; it now carries to-s3.
+- [fact] Bootstrap RDs carry kustomize.toolkit.fluxcd.io/ssa: IfNotPresent, so a moverPodLabels change in git never reaches a live RD: after cb97e40c5, 16 live RDs carry no moverPodLabels and 6 the AD-023 allow-world label. An RD mover runs only when its RD is created, and a new RD takes to-s3 from git.
+- [fact] The fork's KopiaMaintenance manual-trigger Job copies spec.moverPodLabels into its pod template, as the CronJob path does, so just volsync kopia-maintenance runs with the same egress grant.
