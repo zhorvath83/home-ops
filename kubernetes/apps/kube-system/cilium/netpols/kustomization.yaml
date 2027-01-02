@@ -15,5 +15,6 @@ resources:
   - ./to-internet.yaml
   - ./to-kubelet.yaml
   - ./to-node-dns.yaml
+  - ./to-s3.yaml
   - ./to-talos-api.yaml
   - ./unlabelable-to-apiserver.yaml

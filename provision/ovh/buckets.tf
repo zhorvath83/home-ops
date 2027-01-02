@@ -1,4 +1,5 @@
 locals {
+  # The to-s3 CCNP (kubernetes/apps/kube-system/cilium/netpols/to-s3.yaml) names this region's endpoint.
   region       = "DE"
   bucket_names = toset([for b in split(", ", var.S3_BUCKET_NAMES) : trimspace(b)])
 }
